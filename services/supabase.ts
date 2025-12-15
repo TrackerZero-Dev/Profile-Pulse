@@ -29,28 +29,37 @@ export interface DB_Pulse {
   access_key: string;
   view_count: number;
   unique_count: number;
-  // Legacy field
+  
+  // Legacy fields (optional support if needed, mostly deprecated)
   color: string; 
+  padding_x?: number;
+
   // Colors
   left_color?: string;
   right_color?: string;
   left_text_color?: string;
   right_text_color?: string;
-  padding_x?: number;
   
   style: 'flat' | 'plastic';
   label: string;
   display_metric: 'views' | 'visitors';
+  min_digits?: number;
   
-  // Font & Layout Options
+  // Fonts
   left_font_family?: string;
   right_font_family?: string;
-  left_font_size?: number;
-  right_font_size?: number;
-  left_font_weight?: string;
-  right_font_weight?: string;
-  left_text_align?: 'left' | 'center' | 'right';
-  right_text_align?: 'left' | 'center' | 'right';
+  
+  // Formatting Booleans
+  left_is_bold?: boolean;
+  left_is_italic?: boolean;
+  left_is_underline?: boolean;
+  left_is_strikethrough?: boolean;
+
+  right_is_bold?: boolean;
+  right_is_italic?: boolean;
+  right_is_underline?: boolean;
+  right_is_strikethrough?: boolean;
+
   render_left?: boolean;
   render_right?: boolean;
 
@@ -59,24 +68,27 @@ export interface DB_Pulse {
 }
 
 // App State Interface
+export interface TextStyleConfig {
+    isBold: boolean;
+    isItalic: boolean;
+    isUnderline: boolean;
+    isStrikethrough: boolean;
+    fontFamily: string;
+}
+
 export interface PulseSettings {
   leftColor: string;
   rightColor: string;
   leftTextColor: string;
   rightTextColor: string;
-  paddingX: number;
   style: 'flat' | 'plastic';
   label: string;
   displayMetric: 'views' | 'visitors';
+  minDigits: number;
   
-  leftFontFamily: string;
-  rightFontFamily: string;
-  leftFontSize: number;
-  rightFontSize: number;
-  leftFontWeight: string;
-  rightFontWeight: string;
-  leftTextAlign: 'left' | 'center' | 'right';
-  rightTextAlign: 'left' | 'center' | 'right';
+  leftStyle: TextStyleConfig;
+  rightStyle: TextStyleConfig;
+
   renderLeft: boolean;
   renderRight: boolean;
 }
@@ -103,20 +115,26 @@ export const mapRowToPulseData = (row: DB_Pulse): PulseData => ({
     leftColor: row.left_color || '#555555',
     leftTextColor: row.left_text_color || '#ffffff',
     rightTextColor: row.right_text_color || '#ffffff',
-    paddingX: row.padding_x || 0,
     style: row.style,
     label: row.label,
     displayMetric: row.display_metric || 'views',
+    minDigits: row.min_digits || 0,
 
-    // New Font/Layout Defaults
-    leftFontFamily: row.left_font_family || 'Verdana, Geneva, sans-serif',
-    rightFontFamily: row.right_font_family || 'Verdana, Geneva, sans-serif',
-    leftFontSize: row.left_font_size || 11,
-    rightFontSize: row.right_font_size || 11,
-    leftFontWeight: row.left_font_weight || 'normal',
-    rightFontWeight: row.right_font_weight || 'bold',
-    leftTextAlign: (row.left_text_align as any) || 'center',
-    rightTextAlign: (row.right_text_align as any) || 'center',
+    leftStyle: {
+        fontFamily: row.left_font_family || 'Verdana, Geneva, sans-serif',
+        isBold: row.left_is_bold || false,
+        isItalic: row.left_is_italic || false,
+        isUnderline: row.left_is_underline || false,
+        isStrikethrough: row.left_is_strikethrough || false
+    },
+    rightStyle: {
+        fontFamily: row.right_font_family || 'Verdana, Geneva, sans-serif',
+        isBold: row.right_is_bold !== false, // Default true for right side
+        isItalic: row.right_is_italic || false,
+        isUnderline: row.right_is_underline || false,
+        isStrikethrough: row.right_is_strikethrough || false
+    },
+
     renderLeft: row.render_left !== false, // Default true
     renderRight: row.render_right !== false, // Default true
   }

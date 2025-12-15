@@ -2,13 +2,20 @@ import { createClient } from '@supabase/supabase-js';
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import crypto from 'crypto';
 
-// Initialize Supabase Client
 const supabaseUrl = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
 const supabaseKey = process.env.VITE_SUPABASE_ANON_KEY || process.env.SUPABASE_ANON_KEY;
 
 const supabase = createClient(supabaseUrl!, supabaseKey!);
 
 // --- SVG Generation Logic ---
+
+interface TextStyle {
+    fontFamily: string;
+    isBold: boolean;
+    isItalic: boolean;
+    isUnderline: boolean;
+    isStrikethrough: boolean;
+}
 
 interface BadgeConfig {
   label: string;
@@ -18,16 +25,11 @@ interface BadgeConfig {
   rightColor: string;
   leftTextColor: string;
   rightTextColor: string;
-  paddingX: number;
+  minDigits: number;
   
-  leftFontFamily: string;
-  rightFontFamily: string;
-  leftFontSize: number;
-  rightFontSize: number;
-  leftFontWeight: string;
-  rightFontWeight: string;
-  leftTextAlign: 'left' | 'center' | 'right';
-  rightTextAlign: 'left' | 'center' | 'right';
+  leftStyle: TextStyle;
+  rightStyle: TextStyle;
+  
   renderLeft: boolean;
   renderRight: boolean;
 }
@@ -37,33 +39,45 @@ const generateSvg = (config: BadgeConfig): string => {
     label, count, style, 
     leftColor, rightColor, 
     leftTextColor, rightTextColor, 
-    paddingX,
-    leftFontFamily, rightFontFamily,
-    leftFontSize, rightFontSize,
-    leftFontWeight, rightFontWeight,
-    leftTextAlign, rightTextAlign,
+    minDigits,
+    leftStyle, rightStyle,
     renderLeft, renderRight
   } = config;
   
   const labelText = label || 'Profile Views';
-  const countText = count.toString();
+  let countText = count.toString();
   
-  // Character width approximation
-  const charWidthLeft = leftFontSize * 0.65;
-  const charWidthRight = rightFontSize * 0.65;
+  if (minDigits > 1) {
+      countText = countText.padStart(minDigits, '0');
+  }
   
-  const basePadding = 16 + (paddingX * 2); 
+  const fontSize = 11;
+  const paddingX = 4; // Reduced padding
+
+  // Smart Font Width Multiplier
+  const getFontMultiplier = (font: string) => {
+      const lower = font.toLowerCase();
+      if (lower.includes('impact')) return 0.52;
+      if (lower.includes('courier') || lower.includes('mono') || lower.includes('console')) return 0.61;
+      if (lower.includes('verdana')) return 0.62;
+      if (lower.includes('brush')) return 0.5;
+      if (lower.includes('comic')) return 0.58;
+      if (lower.includes('georgia')) return 0.58;
+      if (lower.includes('copperplate')) return 0.6;
+      return 0.58;
+  };
+
+  const getCharWidth = (font: string, isBold: boolean) => {
+      const base = fontSize * getFontMultiplier(font);
+      return isBold ? base * 1.15 : base;
+  };
   
-  let labelWidth = Math.round(labelText.length * charWidthLeft) + basePadding; 
-  let countWidth = Math.round(countText.length * charWidthRight) + basePadding;
+  let labelWidth = Math.round(labelText.length * getCharWidth(leftStyle.fontFamily, leftStyle.isBold)) + (paddingX * 2) + 2; 
+  let countWidth = Math.round(countText.length * getCharWidth(rightStyle.fontFamily, rightStyle.isBold)) + (paddingX * 2) + 2;
 
   if (!renderLeft) labelWidth = 0;
   if (!renderRight) countWidth = 0;
-
-  // Fallback if both hidden
-  if (!renderLeft && !renderRight) {
-      labelWidth = 50;
-  }
+  if (!renderLeft && !renderRight) labelWidth = 50;
 
   const totalWidth = labelWidth + countWidth;
   const height = 20;
@@ -75,48 +89,43 @@ const generateSvg = (config: BadgeConfig): string => {
   const lTxt = fmtColor(leftTextColor);
   const rTxt = fmtColor(rightTextColor);
 
-  // Text Position Helper
   const getTextProps = (
     text: string, 
     width: number, 
-    align: string, 
     offset: number, 
-    fontSize: number, 
-    fontFamily: string, 
-    fontWeight: string, 
+    styleConfig: TextStyle, 
     color: string,
     yOffset: number = 0,
     opacity: number = 1
   ) => {
-      let x = 0;
-      let anchor = 'middle';
-      const sidePad = 6 + paddingX;
-
-      if (align === 'left') {
-          x = offset + sidePad;
-          anchor = 'start';
-      } else if (align === 'right') {
-          x = offset + width - sidePad;
-          anchor = 'end';
-      } else {
-          x = offset + (width / 2);
-          anchor = 'middle';
-      }
+      const x = offset + (width / 2);
+      const anchor = 'middle';
       
       const y = 10 + (fontSize * 0.3) + yOffset;
       const opacityAttr = opacity < 1 ? `fill-opacity="${opacity}"` : '';
 
-      return `<text x="${x}" y="${y}" fill="${color}" ${opacityAttr} text-anchor="${anchor}" font-family="${fontFamily}" font-weight="${fontWeight}" font-size="${fontSize}">${text}</text>`;
+      const weight = styleConfig.isBold ? 'bold' : 'normal';
+      const style = styleConfig.isItalic ? 'italic' : 'normal';
+      
+      let decoration = '';
+      if (styleConfig.isUnderline && styleConfig.isStrikethrough) decoration = 'underline line-through';
+      else if (styleConfig.isUnderline) decoration = 'underline';
+      else if (styleConfig.isStrikethrough) decoration = 'line-through';
+      
+      const decorationAttr = decoration ? `text-decoration="${decoration}"` : '';
+      
+      // Use font family exactly as passed (now validated to use single quotes if needed)
+      const safeFont = styleConfig.fontFamily;
+
+      return `<text x="${x}" y="${y}" fill="${color}" ${opacityAttr} ${decorationAttr} text-anchor="${anchor}" font-family="${safeFont}" font-weight="${weight}" font-style="${style}" font-size="${fontSize}">${text}</text>`;
   };
 
-  const leftTextElement = renderLeft ? getTextProps(labelText, labelWidth, leftTextAlign, 0, leftFontSize, leftFontFamily, leftFontWeight, lTxt) : '';
-  const rightTextElement = renderRight ? getTextProps(countText, countWidth, rightTextAlign, labelWidth, rightFontSize, rightFontFamily, rightFontWeight, rTxt) : '';
+  const leftTextElement = renderLeft ? getTextProps(labelText, labelWidth, 0, leftStyle, lTxt) : '';
+  const rightTextElement = renderRight ? getTextProps(countText, countWidth, labelWidth, rightStyle, rTxt) : '';
 
-  // Shadow Text
-  const leftShadow = renderLeft && style === 'plastic' ? getTextProps(labelText, labelWidth, leftTextAlign, 0, leftFontSize, leftFontFamily, leftFontWeight, '#010101', 1, 0.3) : '';
-  const rightShadow = renderRight && style === 'plastic' ? getTextProps(countText, countWidth, rightTextAlign, labelWidth, rightFontSize, rightFontFamily, rightFontWeight, '#010101', 1, 0.3) : '';
+  const leftShadow = renderLeft && style === 'plastic' ? getTextProps(labelText, labelWidth, 0, leftStyle, '#010101', 1, 0.3) : '';
+  const rightShadow = renderRight && style === 'plastic' ? getTextProps(countText, countWidth, labelWidth, rightStyle, '#010101', 1, 0.3) : '';
 
-  // Rects
   let bgRects = '';
   if (renderLeft) {
       bgRects += `<rect width="${labelWidth}" height="${height}" fill="${lBg}"/>`;
@@ -194,20 +203,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
 
     if (!pulseData) {
-       // ... Error SVG generation (omitted for brevity, assume standard 404 badge) ...
-       const errorSvg = generateSvg({
-          label: 'Profile Pulse', count: 'Not Found', style: 'flat',
-          leftColor: '#555555', rightColor: '#e74c3c', leftTextColor: '#fff', rightTextColor: '#fff',
-          paddingX: 0,
-          leftFontFamily: 'Verdana', rightFontFamily: 'Verdana',
-          leftFontSize: 11, rightFontSize: 11,
-          leftFontWeight: 'normal', rightFontWeight: 'bold',
-          leftTextAlign: 'center', rightTextAlign: 'center',
-          renderLeft: true, renderRight: true
-      });
-      res.setHeader('Content-Type', 'image/svg+xml');
-      res.send(errorSvg);
-      return;
+       // Return simple error SVG
+       res.setHeader('Content-Type', 'image/svg+xml');
+       res.send(`<svg xmlns="http://www.w3.org/2000/svg" width="90" height="20"><rect width="90" height="20" fill="#e05d44"/><text x="45" y="14" fill="#fff" text-anchor="middle" font-family="Verdana" font-size="11">User Not Found</text></svg>`);
+       return;
     }
 
     const displayMetric = pulseData.display_metric || 'views';
@@ -218,22 +217,28 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       count: displayCount,
       
       style: pulseData.style || 'flat',
+      minDigits: pulseData.min_digits || 0,
       
       leftColor: pulseData.left_color || '#555555',
       rightColor: pulseData.right_color || pulseData.color || '#3db4f2',
       leftTextColor: pulseData.left_text_color || '#ffffff',
       rightTextColor: pulseData.right_text_color || '#ffffff',
-      paddingX: pulseData.padding_x || 0,
       
-      // New Settings
-      leftFontFamily: pulseData.left_font_family || 'Verdana, Geneva, sans-serif',
-      rightFontFamily: pulseData.right_font_family || 'Verdana, Geneva, sans-serif',
-      leftFontSize: pulseData.left_font_size || 11,
-      rightFontSize: pulseData.right_font_size || 11,
-      leftFontWeight: pulseData.left_font_weight || 'normal',
-      rightFontWeight: pulseData.right_font_weight || 'bold',
-      leftTextAlign: pulseData.left_text_align || 'center',
-      rightTextAlign: pulseData.right_text_align || 'center',
+      leftStyle: {
+          fontFamily: pulseData.left_font_family || 'Verdana, Geneva, sans-serif',
+          isBold: pulseData.left_is_bold === true,
+          isItalic: pulseData.left_is_italic === true,
+          isUnderline: pulseData.left_is_underline === true,
+          isStrikethrough: pulseData.left_is_strikethrough === true
+      },
+      rightStyle: {
+          fontFamily: pulseData.right_font_family || 'Verdana, Geneva, sans-serif',
+          isBold: pulseData.right_is_bold !== false,
+          isItalic: pulseData.right_is_italic === true,
+          isUnderline: pulseData.right_is_underline === true,
+          isStrikethrough: pulseData.right_is_strikethrough === true
+      },
+
       renderLeft: pulseData.render_left !== false,
       renderRight: pulseData.render_right !== false
     };

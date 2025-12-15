@@ -1,25 +1,34 @@
 import React, { useState, useEffect } from 'react';
-import { supabase, PulseData, mapRowToPulseData, DB_Pulse } from '../services/supabase';
+import { supabase, PulseData, mapRowToPulseData, DB_Pulse, TextStyleConfig } from '../services/supabase';
 import { ANILIST_AUTH_URL } from '../services/auth';
 import { generateBadgeSvg, encodeSvgToDataUrl, BadgeConfig } from '../services/badge';
 import { useApp } from '../context/AppContext';
-import { CheckIcon, CopyIcon } from '../components/Icons';
+import { CheckIcon, CopyIcon, BoldIcon, ItalicIcon, UnderlineIcon, StrikethroughIcon } from '../components/Icons';
 
 type AuthMode = 'guest' | 'anilist' | 'key';
 
+// Updated Font Options: Distinct and Unique
 const FONT_OPTIONS = [
-  { label: 'Verdana (Default)', value: 'Verdana, Geneva, sans-serif' },
-  { label: 'Arial', value: 'Arial, Helvetica, sans-serif' },
-  { label: 'Times New Roman', value: '"Times New Roman", Times, serif' },
-  { label: 'Courier New', value: '"Courier New", Courier, monospace' },
-  { label: 'Georgia', value: 'Georgia, serif' },
-  { label: 'Trebuchet MS', value: '"Trebuchet MS", sans-serif' }
+  { label: 'Verdana (Clean)', value: 'Verdana, Geneva, sans-serif' },
+  { label: 'Courier New (Code)', value: "'Courier New', Courier, monospace" },
+  { label: 'Georgia (Serif)', value: 'Georgia, serif' },
+  { label: 'Impact (Heavy)', value: 'Impact, Charcoal, sans-serif' },
+  { label: 'Comic Sans (Casual)', value: "'Comic Sans MS', cursive, sans-serif" },
+  { label: 'Brush Script (Handwritten)', value: "'Brush Script MT', cursive" },
+  { label: 'Copperplate (Classic)', value: 'Copperplate, Papyrus, fantasy' },
+  { label: 'Trebuchet MS (Modern)', value: "'Trebuchet MS', Helvetica, sans-serif" },
+  { label: 'Lucida Console (Retro)', value: "'Lucida Console', Monaco, monospace" }
 ];
 
-const ALIGN_OPTIONS = [
-    { label: 'Left', value: 'left' },
-    { label: 'Center', value: 'center' },
-    { label: 'Right', value: 'right' }
+const PRESET_THEMES = [
+    { name: 'Default', lBg: '#555555', rBg: '#3db4f2', lTxt: '#ffffff', rTxt: '#ffffff', font: 'Verdana, Geneva, sans-serif', style: 'flat' as const },
+    { name: 'Anilist Blue', lBg: '#151f2e', rBg: '#3db4f2', lTxt: '#bcbedc', rTxt: '#ffffff', font: 'Verdana, Geneva, sans-serif', style: 'flat' as const },
+    { name: 'Matrix', lBg: '#000000', rBg: '#003300', lTxt: '#00ff00', rTxt: '#00ff00', font: "'Courier New', Courier, monospace", style: 'plastic' as const },
+    { name: 'Sunset', lBg: '#ff5f6d', rBg: '#ffc371', lTxt: '#ffffff', rTxt: '#ffffff', font: 'Verdana, Geneva, sans-serif', style: 'flat' as const },
+    { name: 'Monochrome', lBg: '#333333', rBg: '#999999', lTxt: '#ffffff', rTxt: '#000000', font: 'Impact, Charcoal, sans-serif', style: 'flat' as const },
+    { name: 'Dracula', lBg: '#282a36', rBg: '#bd93f9', lTxt: '#f8f8f2', rTxt: '#282a36', font: "'Courier New', Courier, monospace", style: 'plastic' as const },
+    { name: 'Oceanic', lBg: '#0f4c75', rBg: '#3282b8', lTxt: '#bbe1fa', rTxt: '#1b262c', font: "'Trebuchet MS', Helvetica, sans-serif", style: 'flat' as const },
+    { name: 'Retro', lBg: '#2c3e50', rBg: '#e74c3c', lTxt: '#ecf0f1', rTxt: '#fff', font: "'Brush Script MT', cursive", style: 'plastic' as const },
 ];
 
 const Pulse = () => {
@@ -27,17 +36,14 @@ const Pulse = () => {
   const [authMode, setAuthMode] = useState<AuthMode>('guest');
   const [keyInput, setKeyInput] = useState('');
   
-  // Create New Pulse State
   const [createUsername, setCreateUsername] = useState('');
   const [generatedKey, setGeneratedKey] = useState<string | null>(null);
   const [creationError, setCreationError] = useState('');
   
-  // Dashboard State
   const [isLoading, setIsLoading] = useState(false);
   const [pulseData, setPulseData] = useState<PulseData | null>(null);
   const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
 
-  // Copy Feedback State
   const [copiedStates, setCopiedStates] = useState<Record<string, boolean>>({});
 
   // Editor State
@@ -45,22 +51,19 @@ const Pulse = () => {
   const [localLabel, setLocalLabel] = useState('Profile Views');
   const [localMetric, setLocalMetric] = useState<'views' | 'visitors'>('views');
   
-  // Advanced Styles
   const [leftColor, setLeftColor] = useState('#555555');
   const [rightColor, setRightColor] = useState('#3db4f2');
   const [leftTextColor, setLeftTextColor] = useState('#ffffff');
   const [rightTextColor, setRightTextColor] = useState('#ffffff');
-  const [paddingX, setPaddingX] = useState(0);
+  const [minDigits, setMinDigits] = useState(0);
 
-  // New Font & Layout State
-  const [leftFontFamily, setLeftFontFamily] = useState(FONT_OPTIONS[0].value);
-  const [rightFontFamily, setRightFontFamily] = useState(FONT_OPTIONS[0].value);
-  const [leftFontSize, setLeftFontSize] = useState(11);
-  const [rightFontSize, setRightFontSize] = useState(11);
-  const [leftFontWeight, setLeftFontWeight] = useState('normal');
-  const [rightFontWeight, setRightFontWeight] = useState('bold');
-  const [leftTextAlign, setLeftTextAlign] = useState<'left' | 'center' | 'right'>('center');
-  const [rightTextAlign, setRightTextAlign] = useState<'left' | 'center' | 'right'>('center');
+  const [leftStyle, setLeftStyle] = useState<TextStyleConfig>({
+      fontFamily: FONT_OPTIONS[0].value, isBold: false, isItalic: false, isUnderline: false, isStrikethrough: false
+  });
+  const [rightStyle, setRightStyle] = useState<TextStyleConfig>({
+      fontFamily: FONT_OPTIONS[0].value, isBold: true, isItalic: false, isUnderline: false, isStrikethrough: false
+  });
+
   const [renderLeft, setRenderLeft] = useState(true);
   const [renderRight, setRenderRight] = useState(true);
 
@@ -71,7 +74,6 @@ const Pulse = () => {
       setAuthMode('anilist');
       loadPulseData(currentUser.name, 'username');
     } else {
-      // Check for persisted key
       const persistedKey = localStorage.getItem('pulse_access_key');
       if (persistedKey) {
         setAuthMode('key');
@@ -82,25 +84,19 @@ const Pulse = () => {
     }
   }, [currentUser, isLoadingUser]);
 
-  // Load Data from Supabase
   const loadPulseData = async (identifier: string, type: 'username' | 'key') => {
     setIsLoading(true);
     setPulseData(null);
 
     try {
       const query = supabase.from('pulses').select('*');
-      
-      if (type === 'username') {
-        query.eq('username', identifier);
-      } else {
-        query.eq('access_key', identifier);
-      }
+      if (type === 'username') query.eq('username', identifier);
+      else query.eq('access_key', identifier);
 
       const { data, error } = await query.single();
 
       if (error) {
         if (error.code === 'PGRST116' && type === 'key') {
-           // Invalid key logic
            localStorage.removeItem('pulse_access_key');
            setAuthMode('guest');
         } else {
@@ -110,7 +106,6 @@ const Pulse = () => {
         const mapped = mapRowToPulseData(data as DB_Pulse);
         setPulseData(mapped);
         
-        // Sync local state
         const s = mapped.settings;
         setLocalStyle(s.style);
         setLocalLabel(s.label);
@@ -119,16 +114,10 @@ const Pulse = () => {
         setRightColor(s.rightColor);
         setLeftTextColor(s.leftTextColor);
         setRightTextColor(s.rightTextColor);
-        setPaddingX(s.paddingX);
+        setMinDigits(s.minDigits);
         
-        setLeftFontFamily(s.leftFontFamily);
-        setRightFontFamily(s.rightFontFamily);
-        setLeftFontSize(s.leftFontSize);
-        setRightFontSize(s.rightFontSize);
-        setLeftFontWeight(s.leftFontWeight);
-        setRightFontWeight(s.rightFontWeight);
-        setLeftTextAlign(s.leftTextAlign);
-        setRightTextAlign(s.rightTextAlign);
+        setLeftStyle(s.leftStyle);
+        setRightStyle(s.rightStyle);
         setRenderLeft(s.renderLeft);
         setRenderRight(s.renderRight);
       }
@@ -143,7 +132,6 @@ const Pulse = () => {
     e.preventDefault();
     if (!keyInput.trim()) return;
     setAuthMode('key');
-    // Persist key
     localStorage.setItem('pulse_access_key', keyInput.trim());
     loadPulseData(keyInput.trim(), 'key'); 
   };
@@ -200,6 +188,40 @@ const Pulse = () => {
     setTimeout(() => setCopiedStates(prev => ({ ...prev, [id]: false })), 2000);
   };
 
+  const applyTheme = (t: typeof PRESET_THEMES[0]) => {
+      setLeftColor(t.lBg);
+      setRightColor(t.rBg);
+      setLeftTextColor(t.lTxt);
+      setRightTextColor(t.rTxt);
+      setLocalStyle(t.style);
+      setLeftStyle(prev => ({ ...prev, fontFamily: t.font }));
+      setRightStyle(prev => ({ ...prev, fontFamily: t.font }));
+  };
+
+  const resetCounts = async () => {
+      if (!pulseData) return;
+      if (!confirm("Are you sure you want to reset your view counts to 0? This cannot be undone.")) return;
+
+      try {
+          const { error } = await supabase
+              .from('pulses')
+              .update({ view_count: 0, unique_count: 0 })
+              .eq('username', pulseData.user_id);
+          
+          if (error) throw error;
+
+          setPulseData({
+              ...pulseData,
+              view_count: 0,
+              unique_count: 0
+          });
+          alert("Counts reset successfully.");
+      } catch (err) {
+          console.error(err);
+          alert("Failed to reset counts.");
+      }
+  };
+
   const saveChanges = async () => {
       if (!pulseData) return;
       setSaveStatus('saving');
@@ -213,19 +235,23 @@ const Pulse = () => {
                 left_color: leftColor,
                 left_text_color: leftTextColor,
                 right_text_color: rightTextColor,
-                padding_x: paddingX,
+                min_digits: minDigits,
                 style: localStyle,
                 label: localLabel,
                 display_metric: localMetric,
                 
-                left_font_family: leftFontFamily,
-                right_font_family: rightFontFamily,
-                left_font_size: leftFontSize,
-                right_font_size: rightFontSize,
-                left_font_weight: leftFontWeight,
-                right_font_weight: rightFontWeight,
-                left_text_align: leftTextAlign,
-                right_text_align: rightTextAlign,
+                left_font_family: leftStyle.fontFamily,
+                left_is_bold: leftStyle.isBold,
+                left_is_italic: leftStyle.isItalic,
+                left_is_underline: leftStyle.isUnderline,
+                left_is_strikethrough: leftStyle.isStrikethrough,
+
+                right_font_family: rightStyle.fontFamily,
+                right_is_bold: rightStyle.isBold,
+                right_is_italic: rightStyle.isItalic,
+                right_is_underline: rightStyle.isUnderline,
+                right_is_strikethrough: rightStyle.isStrikethrough,
+
                 render_left: renderLeft,
                 render_right: renderRight
             })
@@ -239,10 +265,8 @@ const Pulse = () => {
               ...pulseData,
               settings: {
                   style: localStyle, label: localLabel, displayMetric: localMetric,
-                  leftColor, rightColor, leftTextColor, rightTextColor, paddingX,
-                  leftFontFamily, rightFontFamily, leftFontSize, rightFontSize,
-                  leftFontWeight, rightFontWeight, leftTextAlign, rightTextAlign,
-                  renderLeft, renderRight
+                  leftColor, rightColor, leftTextColor, rightTextColor, minDigits,
+                  leftStyle, rightStyle, renderLeft, renderRight
               }
           });
           setTimeout(() => setSaveStatus('idle'), 2000);
@@ -260,6 +284,21 @@ const Pulse = () => {
       return `${baseUrl}?${params.toString()}`;
   };
 
+  // Helper Component for Styling Buttons
+  const StyleControls = ({ config, setConfig }: { config: TextStyleConfig, setConfig: React.Dispatch<React.SetStateAction<TextStyleConfig>> }) => (
+      <div className="flex flex-col gap-3">
+          <select value={config.fontFamily} onChange={e => setConfig({ ...config, fontFamily: e.target.value })} className="bg-gray-50 dark:bg-anilist-dark border border-gray-300 dark:border-gray-700 rounded-lg p-2 text-xs w-full">
+            {FONT_OPTIONS.map(f => <option key={f.value} value={f.value}>{f.label}</option>)}
+          </select>
+          <div className="flex bg-gray-50 dark:bg-anilist-dark border border-gray-300 dark:border-gray-700 rounded-lg overflow-hidden">
+              <button onClick={() => setConfig({ ...config, isBold: !config.isBold })} className={`flex-1 p-2 flex justify-center hover:bg-gray-200 dark:hover:bg-gray-600 transition-colors ${config.isBold ? 'bg-anilist-blue text-white hover:bg-anilist-blue' : 'text-gray-600 dark:text-gray-400'}`}><BoldIcon /></button>
+              <button onClick={() => setConfig({ ...config, isItalic: !config.isItalic })} className={`flex-1 p-2 flex justify-center hover:bg-gray-200 dark:hover:bg-gray-600 transition-colors border-l border-gray-200 dark:border-gray-700 ${config.isItalic ? 'bg-anilist-blue text-white hover:bg-anilist-blue' : 'text-gray-600 dark:text-gray-400'}`}><ItalicIcon /></button>
+              <button onClick={() => setConfig({ ...config, isUnderline: !config.isUnderline })} className={`flex-1 p-2 flex justify-center hover:bg-gray-200 dark:hover:bg-gray-600 transition-colors border-l border-gray-200 dark:border-gray-700 ${config.isUnderline ? 'bg-anilist-blue text-white hover:bg-anilist-blue' : 'text-gray-600 dark:text-gray-400'}`}><UnderlineIcon /></button>
+              <button onClick={() => setConfig({ ...config, isStrikethrough: !config.isStrikethrough })} className={`flex-1 p-2 flex justify-center hover:bg-gray-200 dark:hover:bg-gray-600 transition-colors border-l border-gray-200 dark:border-gray-700 ${config.isStrikethrough ? 'bg-anilist-blue text-white hover:bg-anilist-blue' : 'text-gray-600 dark:text-gray-400'}`}><StrikethroughIcon /></button>
+          </div>
+      </div>
+  );
+
   // --- Render ---
 
   if (isLoading || isLoadingUser) {
@@ -272,7 +311,6 @@ const Pulse = () => {
   }
 
   if (!pulseData) {
-     // ... [Previous Login/Create UI Logic remains mostly same, just truncated for brevity] ...
      const isAnilistButNoData = authMode === 'anilist' && currentUser;
      return (
         <div className="flex flex-col items-center justify-center min-h-[60vh] p-6 text-center animate-fade-in-up">
@@ -349,11 +387,9 @@ const Pulse = () => {
       label: localLabel,
       count: previewCount,
       style: localStyle,
-      leftColor, rightColor, leftTextColor, rightTextColor, paddingX,
-      leftFontFamily, rightFontFamily,
-      leftFontSize, rightFontSize,
-      leftFontWeight, rightFontWeight,
-      leftTextAlign, rightTextAlign,
+      leftColor, rightColor, leftTextColor, rightTextColor, 
+      minDigits,
+      leftStyle, rightStyle,
       renderLeft, renderRight
   };
 
@@ -376,23 +412,43 @@ const Pulse = () => {
             <div className="bg-white dark:bg-anilist-gray p-6 rounded-2xl shadow-lg border border-gray-200 dark:border-anilist-highlight">
               <h3 className="text-lg font-bold text-gray-800 dark:text-white mb-6 border-b border-gray-200 dark:border-gray-800 pb-4">Appearance</h3>
               
-              <div className="mb-8 p-8 bg-grid-pattern bg-gray-100 dark:bg-[#0f1925] rounded-xl flex items-center justify-center min-h-[120px] border border-gray-300 dark:border-gray-700">
+              <div className="mb-8 p-8 bg-grid-pattern bg-gray-100 dark:bg-[#0f1925] rounded-xl flex items-center justify-center min-h-[120px] border border-gray-300 dark:border-gray-700 overflow-x-auto">
                 <img src={encodeSvgToDataUrl(previewSvg)} alt="Preview" className="shadow-md" />
               </div>
 
               <div className="space-y-6">
                 
+                {/* Themes */}
+                <div>
+                   <label className="block text-xs font-bold text-gray-500 uppercase mb-2">Preset Themes</label>
+                   <div className="grid grid-cols-4 sm:grid-cols-8 gap-2">
+                      {PRESET_THEMES.map(theme => (
+                          <button 
+                            key={theme.name} 
+                            onClick={() => applyTheme(theme)}
+                            className="group relative h-10 w-full rounded-lg overflow-hidden border border-gray-200 dark:border-gray-700 hover:scale-105 transition-transform"
+                            title={theme.name}
+                          >
+                             <div className="absolute inset-0 flex">
+                                 <div className="w-1/2 h-full" style={{ backgroundColor: theme.lBg }}></div>
+                                 <div className="w-1/2 h-full" style={{ backgroundColor: theme.rBg }}></div>
+                             </div>
+                          </button>
+                      ))}
+                   </div>
+                </div>
+
                 {/* Global Settings */}
                 <div className="grid grid-cols-2 gap-4">
                      <div>
-                        <label className="block text-xs font-bold text-gray-500 uppercase mb-2">Display Metric</label>
+                        <label className="block text-xs font-bold text-gray-500 uppercase mb-2">Metric</label>
                         <select value={localMetric} onChange={(e) => setLocalMetric(e.target.value as any)} className="w-full bg-gray-50 dark:bg-anilist-dark border border-gray-300 dark:border-gray-700 rounded-lg p-2.5 text-sm">
                             <option value="views">Total Views</option>
                             <option value="visitors">Unique Visitors</option>
                         </select>
                      </div>
                      <div>
-                        <label className="block text-xs font-bold text-gray-500 uppercase mb-2">Badge Style</label>
+                        <label className="block text-xs font-bold text-gray-500 uppercase mb-2">Style</label>
                         <select value={localStyle} onChange={(e) => setLocalStyle(e.target.value as any)} className="w-full bg-gray-50 dark:bg-anilist-dark border border-gray-300 dark:border-gray-700 rounded-lg p-2.5 text-sm">
                             <option value="flat">Flat</option>
                             <option value="plastic">Plastic</option>
@@ -403,7 +459,7 @@ const Pulse = () => {
                 {/* Left Side Settings */}
                 <div className="border border-gray-200 dark:border-gray-700 rounded-xl p-4">
                      <div className="flex items-center justify-between mb-3">
-                         <span className="text-xs font-bold text-gray-500 uppercase">Left Label Settings</span>
+                         <span className="text-xs font-bold text-gray-500 uppercase">Left Side</span>
                          <label className="flex items-center gap-2 cursor-pointer">
                             <span className="text-xs text-gray-400">Show</span>
                             <input type="checkbox" checked={renderLeft} onChange={e => setRenderLeft(e.target.checked)} className="accent-anilist-blue"/>
@@ -411,43 +467,29 @@ const Pulse = () => {
                      </div>
                      
                      <div className={`space-y-3 ${!renderLeft ? 'opacity-50 pointer-events-none' : ''}`}>
-                         <input type="text" value={localLabel} onChange={e => setLocalLabel(e.target.value)} className="w-full bg-gray-50 dark:bg-anilist-dark border border-gray-300 dark:border-gray-700 rounded-lg p-2 text-sm" placeholder="Label Text" />
+                         <div>
+                            <label className="block text-xs font-bold text-gray-400 mb-1">Label Text</label>
+                            <input type="text" value={localLabel} onChange={e => setLocalLabel(e.target.value)} className="w-full bg-gray-50 dark:bg-anilist-dark border border-gray-300 dark:border-gray-700 rounded-lg p-2 text-sm" placeholder="Label Text" />
+                         </div>
                          
                          <div className="grid grid-cols-2 gap-3">
                             <div className="flex items-center gap-2">
-                                <span className="text-xs w-8">BG</span>
+                                <span className="text-xs w-8 text-gray-500">BG</span>
                                 <input type="color" value={leftColor} onChange={e => setLeftColor(e.target.value)} className="h-8 w-full rounded cursor-pointer bg-transparent border-0" />
                             </div>
                             <div className="flex items-center gap-2">
-                                <span className="text-xs w-8">Text</span>
+                                <span className="text-xs w-8 text-gray-500">Text</span>
                                 <input type="color" value={leftTextColor} onChange={e => setLeftTextColor(e.target.value)} className="h-8 w-full rounded cursor-pointer bg-transparent border-0" />
                             </div>
                          </div>
-                         
-                         <div className="grid grid-cols-2 gap-3">
-                             <select value={leftFontFamily} onChange={e => setLeftFontFamily(e.target.value)} className="bg-gray-50 dark:bg-anilist-dark border border-gray-300 dark:border-gray-700 rounded-lg p-2 text-xs">
-                                {FONT_OPTIONS.map(f => <option key={f.value} value={f.value}>{f.label}</option>)}
-                             </select>
-                             <select value={leftTextAlign} onChange={e => setLeftTextAlign(e.target.value as any)} className="bg-gray-50 dark:bg-anilist-dark border border-gray-300 dark:border-gray-700 rounded-lg p-2 text-xs">
-                                {ALIGN_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
-                             </select>
-                         </div>
-                         <div className="flex items-center gap-3">
-                             <input type="number" min="8" max="24" value={leftFontSize} onChange={e => setLeftFontSize(parseInt(e.target.value))} className="w-16 bg-gray-50 dark:bg-anilist-dark border border-gray-300 dark:border-gray-700 rounded-lg p-2 text-xs" />
-                             <span className="text-xs text-gray-400">px size</span>
-                             <div className="flex-grow"></div>
-                             <select value={leftFontWeight} onChange={e => setLeftFontWeight(e.target.value)} className="bg-gray-50 dark:bg-anilist-dark border border-gray-300 dark:border-gray-700 rounded-lg p-2 text-xs">
-                                 <option value="normal">Normal</option>
-                                 <option value="bold">Bold</option>
-                             </select>
-                         </div>
+                         <StyleControls config={leftStyle} setConfig={setLeftStyle} />
                      </div>
                 </div>
 
                 {/* Right Side Settings */}
                 <div className="border border-gray-200 dark:border-gray-700 rounded-xl p-4">
                      <div className="flex items-center justify-between mb-3">
-                         <span className="text-xs font-bold text-gray-500 uppercase">Right Count Settings</span>
+                         <span className="text-xs font-bold text-gray-500 uppercase">Right Side</span>
                          <label className="flex items-center gap-2 cursor-pointer">
                             <span className="text-xs text-gray-400">Show</span>
                             <input type="checkbox" checked={renderRight} onChange={e => setRenderRight(e.target.checked)} className="accent-anilist-blue"/>
@@ -457,54 +499,50 @@ const Pulse = () => {
                      <div className={`space-y-3 ${!renderRight ? 'opacity-50 pointer-events-none' : ''}`}>
                          <div className="grid grid-cols-2 gap-3">
                             <div className="flex items-center gap-2">
-                                <span className="text-xs w-8">BG</span>
+                                <span className="text-xs w-8 text-gray-500">BG</span>
                                 <input type="color" value={rightColor} onChange={e => setRightColor(e.target.value)} className="h-8 w-full rounded cursor-pointer bg-transparent border-0" />
                             </div>
                             <div className="flex items-center gap-2">
-                                <span className="text-xs w-8">Text</span>
+                                <span className="text-xs w-8 text-gray-500">Text</span>
                                 <input type="color" value={rightTextColor} onChange={e => setRightTextColor(e.target.value)} className="h-8 w-full rounded cursor-pointer bg-transparent border-0" />
                             </div>
                          </div>
-                         
-                         <div className="grid grid-cols-2 gap-3">
-                             <select value={rightFontFamily} onChange={e => setRightFontFamily(e.target.value)} className="bg-gray-50 dark:bg-anilist-dark border border-gray-300 dark:border-gray-700 rounded-lg p-2 text-xs">
-                                {FONT_OPTIONS.map(f => <option key={f.value} value={f.value}>{f.label}</option>)}
-                             </select>
-                             <select value={rightTextAlign} onChange={e => setRightTextAlign(e.target.value as any)} className="bg-gray-50 dark:bg-anilist-dark border border-gray-300 dark:border-gray-700 rounded-lg p-2 text-xs">
-                                {ALIGN_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
-                             </select>
-                         </div>
-                         <div className="flex items-center gap-3">
-                             <input type="number" min="8" max="24" value={rightFontSize} onChange={e => setRightFontSize(parseInt(e.target.value))} className="w-16 bg-gray-50 dark:bg-anilist-dark border border-gray-300 dark:border-gray-700 rounded-lg p-2 text-xs" />
-                             <span className="text-xs text-gray-400">px size</span>
-                             <div className="flex-grow"></div>
-                             <select value={rightFontWeight} onChange={e => setRightFontWeight(e.target.value)} className="bg-gray-50 dark:bg-anilist-dark border border-gray-300 dark:border-gray-700 rounded-lg p-2 text-xs">
-                                 <option value="normal">Normal</option>
-                                 <option value="bold">Bold</option>
-                             </select>
-                         </div>
+                         <StyleControls config={rightStyle} setConfig={setRightStyle} />
                      </div>
                 </div>
 
                 <div>
-                    <label className="block text-xs font-bold text-gray-500 uppercase mb-2">Padding</label>
-                    <input type="range" min="0" max="20" value={paddingX} onChange={e => setPaddingX(parseInt(e.target.value))} className="w-full accent-anilist-blue" />
+                    <label className="block text-xs font-bold text-gray-500 uppercase mb-2">Minimum Digits (001)</label>
+                    <input 
+                      type="number" 
+                      min="0" 
+                      max="10" 
+                      value={minDigits} 
+                      onChange={e => setMinDigits(Math.min(10, Math.max(0, parseInt(e.target.value) || 0)))} 
+                      className="w-full bg-gray-50 dark:bg-anilist-dark border border-gray-300 dark:border-gray-700 rounded-lg p-2.5 text-sm"
+                    />
+                    <p className="text-xs text-gray-400 mt-1">If set to 3, "5" becomes "005".</p>
                 </div>
 
               </div>
 
-              <button 
-                onClick={saveChanges}
-                disabled={saveStatus === 'saving'}
-                className={`mt-8 w-full font-bold py-3 rounded-lg shadow-lg transition-all transform active:scale-95 flex items-center justify-center gap-2
-                    ${saveStatus === 'saved' ? 'bg-green-500 text-white' : 'bg-anilist-blue hover:bg-blue-500 text-white'}
-                `}
-              >
-                {saveStatus === 'saving' && 'Saving...'}
-                {saveStatus === 'saved' && <>Saved <CheckIcon /></>}
-                {saveStatus === 'error' && 'Error Saving'}
-                {saveStatus === 'idle' && 'Save Changes'}
-              </button>
+              <div className="flex flex-col gap-3 mt-8">
+                  <button 
+                    onClick={saveChanges}
+                    disabled={saveStatus === 'saving'}
+                    className={`w-full font-bold py-3 rounded-lg shadow-lg transition-all transform active:scale-95 flex items-center justify-center gap-2
+                        ${saveStatus === 'saved' ? 'bg-green-500 text-white' : 'bg-anilist-blue hover:bg-blue-500 text-white'}
+                    `}
+                  >
+                    {saveStatus === 'saving' && 'Saving...'}
+                    {saveStatus === 'saved' && <>Saved <CheckIcon /></>}
+                    {saveStatus === 'error' && 'Error Saving'}
+                    {saveStatus === 'idle' && 'Save Changes'}
+                  </button>
+                  <button onClick={resetCounts} className="text-xs text-gray-400 hover:text-red-400 underline">
+                      Reset Counts to 0
+                  </button>
+              </div>
             </div>
           </div>
 
