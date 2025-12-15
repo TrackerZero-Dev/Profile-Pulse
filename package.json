@@ -14,7 +14,8 @@
     "@supabase/supabase-js": "2",
     "vite": "^7.3.0",
     "@vitejs/plugin-react": "^5.1.2",
-    "path": "^0.12.7"
+    "path": "^0.12.7",
+    "@vercel/node": "^5.5.15"
   },
   "devDependencies": {
     "@types/node": "^22.14.0",

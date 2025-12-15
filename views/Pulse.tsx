@@ -14,11 +14,8 @@ const Pulse = () => {
   
   // Create New Pulse State
   const [createUsername, setCreateUsername] = useState('');
-  const [createMode, setCreateMode] = useState(false);
   const [generatedKey, setGeneratedKey] = useState<string | null>(null);
   const [creationError, setCreationError] = useState('');
-
-  const [copiedKey, setCopiedKey] = useState(false);
   
   // Dashboard State
   const [isLoading, setIsLoading] = useState(false);
@@ -26,11 +23,20 @@ const Pulse = () => {
   const [errorMsg, setErrorMsg] = useState('');
   const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
 
+  // Copy Feedback State
+  const [copiedStates, setCopiedStates] = useState<Record<string, boolean>>({});
+
   // Editor State
-  const [localColor, setLocalColor] = useState('#3db4f2');
   const [localStyle, setLocalStyle] = useState<'flat' | 'plastic'>('flat');
   const [localLabel, setLocalLabel] = useState('Profile Views');
   const [localMetric, setLocalMetric] = useState<'views' | 'visitors'>('views');
+  
+  // Advanced Styles
+  const [leftColor, setLeftColor] = useState('#555555');
+  const [rightColor, setRightColor] = useState('#3db4f2');
+  const [leftTextColor, setLeftTextColor] = useState('#ffffff');
+  const [rightTextColor, setRightTextColor] = useState('#ffffff');
+  const [paddingX, setPaddingX] = useState(0);
 
   // Initial Load Logic
   useEffect(() => {
@@ -62,7 +68,6 @@ const Pulse = () => {
 
       if (error) {
         if (error.code === 'PGRST116') {
-          // No rows found (404)
            if (type === 'key') {
              setErrorMsg('Invalid Key. Please check and try again.');
            }
@@ -73,11 +78,16 @@ const Pulse = () => {
       } else if (data) {
         const mapped = mapRowToPulseData(data as DB_Pulse);
         setPulseData(mapped);
-        // Sync local state for editor
-        setLocalColor(mapped.settings.color);
+        
+        // Sync local state
         setLocalStyle(mapped.settings.style);
         setLocalLabel(mapped.settings.label);
         setLocalMetric(mapped.settings.displayMetric);
+        setLeftColor(mapped.settings.leftColor);
+        setRightColor(mapped.settings.rightColor);
+        setLeftTextColor(mapped.settings.leftTextColor);
+        setRightTextColor(mapped.settings.rightTextColor);
+        setPaddingX(mapped.settings.paddingX);
       }
     } catch (err) {
       console.error(err);
@@ -94,7 +104,6 @@ const Pulse = () => {
     loadPulseData(keyInput.trim(), 'key'); 
   };
 
-  // Create a new Pulse in Supabase
   const handleCreatePulse = async (e: React.FormEvent) => {
     e.preventDefault();
     const targetUser = currentUser ? currentUser.name : createUsername;
@@ -105,7 +114,6 @@ const Pulse = () => {
     setCreationError('');
 
     try {
-        // 1. Check if exists
         const { data: existing } = await supabase
             .from('pulses')
             .select('username')
@@ -118,26 +126,23 @@ const Pulse = () => {
             return;
         }
 
-        // 2. Generate Key
         const newKey = crypto.randomUUID();
 
-        // 3. Insert
         const { error } = await supabase.from('pulses').insert({
             username: targetUser,
             access_key: newKey,
             view_count: 0,
             unique_count: 0,
             color: '#3db4f2',
+            right_color: '#3db4f2',
+            left_color: '#555555',
             style: 'flat',
             label: 'Profile Views',
             display_metric: 'views',
             owner_anilist_id: currentUser ? currentUser.id : null
         });
 
-        if (error) {
-            throw error;
-        }
-
+        if (error) throw error;
         setGeneratedKey(newKey);
     } catch (err: any) {
         console.error(err);
@@ -155,12 +160,12 @@ const Pulse = () => {
       }
   };
 
-  const copyToClipboard = () => {
-    if (generatedKey) {
-        navigator.clipboard.writeText(generatedKey);
-        setCopiedKey(true);
-        setTimeout(() => setCopiedKey(false), 2000);
-    }
+  const copyToClipboard = (text: string, id: string) => {
+    navigator.clipboard.writeText(text);
+    setCopiedStates(prev => ({ ...prev, [id]: true }));
+    setTimeout(() => {
+        setCopiedStates(prev => ({ ...prev, [id]: false }));
+    }, 2000);
   };
 
   const saveChanges = async () => {
@@ -171,7 +176,12 @@ const Pulse = () => {
           const { error } = await supabase
             .from('pulses')
             .update({
-                color: localColor,
+                color: rightColor, // Keep legacy field in sync
+                right_color: rightColor,
+                left_color: leftColor,
+                left_text_color: leftTextColor,
+                right_text_color: rightTextColor,
+                padding_x: paddingX,
                 style: localStyle,
                 label: localLabel,
                 display_metric: localMetric
@@ -181,14 +191,18 @@ const Pulse = () => {
           if (error) throw error;
           
           setSaveStatus('saved');
-          // Update local data
+          // Update local data object
           setPulseData({
               ...pulseData,
               settings: {
-                  color: localColor,
                   style: localStyle,
                   label: localLabel,
-                  displayMetric: localMetric
+                  displayMetric: localMetric,
+                  leftColor,
+                  rightColor,
+                  leftTextColor,
+                  rightTextColor,
+                  paddingX
               }
           });
           setTimeout(() => setSaveStatus('idle'), 2000);
@@ -198,9 +212,17 @@ const Pulse = () => {
       }
   };
 
+  // Simplified Integration URL - Styles managed by DB only
+  const getIntegrationUrl = () => {
+      if (!pulseData) return '';
+      const baseUrl = 'https://profile-pulse-tau.vercel.app/api/pulse';
+      const params = new URLSearchParams();
+      params.append('user', pulseData.user_id);
+      return `${baseUrl}?${params.toString()}`;
+  };
+
   // --- Render Views ---
 
-  // 1. Loading State
   if (isLoading || isLoadingUser) {
     return (
       <div className="flex flex-col items-center justify-center min-h-[60vh] p-6 animate-pulse">
@@ -210,110 +232,113 @@ const Pulse = () => {
     );
   }
 
-  // 2. Not authenticated OR Authenticated but Data Not Found (Show Creation/Login)
   if (!pulseData) {
     const isAnilistButNoData = authMode === 'anilist' && currentUser;
-
     return (
       <div className="flex flex-col items-center justify-center min-h-[60vh] p-6 text-center animate-fade-in-up">
-        <h2 className="text-4xl font-extrabold text-gray-800 dark:text-white mb-4">
-            {isAnilistButNoData ? `Welcome, ${currentUser.name}` : "Manage your Pulse"}
-        </h2>
-        <p className="text-gray-500 dark:text-gray-400 mb-10 max-w-md">
-          {isAnilistButNoData 
-            ? "You don't have a tracker yet. Create one instantly below." 
-            : "To create or manage your hit counter, verify your identity."}
-        </p>
-
-        {isAnilistButNoData ? (
-             <div className="bg-white dark:bg-anilist-gray p-8 rounded-2xl shadow-lg border border-gray-200 dark:border-anilist-highlight flex flex-col items-center max-w-md w-full">
-                {generatedKey ? (
-                    <div className="w-full flex flex-col items-center animate-fade-in">
-                        <div className="w-16 h-16 bg-green-500 rounded-full flex items-center justify-center text-white text-3xl mb-6 shadow-lg shadow-green-500/30">
-                            <CheckIcon />
-                        </div>
-                        <h3 className="text-xl font-bold text-gray-800 dark:text-white mb-2">Pulse Activated!</h3>
-                        <p className="text-sm text-gray-500 mb-4">Here is your backup access key.</p>
-                        <div className="relative w-full mb-6">
-                            <div className="bg-gray-100 dark:bg-anilist-dark p-3 pr-10 rounded border border-gray-300 dark:border-gray-700 font-mono text-xs break-all w-full select-all">
-                                {generatedKey}
+         <div className="grid grid-cols-1 md:grid-cols-2 gap-8 w-full max-w-2xl">
+            {isAnilistButNoData ? (
+                 <div className="col-span-1 md:col-span-2 bg-white dark:bg-anilist-gray p-8 rounded-2xl shadow-lg border border-gray-200 dark:border-anilist-highlight flex flex-col items-center">
+                    {generatedKey ? (
+                        <div className="w-full flex flex-col items-center animate-fade-in max-w-md">
+                            <div className="w-16 h-16 bg-green-100 text-green-500 rounded-full flex items-center justify-center mb-4">
+                                <CheckIcon />
                             </div>
-                            <button onClick={copyToClipboard} className="absolute right-2 top-1/2 -translate-y-1/2 text-gray-500 hover:text-anilist-blue p-1 rounded">
-                                {copiedKey ? <CheckIcon /> : <CopyIcon />}
-                            </button>
-                        </div>
-                        <button onClick={finishCreation} className="w-full bg-anilist-blue hover:bg-blue-500 text-white font-bold py-3 rounded-xl transition-colors">
-                            Go to Dashboard
-                        </button>
-                    </div>
-                ) : (
-                    <div className="w-full flex flex-col items-center">
-                        <div className="w-16 h-16 bg-anilist-blue rounded-xl flex items-center justify-center text-white text-3xl mb-6">
-                            <img src={currentUser.avatar.large} alt="Avatar" className="w-full h-full rounded-xl object-cover" />
-                        </div>
-                        <h3 className="text-xl font-bold text-gray-800 dark:text-white mb-2">Ready to track?</h3>
-                        <p className="text-sm text-gray-500 mb-6">Create a pulse for <strong>{currentUser.name}</strong></p>
-                        {creationError && <p className="text-red-400 text-xs mb-4">{creationError}</p>}
-                        <button onClick={handleCreatePulse} className="w-full bg-anilist-blue hover:bg-blue-500 text-white font-bold py-3 px-6 rounded-xl transition-colors">
-                            Create My Pulse
-                        </button>
-                    </div>
-                )}
-             </div>
-        ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-8 w-full max-w-2xl">
-            {/* Anilist Login */}
-            <div className="bg-white dark:bg-anilist-gray p-8 rounded-2xl shadow-lg border border-gray-200 dark:border-anilist-highlight hover:border-anilist-blue transition-all flex flex-col items-center">
-                <div className="w-16 h-16 bg-anilist-blue rounded-xl flex items-center justify-center text-white text-3xl mb-6">A</div>
-                <h3 className="text-xl font-bold text-gray-800 dark:text-white mb-2">Anilist Login</h3>
-                <p className="text-sm text-gray-500 mb-6">Automatic verification. No passwords required.</p>
-                <a href={ANILIST_AUTH_URL} className="w-full bg-anilist-blue hover:bg-blue-500 text-white font-bold py-3 px-6 rounded-xl transition-colors text-center">
-                Login with Anilist
-                </a>
-            </div>
+                            <h3 className="text-2xl font-bold text-gray-800 dark:text-white mb-2">Pulse Created!</h3>
+                            
+                            <div className="bg-orange-50 dark:bg-orange-900/20 border border-orange-200 dark:border-orange-800 rounded-lg p-4 mb-6 w-full text-left">
+                                <p className="text-sm text-orange-700 dark:text-orange-300 font-bold mb-1">⚠️ IMPORTANT</p>
+                                <p className="text-xs text-orange-600 dark:text-orange-400">
+                                    You must save the Access Key below. It is the <b>only way</b> to edit your counter settings or recover your account if you are not logged in with Anilist.
+                                </p>
+                            </div>
 
-            {/* Anonymous Actions */}
-            <div className="bg-white dark:bg-anilist-gray p-8 rounded-2xl shadow-lg border border-gray-200 dark:border-anilist-highlight hover:border-purple-500 transition-all flex flex-col items-center relative overflow-hidden">
-                {generatedKey ? (
-                    <div className="absolute inset-0 bg-white dark:bg-anilist-gray z-10 p-8 flex flex-col items-center justify-center animate-fade-in">
-                        <h3 className="text-green-500 font-bold text-xl mb-2">Pulse Created!</h3>
-                        <p className="text-sm text-gray-500 mb-4">Save this key. You need it to edit later.</p>
-                        <div className="relative w-full mb-4">
-                            <div className="bg-gray-100 dark:bg-anilist-dark p-3 pr-10 rounded border border-gray-300 dark:border-gray-700 font-mono text-xs break-all w-full select-all">{generatedKey}</div>
-                            <button onClick={copyToClipboard} className="absolute right-2 top-1/2 -translate-y-1/2 text-gray-500 hover:text-anilist-blue p-1 rounded transition-colors" title="Copy Key">
-                            {copiedKey ? <CheckIcon /> : <CopyIcon />}
+                            <div className="relative w-full mb-6 group">
+                                <label className="text-xs font-bold text-gray-500 dark:text-gray-400 mb-1 block text-left">Your Access Key</label>
+                                <div className="flex items-center">
+                                    <input 
+                                        readOnly 
+                                        value={generatedKey} 
+                                        className="w-full bg-gray-100 dark:bg-anilist-dark border border-gray-300 dark:border-gray-700 rounded-l-lg py-3 px-4 font-mono text-sm text-gray-800 dark:text-gray-200 outline-none"
+                                    />
+                                    <button 
+                                        onClick={() => copyToClipboard(generatedKey, 'creationKey')} 
+                                        className="bg-gray-200 dark:bg-gray-700 hover:bg-gray-300 dark:hover:bg-gray-600 border border-l-0 border-gray-300 dark:border-gray-700 rounded-r-lg px-4 py-3 transition-colors"
+                                    >
+                                        {copiedStates['creationKey'] ? <CheckIcon /> : <CopyIcon />}
+                                    </button>
+                                </div>
+                                {copiedStates['creationKey'] && <span className="absolute -bottom-5 right-0 text-xs text-green-500 font-bold">Copied!</span>}
+                            </div>
+                            
+                            <button onClick={finishCreation} className="w-full bg-anilist-blue hover:bg-blue-500 text-white font-bold py-3 rounded-xl transition-colors shadow-lg shadow-blue-500/30">
+                                Go to Dashboard
                             </button>
                         </div>
-                        <button onClick={finishCreation} className="bg-purple-500 text-white px-4 py-2 rounded-lg font-bold text-sm">Continue to Dashboard</button>
-                    </div>
-                ) : null}
-                <div className="flex gap-4 mb-6 border-b border-gray-200 dark:border-gray-700 w-full justify-center pb-2">
-                    <button onClick={() => setCreateMode(false)} className={`text-sm font-bold pb-2 ${!createMode ? 'text-purple-500 border-b-2 border-purple-500' : 'text-gray-400'}`}>Existing Key</button>
-                    <button onClick={() => setCreateMode(true)} className={`text-sm font-bold pb-2 ${createMode ? 'text-purple-500 border-b-2 border-purple-500' : 'text-gray-400'}`}>Create New</button>
+                    ) : (
+                        <button onClick={handleCreatePulse} className="w-full bg-anilist-blue hover:bg-blue-500 text-white font-bold py-3 px-6 rounded-xl transition-colors">Create My Pulse</button>
+                    )}
+                 </div>
+            ) : (
+                <>
+                <div className="bg-white dark:bg-anilist-gray p-8 rounded-2xl shadow-lg border border-gray-200 dark:border-anilist-highlight flex flex-col items-center">
+                    <h3 className="text-xl font-bold text-gray-800 dark:text-white mb-2">Anilist Login</h3>
+                    <p className="text-xs text-gray-500 mb-6">The recommended way to manage your profile.</p>
+                    <a href={ANILIST_AUTH_URL} className="w-full bg-anilist-blue hover:bg-blue-500 text-white font-bold py-3 px-6 rounded-xl transition-colors text-center shadow-lg shadow-blue-500/20">Login via Anilist</a>
                 </div>
-                <div className="w-16 h-16 bg-purple-500 rounded-xl flex items-center justify-center text-white text-3xl mb-6">
-                    {createMode ? '+' : '🔑'}
-                </div>
-                <h3 className="text-xl font-bold text-gray-800 dark:text-white mb-2">{createMode ? 'New Anonymous Pulse' : 'Manage with Key'}</h3>
-                <p className="text-sm text-gray-500 mb-6">{createMode ? 'Create a hit counter without logging in.' : 'Enter the secret key generated for you.'}</p>
-                {errorMsg && <p className="text-red-400 text-xs mb-2">{errorMsg}</p>}
-                {createMode ? (
-                    <form onSubmit={handleCreatePulse} className="w-full flex gap-2 flex-col">
-                        <div className="flex gap-2">
-                            <input type="text" placeholder="Anilist Username..." className="w-full bg-gray-100 dark:bg-anilist-dark border border-gray-300 dark:border-gray-700 rounded-lg px-3 py-2 text-sm outline-none focus:border-purple-500" value={createUsername} onChange={e => setCreateUsername(e.target.value)} />
-                            <button className="bg-purple-500 hover:bg-purple-600 text-white font-bold px-4 rounded-lg">{isLoading ? '...' : 'Create'}</button>
+                
+                <div className="bg-white dark:bg-anilist-gray p-8 rounded-2xl shadow-lg border border-gray-200 dark:border-anilist-highlight flex flex-col items-center justify-between">
+                   {!generatedKey ? (
+                       <>
+                        <div className="w-full">
+                            <h3 className="text-xl font-bold text-gray-800 dark:text-white mb-2">Anonymous Access</h3>
+                            <p className="text-xs text-gray-500 mb-6">Access via Key or Create a new anonymous counter.</p>
+                            
+                            <form onSubmit={handleKeyLogin} className="w-full flex gap-2 mb-6">
+                                <input type="text" placeholder="Paste Access Key..." className="w-full bg-gray-100 dark:bg-anilist-dark border border-gray-300 dark:border-gray-700 rounded-lg px-3 py-2 text-sm outline-none focus:border-purple-500 transition-colors" value={keyInput} onChange={e => setKeyInput(e.target.value)} />
+                                <button className="bg-purple-500 hover:bg-purple-600 text-white font-bold px-4 rounded-lg transition-colors">Go</button>
+                            </form>
                         </div>
-                        {creationError && <span className="text-red-400 text-xs">{creationError}</span>}
-                    </form>
-                ) : (
-                    <form onSubmit={handleKeyLogin} className="w-full flex gap-2">
-                        <input type="text" placeholder="Enter Key..." className="w-full bg-gray-100 dark:bg-anilist-dark border border-gray-300 dark:border-gray-700 rounded-lg px-3 py-2 text-sm outline-none focus:border-purple-500" value={keyInput} onChange={e => setKeyInput(e.target.value)} />
-                        <button className="bg-purple-500 hover:bg-purple-600 text-white font-bold px-4 rounded-lg">Go</button>
-                    </form>
-                )}
-            </div>
-            </div>
-        )}
+                        
+                        <div className="border-t border-gray-200 dark:border-gray-700 pt-4 w-full">
+                           <label className="text-xs font-bold text-gray-500 uppercase mb-2 block">Create New</label>
+                           <div className="flex gap-2">
+                               <input type="text" placeholder="New Username..." className="w-full bg-gray-100 dark:bg-anilist-dark border border-gray-300 dark:border-gray-700 rounded-lg px-3 py-2 text-sm outline-none focus:border-purple-500 transition-colors" value={createUsername} onChange={e => setCreateUsername(e.target.value)} />
+                               <button onClick={handleCreatePulse} className="whitespace-nowrap bg-gray-200 dark:bg-gray-800 hover:bg-gray-300 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-300 text-xs font-bold px-3 rounded-lg transition-colors">Create</button>
+                           </div>
+                           {creationError && <p className="text-red-500 text-xs mt-2">{creationError}</p>}
+                        </div>
+                       </>
+                   ) : (
+                        <div className="w-full flex flex-col items-center animate-fade-in">
+                            <h3 className="text-xl font-bold text-gray-800 dark:text-white mb-2">Pulse Created!</h3>
+                            
+                            <div className="bg-orange-50 dark:bg-orange-900/20 border border-orange-200 dark:border-orange-800 rounded-lg p-3 mb-4 w-full text-left">
+                                <p className="text-xs text-orange-600 dark:text-orange-400">
+                                    <b>Save this key!</b> It is required to edit your settings later.
+                                </p>
+                            </div>
+
+                            <div className="flex items-center w-full mb-4">
+                                <input 
+                                    readOnly 
+                                    value={generatedKey} 
+                                    className="w-full bg-gray-100 dark:bg-anilist-dark border border-gray-300 dark:border-gray-700 rounded-l-lg py-2 px-3 font-mono text-xs text-gray-800 dark:text-gray-200 outline-none"
+                                />
+                                <button 
+                                    onClick={() => copyToClipboard(generatedKey, 'creationKeyInit')} 
+                                    className="bg-gray-200 dark:bg-gray-700 hover:bg-gray-300 dark:hover:bg-gray-600 border border-l-0 border-gray-300 dark:border-gray-700 rounded-r-lg px-3 py-2"
+                                >
+                                    {copiedStates['creationKeyInit'] ? <CheckIcon /> : <CopyIcon />}
+                                </button>
+                            </div>
+                            <button onClick={finishCreation} className="w-full bg-anilist-blue text-white font-bold py-2 rounded-lg text-sm">Continue to Dashboard</button>
+                        </div>
+                   )}
+                </div>
+                </>
+            )}
+        </div>
       </div>
     );
   }
@@ -321,9 +346,23 @@ const Pulse = () => {
   // --- Dashboard (Data Loaded) ---
 
   const previewCount = localMetric === 'views' ? (pulseData?.view_count || 0) : (pulseData?.unique_count || 0);
+  
+  const previewSvg = generateBadgeSvg({
+      label: localLabel,
+      count: previewCount,
+      style: localStyle,
+      leftColor,
+      rightColor,
+      leftTextColor,
+      rightTextColor,
+      paddingX
+  });
+  
+  const integrationUrl = getIntegrationUrl();
+  const integrationMarkdown = `[![Profile Pulse](${integrationUrl})](https://profile-pulse-tau.vercel.app)`;
 
   return (
-    <div className="w-full max-w-5xl mx-auto p-6 animate-fade-in-up">
+    <div className="w-full max-w-6xl mx-auto p-6 animate-fade-in-up">
       {/* Header */}
       <div className="flex items-center justify-between mb-8">
         <div>
@@ -344,42 +383,40 @@ const Pulse = () => {
               
               {/* Preview Box */}
               <div className="mb-8 p-8 bg-grid-pattern bg-gray-100 dark:bg-[#0f1925] rounded-xl flex items-center justify-center min-h-[120px] border border-gray-300 dark:border-gray-700">
-                {pulseData && (
-                  <img 
-                    src={encodeSvgToDataUrl(generateBadgeSvg(localLabel, previewCount, localColor, localStyle))} 
-                    alt="Preview" 
-                    className="shadow-md"
-                  />
-                )}
+                <img 
+                  src={encodeSvgToDataUrl(previewSvg)} 
+                  alt="Preview" 
+                  className="shadow-md"
+                />
               </div>
 
               {/* Controls */}
-              <div className="space-y-4">
-                {/* Metric Selector */}
-                <div className="bg-blue-50 dark:bg-blue-900/10 p-4 rounded-lg border border-blue-100 dark:border-blue-900/30">
-                    <label className="block text-xs font-bold text-blue-600 dark:text-blue-400 uppercase mb-2">Metric to Display</label>
-                    <div className="flex gap-4">
-                         <label className="flex items-center gap-2 cursor-pointer">
-                            <input 
-                                type="radio" 
-                                name="metric" 
-                                checked={localMetric === 'views'} 
-                                onChange={() => setLocalMetric('views')}
-                                className="accent-anilist-blue"
-                            />
-                            <span className="text-sm font-medium text-gray-700 dark:text-gray-300">Total Views</span>
-                         </label>
-                         <label className="flex items-center gap-2 cursor-pointer">
-                            <input 
-                                type="radio" 
-                                name="metric" 
-                                checked={localMetric === 'visitors'} 
-                                onChange={() => setLocalMetric('visitors')}
-                                className="accent-anilist-blue"
-                            />
-                            <span className="text-sm font-medium text-gray-700 dark:text-gray-300">Unique Visitors</span>
-                         </label>
-                    </div>
+              <div className="space-y-6">
+                
+                {/* Metric & Label */}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                     <div>
+                        <label className="block text-xs font-bold text-gray-500 uppercase mb-2">Display Metric</label>
+                        <select 
+                            value={localMetric}
+                            onChange={(e) => setLocalMetric(e.target.value as 'views' | 'visitors')}
+                            className="w-full bg-gray-50 dark:bg-anilist-dark border border-gray-300 dark:border-gray-700 rounded-lg p-2.5 text-sm"
+                        >
+                            <option value="views">Total Views</option>
+                            <option value="visitors">Unique Visitors</option>
+                        </select>
+                     </div>
+                     <div>
+                        <label className="block text-xs font-bold text-gray-500 uppercase mb-2">Style</label>
+                        <select 
+                            value={localStyle}
+                            onChange={(e) => setLocalStyle(e.target.value as 'flat' | 'plastic')}
+                            className="w-full bg-gray-50 dark:bg-anilist-dark border border-gray-300 dark:border-gray-700 rounded-lg p-2.5 text-sm"
+                        >
+                            <option value="flat">Flat</option>
+                            <option value="plastic">Plastic</option>
+                        </select>
+                     </div>
                 </div>
 
                 <div>
@@ -387,28 +424,60 @@ const Pulse = () => {
                   <input type="text" value={localLabel} onChange={e => setLocalLabel(e.target.value)} className="w-full bg-gray-50 dark:bg-anilist-dark border border-gray-300 dark:border-gray-700 rounded-lg p-3 text-gray-900 dark:text-white focus:border-anilist-blue outline-none" />
                 </div>
 
-                <div className="grid grid-cols-2 gap-4">
-                   <div>
-                    <label className="block text-xs font-bold text-gray-500 uppercase mb-2">Style</label>
-                    <div className="flex bg-gray-50 dark:bg-anilist-dark p-1 rounded-lg border border-gray-300 dark:border-gray-700">
-                      <button onClick={() => setLocalStyle('flat')} className={`flex-1 py-2 text-sm font-semibold rounded ${localStyle === 'flat' ? 'bg-white dark:bg-anilist-gray shadow text-anilist-blue' : 'text-gray-500'}`}>Flat</button>
-                      <button onClick={() => setLocalStyle('plastic')} className={`flex-1 py-2 text-sm font-semibold rounded ${localStyle === 'plastic' ? 'bg-white dark:bg-anilist-gray shadow text-anilist-blue' : 'text-gray-500'}`}>Plastic</button>
-                    </div>
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-bold text-gray-500 uppercase mb-2">Color</label>
-                    <div className="flex gap-2">
-                       <input type="color" value={localColor} onChange={e => setLocalColor(e.target.value)} className="h-10 w-full rounded cursor-pointer bg-transparent" />
-                    </div>
-                  </div>
+                {/* Colors Grid */}
+                <div>
+                     <label className="block text-xs font-bold text-gray-500 uppercase mb-3">Colors</label>
+                     <div className="grid grid-cols-2 gap-4 p-4 bg-gray-50 dark:bg-anilist-dark rounded-xl border border-gray-200 dark:border-gray-700">
+                        {/* Left Side (Label) */}
+                        <div className="space-y-3">
+                            <span className="text-xs font-semibold text-gray-500 block text-center mb-1">Left Side (Label)</span>
+                            <div className="flex items-center justify-between gap-2">
+                                <span className="text-xs">Background</span>
+                                <input type="color" value={leftColor} onChange={e => setLeftColor(e.target.value)} className="h-8 w-12 rounded cursor-pointer bg-transparent border-0" />
+                            </div>
+                            <div className="flex items-center justify-between gap-2">
+                                <span className="text-xs">Text</span>
+                                <input type="color" value={leftTextColor} onChange={e => setLeftTextColor(e.target.value)} className="h-8 w-12 rounded cursor-pointer bg-transparent border-0" />
+                            </div>
+                        </div>
+                        {/* Right Side (Count) */}
+                        <div className="space-y-3 border-l border-gray-200 dark:border-gray-700 pl-4">
+                            <span className="text-xs font-semibold text-gray-500 block text-center mb-1">Right Side (Count)</span>
+                            <div className="flex items-center justify-between gap-2">
+                                <span className="text-xs">Background</span>
+                                <input type="color" value={rightColor} onChange={e => setRightColor(e.target.value)} className="h-8 w-12 rounded cursor-pointer bg-transparent border-0" />
+                            </div>
+                            <div className="flex items-center justify-between gap-2">
+                                <span className="text-xs">Text</span>
+                                <input type="color" value={rightTextColor} onChange={e => setRightTextColor(e.target.value)} className="h-8 w-12 rounded cursor-pointer bg-transparent border-0" />
+                            </div>
+                        </div>
+                     </div>
                 </div>
+
+                {/* Dimensions */}
+                <div>
+                    <label className="block text-xs font-bold text-gray-500 uppercase mb-2">Dimensions</label>
+                    <div className="flex items-center gap-4">
+                        <span className="text-sm w-24">Padding X</span>
+                        <input 
+                            type="range" 
+                            min="0" 
+                            max="20" 
+                            value={paddingX} 
+                            onChange={e => setPaddingX(parseInt(e.target.value))} 
+                            className="w-full accent-anilist-blue"
+                        />
+                        <span className="text-sm font-mono w-8 text-right">{paddingX}px</span>
+                    </div>
+                </div>
+
               </div>
 
               <button 
                 onClick={saveChanges}
                 disabled={saveStatus === 'saving'}
-                className={`mt-6 w-full font-bold py-3 rounded-lg shadow-lg transition-all transform active:scale-95 flex items-center justify-center gap-2
+                className={`mt-8 w-full font-bold py-3 rounded-lg shadow-lg transition-all transform active:scale-95 flex items-center justify-center gap-2
                     ${saveStatus === 'saved' ? 'bg-green-500 text-white' : 'bg-anilist-blue hover:bg-blue-500 text-white'}
                 `}
               >
@@ -418,75 +487,55 @@ const Pulse = () => {
                 {saveStatus === 'idle' && 'Save Changes'}
               </button>
             </div>
-
-            {/* Privacy Information */}
-             <div className="bg-gray-50 dark:bg-gray-800/30 p-6 rounded-2xl border border-gray-200 dark:border-gray-700">
-                <div className="flex items-center gap-3 mb-4">
-                    <div className="w-8 h-8 rounded-full bg-purple-100 dark:bg-purple-900/30 flex items-center justify-center text-purple-600 dark:text-purple-400">
-                        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path></svg>
-                    </div>
-                    <h3 className="text-lg font-bold text-gray-800 dark:text-white">Privacy & Data</h3>
-                </div>
-                <div className="space-y-4 text-sm text-gray-600 dark:text-gray-400">
-                    <p>
-                        <strong>How we count Unique Visitors:</strong> We create a one-way cryptographic hash of the visitor's IP address combined with a daily salt. This allows us to know if a user has visited today without storing their actual IP.
-                    </p>
-                    <p className="flex items-start gap-2">
-                        <span className="text-green-500 font-bold">✓</span>
-                        <span>Visitor hashes are <strong>automatically deleted after 24 hours</strong>.</span>
-                    </p>
-                    <p className="flex items-start gap-2">
-                        <span className="text-green-500 font-bold">✓</span>
-                        <span>We store <strong>zero</strong> personal data permanently. Only the aggregate counters (Views: {pulseData?.view_count}, Visitors: {pulseData?.unique_count}) are saved.</span>
-                    </p>
-                </div>
-             </div>
           </div>
 
           {/* Right: Integration */}
           <div className="md:col-span-5 space-y-6">
              <div className="bg-white dark:bg-anilist-gray p-6 rounded-2xl shadow-lg border border-gray-200 dark:border-anilist-highlight">
-              <h3 className="text-lg font-bold text-gray-800 dark:text-white mb-4">Live Statistics</h3>
-              <div className="grid grid-cols-2 gap-4 mb-6">
-                  <div className="bg-gray-50 dark:bg-anilist-dark p-4 rounded-xl border border-gray-200 dark:border-gray-700 text-center">
-                      <div className="text-3xl font-extrabold text-anilist-blue">{pulseData?.view_count}</div>
-                      <div className="text-xs font-bold text-gray-500 uppercase mt-1">Total Views</div>
-                  </div>
-                  <div className="bg-gray-50 dark:bg-anilist-dark p-4 rounded-xl border border-gray-200 dark:border-gray-700 text-center">
-                      <div className="text-3xl font-extrabold text-purple-500">{pulseData?.unique_count}</div>
-                      <div className="text-xs font-bold text-gray-500 uppercase mt-1">Unique Visitors</div>
-                  </div>
-              </div>
-
               <h3 className="text-lg font-bold text-gray-800 dark:text-white mb-4">Integration</h3>
               <p className="text-sm text-gray-500 mb-4">
-                Copy and paste this Markdown code into your Anilist "About Me" section.
+                Copy this code into your Anilist "About Me". The badge updates automatically when you change settings here.
               </p>
 
-              <div className="bg-gray-900 rounded-lg p-4 relative group">
-                <code className="text-green-400 text-xs break-all font-mono">
-                  [![Profile Pulse](https://your-vercel-app.vercel.app/api/pulse?user={pulseData?.user_id})](https://anilist.co/user/{pulseData?.user_id})
-                </code>
-                <button 
-                    onClick={() => navigator.clipboard.writeText(`[![Profile Pulse](https://your-vercel-app.vercel.app/api/pulse?user=${pulseData?.user_id})](https://anilist.co/user/${pulseData?.user_id})`)}
-                    className="absolute top-2 right-2 bg-white text-gray-900 text-xs px-2 py-1 rounded opacity-0 group-hover:opacity-100 transition-opacity"
-                >
-                  Copy
-                </button>
+              <div className="relative w-full mb-6">
+                 <textarea 
+                    readOnly
+                    value={integrationMarkdown}
+                    className="w-full h-24 bg-gray-900 text-green-400 font-mono text-xs p-3 rounded-lg border border-gray-800 outline-none resize-none"
+                 />
+                 <button 
+                    onClick={() => copyToClipboard(integrationMarkdown, 'markdown')}
+                    className="absolute top-2 right-2 bg-white/10 hover:bg-white/20 text-white p-2 rounded transition-colors backdrop-blur-sm"
+                 >
+                    {copiedStates['markdown'] ? <CheckIcon /> : <CopyIcon />}
+                 </button>
+              </div>
+
+              <div className="bg-blue-50 dark:bg-blue-900/10 p-4 rounded-lg border border-blue-100 dark:border-blue-900/30 mb-6">
+                  <p className="text-xs text-blue-800 dark:text-blue-300">
+                    <b>Note:</b> Because Anilist caches images, changes to your badge might take a few minutes to appear on your actual profile, even though the preview here updates instantly.
+                  </p>
               </div>
               
-              <div className="mt-4">
-                  <h4 className="text-sm font-bold text-gray-700 dark:text-gray-300 mb-2">Your Access Key</h4>
-                  <div className="flex items-center gap-2 bg-gray-100 dark:bg-anilist-dark p-2 rounded border border-gray-300 dark:border-gray-700">
-                      <span className="text-xs font-mono text-gray-500 truncate flex-1">
-                          {pulseData?.access_key ? pulseData.access_key : '••••••••••••••••••••••••'}
-                      </span>
-                      {pulseData?.access_key && (
-                         <button onClick={() => navigator.clipboard.writeText(pulseData.access_key || '')} className="text-gray-400 hover:text-anilist-blue">
-                             <CopyIcon />
-                         </button>
-                      )}
+              <div className="border-t border-gray-200 dark:border-gray-700 pt-6">
+                  <h4 className="text-sm font-bold text-gray-700 dark:text-gray-300 mb-3">Your Access Key</h4>
+                  <div className="relative w-full">
+                    <input 
+                        readOnly 
+                        value={pulseData?.access_key || ''} 
+                        type="text" // Use text so it's easily copyable
+                        className="w-full bg-gray-100 dark:bg-anilist-dark border border-gray-300 dark:border-gray-700 rounded-lg py-3 pl-3 pr-12 font-mono text-xs text-gray-600 dark:text-gray-400 outline-none"
+                    />
+                    <button 
+                        onClick={() => copyToClipboard(pulseData?.access_key || '', 'dashboardKey')} 
+                        className="absolute top-1/2 -translate-y-1/2 right-2 text-gray-400 hover:text-anilist-blue p-2"
+                    >
+                        {copiedStates['dashboardKey'] ? <CheckIcon /> : <CopyIcon />}
+                    </button>
                   </div>
+                  <p className="text-[10px] text-gray-400 mt-2">
+                    Keep this key safe. You can use it to login on other devices without an Anilist account.
+                  </p>
               </div>
             </div>
           </div>
