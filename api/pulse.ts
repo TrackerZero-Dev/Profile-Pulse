@@ -1,15 +1,14 @@
 import { createClient } from '@supabase/supabase-js';
 import type { VercelRequest, VercelResponse } from '@vercel/node';
+import crypto from 'crypto';
 
 // Initialize Supabase Client
-// Note: Vercel injects VITE_ prefixed env vars, but standard vars are better for backend.
-// We fallback to VITE_ vars if standard ones aren't present.
 const supabaseUrl = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
 const supabaseKey = process.env.VITE_SUPABASE_ANON_KEY || process.env.SUPABASE_ANON_KEY;
 
 const supabase = createClient(supabaseUrl!, supabaseKey!);
 
-// --- SVG Generation Logic (Duplicated from frontend to run standalone) ---
+// --- SVG Generation Logic ---
 
 interface BadgeConfig {
   label: string;
@@ -20,23 +19,55 @@ interface BadgeConfig {
   leftTextColor: string;
   rightTextColor: string;
   paddingX: number;
+  
+  leftFontFamily: string;
+  rightFontFamily: string;
+  leftFontSize: number;
+  rightFontSize: number;
+  leftFontWeight: string;
+  rightFontWeight: string;
+  leftTextAlign: 'left' | 'center' | 'right';
+  rightTextAlign: 'left' | 'center' | 'right';
+  renderLeft: boolean;
+  renderRight: boolean;
 }
 
 const generateSvg = (config: BadgeConfig): string => {
-  const { label, count, style, leftColor, rightColor, leftTextColor, rightTextColor, paddingX } = config;
+  const { 
+    label, count, style, 
+    leftColor, rightColor, 
+    leftTextColor, rightTextColor, 
+    paddingX,
+    leftFontFamily, rightFontFamily,
+    leftFontSize, rightFontSize,
+    leftFontWeight, rightFontWeight,
+    leftTextAlign, rightTextAlign,
+    renderLeft, renderRight
+  } = config;
   
   const labelText = label || 'Profile Views';
   const countText = count.toString();
   
-  // Base padding + dynamic padding
-  const basePadding = 20 + (paddingX * 2); 
+  // Character width approximation
+  const charWidthLeft = leftFontSize * 0.65;
+  const charWidthRight = rightFontSize * 0.65;
   
-  // Approximate width calculation (Verdana 11px)
-  const labelWidth = Math.round(labelText.length * 7.5) + basePadding; 
-  const countWidth = Math.round(countText.length * 8.5) + basePadding;
+  const basePadding = 16 + (paddingX * 2); 
+  
+  let labelWidth = Math.round(labelText.length * charWidthLeft) + basePadding; 
+  let countWidth = Math.round(countText.length * charWidthRight) + basePadding;
+
+  if (!renderLeft) labelWidth = 0;
+  if (!renderRight) countWidth = 0;
+
+  // Fallback if both hidden
+  if (!renderLeft && !renderRight) {
+      labelWidth = 50;
+  }
+
   const totalWidth = labelWidth + countWidth;
+  const height = 20;
   
-  // Helper to ensure # is present
   const fmtColor = (c: string) => c.startsWith('#') ? c : `#${c}`;
 
   const lBg = fmtColor(leftColor);
@@ -44,57 +75,97 @@ const generateSvg = (config: BadgeConfig): string => {
   const lTxt = fmtColor(leftTextColor);
   const rTxt = fmtColor(rightTextColor);
 
+  // Text Position Helper
+  const getTextProps = (
+    text: string, 
+    width: number, 
+    align: string, 
+    offset: number, 
+    fontSize: number, 
+    fontFamily: string, 
+    fontWeight: string, 
+    color: string,
+    yOffset: number = 0,
+    opacity: number = 1
+  ) => {
+      let x = 0;
+      let anchor = 'middle';
+      const sidePad = 6 + paddingX;
+
+      if (align === 'left') {
+          x = offset + sidePad;
+          anchor = 'start';
+      } else if (align === 'right') {
+          x = offset + width - sidePad;
+          anchor = 'end';
+      } else {
+          x = offset + (width / 2);
+          anchor = 'middle';
+      }
+      
+      const y = 10 + (fontSize * 0.3) + yOffset;
+      const opacityAttr = opacity < 1 ? `fill-opacity="${opacity}"` : '';
+
+      return `<text x="${x}" y="${y}" fill="${color}" ${opacityAttr} text-anchor="${anchor}" font-family="${fontFamily}" font-weight="${fontWeight}" font-size="${fontSize}">${text}</text>`;
+  };
+
+  const leftTextElement = renderLeft ? getTextProps(labelText, labelWidth, leftTextAlign, 0, leftFontSize, leftFontFamily, leftFontWeight, lTxt) : '';
+  const rightTextElement = renderRight ? getTextProps(countText, countWidth, rightTextAlign, labelWidth, rightFontSize, rightFontFamily, rightFontWeight, rTxt) : '';
+
+  // Shadow Text
+  const leftShadow = renderLeft && style === 'plastic' ? getTextProps(labelText, labelWidth, leftTextAlign, 0, leftFontSize, leftFontFamily, leftFontWeight, '#010101', 1, 0.3) : '';
+  const rightShadow = renderRight && style === 'plastic' ? getTextProps(countText, countWidth, rightTextAlign, labelWidth, rightFontSize, rightFontFamily, rightFontWeight, '#010101', 1, 0.3) : '';
+
+  // Rects
+  let bgRects = '';
+  if (renderLeft) {
+      bgRects += `<rect width="${labelWidth}" height="${height}" fill="${lBg}"/>`;
+  }
+  if (renderRight) {
+      bgRects += `<rect x="${labelWidth}" width="${countWidth}" height="${height}" fill="${rBg}"/>`;
+  }
+
   if (style === 'plastic') {
     return `
-      <svg width="${totalWidth}" height="20" xmlns="http://www.w3.org/2000/svg">
+      <svg width="${totalWidth}" height="${height}" xmlns="http://www.w3.org/2000/svg">
         <linearGradient id="b" x2="0" y2="100%"><stop offset="0" stop-color="#bbb" stop-opacity=".1"/><stop offset="1" stop-opacity=".1"/></linearGradient>
-        <mask id="a"><rect width="${totalWidth}" height="20" rx="3" fill="#fff"/></mask>
+        <mask id="a"><rect width="${totalWidth}" height="${height}" rx="3" fill="#fff"/></mask>
         <g mask="url(#a)">
-          <rect width="${labelWidth}" height="20" fill="${lBg}"/>
-          <rect x="${labelWidth}" width="${countWidth}" height="20" fill="${rBg}"/>
-          <rect width="${totalWidth}" height="20" fill="url(#b)"/>
+          ${bgRects}
+          <rect width="${totalWidth}" height="${height}" fill="url(#b)"/>
         </g>
-        <g text-anchor="middle" font-family="DejaVu Sans,Verdana,Geneva,sans-serif" font-size="11">
-          <text x="${labelWidth / 2}" y="15" fill="#010101" fill-opacity=".3">${labelText}</text>
-          <text x="${labelWidth / 2}" y="14" fill="${lTxt}">${labelText}</text>
-          <text x="${labelWidth + (countWidth / 2)}" y="15" fill="#010101" fill-opacity=".3">${countText}</text>
-          <text x="${labelWidth + (countWidth / 2)}" y="14" fill="${rTxt}">${countText}</text>
+        <g>
+          ${leftShadow}
+          ${leftTextElement}
+          ${rightShadow}
+          ${rightTextElement}
         </g>
       </svg>
     `;
   }
 
-  // Flat Style (Default)
   return `
-    <svg width="${totalWidth}" height="20" xmlns="http://www.w3.org/2000/svg">
+    <svg width="${totalWidth}" height="${height}" xmlns="http://www.w3.org/2000/svg">
       <g>
-        <rect width="${labelWidth}" height="20" fill="${lBg}"/>
-        <rect x="${labelWidth}" width="${countWidth}" height="20" fill="${rBg}"/>
+        ${bgRects}
       </g>
-      <g text-anchor="middle" font-family="DejaVu Sans,Verdana,Geneva,sans-serif" font-size="11">
-        <text x="${labelWidth / 2}" y="14" fill="${lTxt}">${labelText}</text>
-        <text x="${labelWidth + (countWidth / 2)}" y="14" fill="${rTxt}">${countText}</text>
+      <g>
+        ${leftTextElement}
+        ${rightTextElement}
       </g>
     </svg>
   `;
 };
 
-// --- Main Request Handler ---
+const generateVisitorHash = (req: VercelRequest): string => {
+  const ip = req.headers['x-forwarded-for'] || req.socket.remoteAddress || 'unknown';
+  const ua = req.headers['user-agent'] || 'unknown';
+  const data = `${ip}|${ua}|${supabaseKey}`;
+  return crypto.createHash('sha256').update(data).digest('hex');
+};
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
-  // 1. Parse Query Parameters
-  const { 
-    user, 
-    style, 
-    bg_left, 
-    bg_right, 
-    text_left, 
-    text_right, 
-    px, 
-    theme, // 'theme' is alias for style in this context if style not provided
-    label
-  } = req.query;
-
+  const { user } = req.query;
   const username = Array.isArray(user) ? user[0] : user;
 
   if (!username) {
@@ -103,14 +174,15 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   }
 
   try {
-    // 2. Increment Count in Database (RPC call)
-    // We try to call the stored procedure. 
-    const { data: rowData, error } = await supabase.rpc('increment_view_count', { username_param: username });
+    const visitorHash = generateVisitorHash(req);
+
+    const { data: rowData, error } = await supabase.rpc('record_visit', { 
+      p_username: username,
+      p_ip_hash: visitorHash
+    });
 
     let pulseData = rowData;
 
-    // Fallback: If RPC fails (e.g., function not created yet), try standard select (no increment)
-    // This ensures the badge at least loads even if counting is broken.
     if (error || !rowData) {
        console.warn('RPC failed or returned null, falling back to select', error);
        const { data: selectData } = await supabase
@@ -122,48 +194,53 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
 
     if (!pulseData) {
-      // Return a "New" badge if user doesn't exist yet
-      const errorSvg = generateSvg({
-          label: 'Profile Pulse',
-          count: 'Not Found',
-          style: 'flat',
-          leftColor: '#555555',
-          rightColor: '#e74c3c', // Red
-          leftTextColor: '#fff',
-          rightTextColor: '#fff',
-          paddingX: 0
+       // ... Error SVG generation (omitted for brevity, assume standard 404 badge) ...
+       const errorSvg = generateSvg({
+          label: 'Profile Pulse', count: 'Not Found', style: 'flat',
+          leftColor: '#555555', rightColor: '#e74c3c', leftTextColor: '#fff', rightTextColor: '#fff',
+          paddingX: 0,
+          leftFontFamily: 'Verdana', rightFontFamily: 'Verdana',
+          leftFontSize: 11, rightFontSize: 11,
+          leftFontWeight: 'normal', rightFontWeight: 'bold',
+          leftTextAlign: 'center', rightTextAlign: 'center',
+          renderLeft: true, renderRight: true
       });
       res.setHeader('Content-Type', 'image/svg+xml');
-      res.setHeader('Cache-Control', 'no-store, max-age=0');
       res.send(errorSvg);
       return;
     }
 
-    // 3. Determine Styles
-    // Logic: URL Params > Database Settings > Defaults
+    const displayMetric = pulseData.display_metric || 'views';
+    const displayCount = displayMetric === 'visitors' ? (pulseData.unique_count || 0) : (pulseData.view_count || 0);
+
     const config: BadgeConfig = {
-      label: (Array.isArray(label) ? label[0] : label) || pulseData.label || 'Profile Views',
-      count: pulseData.view_count || 0,
+      label: pulseData.label || 'Profile Views',
+      count: displayCount,
       
-      style: (Array.isArray(style) ? style[0] : style) || 
-             (Array.isArray(theme) ? theme[0] : theme) || 
-             pulseData.style || 'flat',
+      style: pulseData.style || 'flat',
       
-      leftColor: (Array.isArray(bg_left) ? bg_left[0] : bg_left) || pulseData.left_color || '#555555',
-      rightColor: (Array.isArray(bg_right) ? bg_right[0] : bg_right) || pulseData.right_color || pulseData.color || '#3db4f2',
+      leftColor: pulseData.left_color || '#555555',
+      rightColor: pulseData.right_color || pulseData.color || '#3db4f2',
+      leftTextColor: pulseData.left_text_color || '#ffffff',
+      rightTextColor: pulseData.right_text_color || '#ffffff',
+      paddingX: pulseData.padding_x || 0,
       
-      leftTextColor: (Array.isArray(text_left) ? text_left[0] : text_left) || pulseData.left_text_color || '#ffffff',
-      rightTextColor: (Array.isArray(text_right) ? text_right[0] : text_right) || pulseData.right_text_color || '#ffffff',
-      
-      paddingX: parseInt((Array.isArray(px) ? px[0] : px) || pulseData.padding_x?.toString() || '0')
+      // New Settings
+      leftFontFamily: pulseData.left_font_family || 'Verdana, Geneva, sans-serif',
+      rightFontFamily: pulseData.right_font_family || 'Verdana, Geneva, sans-serif',
+      leftFontSize: pulseData.left_font_size || 11,
+      rightFontSize: pulseData.right_font_size || 11,
+      leftFontWeight: pulseData.left_font_weight || 'normal',
+      rightFontWeight: pulseData.right_font_weight || 'bold',
+      leftTextAlign: pulseData.left_text_align || 'center',
+      rightTextAlign: pulseData.right_text_align || 'center',
+      renderLeft: pulseData.render_left !== false,
+      renderRight: pulseData.render_right !== false
     };
 
-    // 4. Generate SVG
     const svg = generateSvg(config);
 
-    // 5. Send Response
     res.setHeader('Content-Type', 'image/svg+xml');
-    // Prevent caching so the counter updates on refresh
     res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
     res.send(svg);
 

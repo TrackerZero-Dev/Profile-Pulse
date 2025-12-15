@@ -1,4 +1,3 @@
-
 import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
 import { AnilistUser } from '../services/anilist';
 import { getAuthTokenFromUrl, clearAuthHash, fetchAuthenticatedUser } from '../services/auth';
@@ -68,6 +67,7 @@ export const AppProvider = ({ children }: { children?: ReactNode }) => {
 
   const logout = () => {
     localStorage.removeItem('anilist_token');
+    localStorage.removeItem('pulse_access_key'); // Clear anonymous session as well
     setCurrentUser(null);
     window.location.href = '/';
   };

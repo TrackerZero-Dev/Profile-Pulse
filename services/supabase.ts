@@ -31,7 +31,7 @@ export interface DB_Pulse {
   unique_count: number;
   // Legacy field
   color: string; 
-  // New granular fields
+  // Colors
   left_color?: string;
   right_color?: string;
   left_text_color?: string;
@@ -41,6 +41,19 @@ export interface DB_Pulse {
   style: 'flat' | 'plastic';
   label: string;
   display_metric: 'views' | 'visitors';
+  
+  // Font & Layout Options
+  left_font_family?: string;
+  right_font_family?: string;
+  left_font_size?: number;
+  right_font_size?: number;
+  left_font_weight?: string;
+  right_font_weight?: string;
+  left_text_align?: 'left' | 'center' | 'right';
+  right_text_align?: 'left' | 'center' | 'right';
+  render_left?: boolean;
+  render_right?: boolean;
+
   owner_anilist_id?: number;
   created_at?: string;
 }
@@ -55,6 +68,17 @@ export interface PulseSettings {
   style: 'flat' | 'plastic';
   label: string;
   displayMetric: 'views' | 'visitors';
+  
+  leftFontFamily: string;
+  rightFontFamily: string;
+  leftFontSize: number;
+  rightFontSize: number;
+  leftFontWeight: string;
+  rightFontWeight: string;
+  leftTextAlign: 'left' | 'center' | 'right';
+  rightTextAlign: 'left' | 'center' | 'right';
+  renderLeft: boolean;
+  renderRight: boolean;
 }
 
 export interface PulseData {
@@ -74,7 +98,7 @@ export const mapRowToPulseData = (row: DB_Pulse): PulseData => ({
   owner_anilist_id: row.owner_anilist_id,
   access_key: row.access_key,
   settings: {
-    // Default to existing color if specific right_color is missing
+    // Colors
     rightColor: row.right_color || row.color || '#3db4f2',
     leftColor: row.left_color || '#555555',
     leftTextColor: row.left_text_color || '#ffffff',
@@ -82,6 +106,18 @@ export const mapRowToPulseData = (row: DB_Pulse): PulseData => ({
     paddingX: row.padding_x || 0,
     style: row.style,
     label: row.label,
-    displayMetric: row.display_metric || 'views'
+    displayMetric: row.display_metric || 'views',
+
+    // New Font/Layout Defaults
+    leftFontFamily: row.left_font_family || 'Verdana, Geneva, sans-serif',
+    rightFontFamily: row.right_font_family || 'Verdana, Geneva, sans-serif',
+    leftFontSize: row.left_font_size || 11,
+    rightFontSize: row.right_font_size || 11,
+    leftFontWeight: row.left_font_weight || 'normal',
+    rightFontWeight: row.right_font_weight || 'bold',
+    leftTextAlign: (row.left_text_align as any) || 'center',
+    rightTextAlign: (row.right_text_align as any) || 'center',
+    renderLeft: row.render_left !== false, // Default true
+    renderRight: row.render_right !== false, // Default true
   }
 });
