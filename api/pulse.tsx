@@ -13,54 +13,45 @@ const supabase = createClient(supabaseUrl!, supabaseKey!, {
   auth: { persistSession: false }
 });
 
-// Font Mapping
-const FONT_MAP: Record<string, string> = {
-  'bangers': 'Bangers',
-  'creepster': 'Creepster',
-  'dancing script': 'Dancing+Script',
-  'lobster': 'Lobster',
-  'orbitron': 'Orbitron',
-  'vt323': 'VT323',
-  'courier new': 'Courier+Prime',
-  'verdana': 'Open+Sans', 
-  'trebuchet ms': 'Roboto',
+// Direct CDN URLs for Fonts (Faster & More Reliable than scraping Google API)
+// Using jsDelivr @fontsource packages
+const FONT_CDN_MAP: Record<string, string> = {
+  'bangers': 'https://cdn.jsdelivr.net/npm/@fontsource/bangers@5.0.8/files/bangers-latin-400-normal.woff',
+  'creepster': 'https://cdn.jsdelivr.net/npm/@fontsource/creepster@5.0.8/files/creepster-latin-400-normal.woff',
+  'dancing script': 'https://cdn.jsdelivr.net/npm/@fontsource/dancing-script@5.0.13/files/dancing-script-latin-700-normal.woff', // Bold for better readability
+  'lobster': 'https://cdn.jsdelivr.net/npm/@fontsource/lobster@5.0.13/files/lobster-latin-400-normal.woff',
+  'orbitron': 'https://cdn.jsdelivr.net/npm/@fontsource/orbitron@5.0.18/files/orbitron-latin-700-normal.woff', // Bold
+  'vt323': 'https://cdn.jsdelivr.net/npm/@fontsource/vt323@5.0.8/files/vt323-latin-400-normal.woff',
+  'courier new': 'https://cdn.jsdelivr.net/npm/@fontsource/courier-prime@5.0.8/files/courier-prime-latin-400-normal.woff',
+  'verdana': 'https://cdn.jsdelivr.net/npm/@fontsource/open-sans@5.0.28/files/open-sans-latin-600-normal.woff', // Open Sans as generic sans
+  'trebuchet ms': 'https://cdn.jsdelivr.net/npm/@fontsource/roboto@5.0.8/files/roboto-latin-500-normal.woff',
 };
 
-// Fetch Font Helper
-async function loadGoogleFont(fontFamily: string, text: string) {
+// Default Font Fallback
+const DEFAULT_FONT_URL = FONT_CDN_MAP['verdana'];
+
+// Helper: Fetch Font Buffer
+async function loadFont(fontFamily: string): Promise<{ name: string, data: ArrayBuffer, style: 'normal', weight: 400 | 700 }> {
   const cleanName = fontFamily.split(',')[0].replace(/['"]/g, '').trim().toLowerCase();
-  const googleFont = FONT_MAP[cleanName] || 'Open+Sans';
+  const url = FONT_CDN_MAP[cleanName] || DEFAULT_FONT_URL;
   
-  // Use text subsetting for optimization if possible, but standard fetch is safer for caching
-  const url = `https://fonts.googleapis.com/css2?family=${googleFont}&text=${encodeURIComponent(text)}`;
-
   try {
-    const css = await fetch(url, {
-      headers: {
-        // Request TTF/WOFF by simulating an older browser (IE11)
-        'User-Agent': 'Mozilla/5.0 (Windows NT 6.1; Trident/7.0; rv:11.0) like Gecko',
-      },
-    }).then((res) => res.text());
-
-    // Relaxed Regex to find the URL anywhere, handling local() sources or other CSS properties
-    // Matches url('...') followed eventually by format('truetype') or similar
-    // Added 'woff' to supported formats to be safe
-    const resource = css.match(/url\((['"]?)(.+?)\1\)\s*format\(['"]?(opentype|truetype|woff)['"]?\)/);
-
-    if (resource && resource[2]) {
-      const response = await fetch(resource[2]);
-      if (response.status === 200) {
-        return await response.arrayBuffer();
-      }
+    const res = await fetch(url);
+    if (res.status === 200) {
+      const data = await res.arrayBuffer();
+      return { name: cleanName, data, style: 'normal', weight: 400 };
     }
-    return null;
   } catch (e) {
-    console.error(`Failed to load font ${fontFamily}`, e);
-    return null;
+    console.error(`Failed to load font ${cleanName}`, e);
   }
+  
+  // Last resort fallback fetch
+  const fallback = await fetch(DEFAULT_FONT_URL);
+  const data = await fallback.arrayBuffer();
+  return { name: 'sans-fallback', data, style: 'normal', weight: 400 };
 }
 
-// Width Calculation Helper
+// Helper: Calculate approx width for layout
 const getCharWeight = (char: string) => {
   if ("il.,:;!'|()[]{}`".includes(char)) return 0.5;
   if ("mwMW@%".includes(char)) return 1.2;
@@ -80,7 +71,7 @@ const calcWidth = (text: string, font: string) => {
    else if (lower.includes('bangers')) width *= 0.9;
    else if (lower.includes('creepster')) width *= 1.1;
    
-   return Math.ceil(width + 24); // Increased padding (+24) to be safe
+   return Math.ceil(width + 24); // Padding
 };
 
 export default async function handler(req: Request) {
@@ -108,20 +99,17 @@ export default async function handler(req: Request) {
 
   let pulseData = rowData;
   if (error || !rowData) {
-       // Fallback to simple select if RPC fails or user not found via RPC
        const { data: selectData } = await supabase.from('pulses').select('*').eq('username', user).single();
        pulseData = selectData;
   }
 
+  // Handle User Not Found
   if (!pulseData) {
-      if (debug) {
-         return new Response(JSON.stringify({ error: 'User Not Found', user, db_error: error }), { 
-             headers: { 'Content-Type': 'application/json' }
-         });
-      }
+      if (debug) return new Response(JSON.stringify({ error: 'User Not Found' }), { headers: { 'Content-Type': 'application/json' }});
+      
       return new ImageResponse(
         (
-          <div style={{ display: 'flex', width: '100%', height: '100%', backgroundColor: '#e05d44', alignItems: 'center', justifyContent: 'center', color: 'white', fontFamily: 'sans-serif', fontSize: 11 }}>
+          <div style={{ display: 'flex', width: '100%', height: '100%', backgroundColor: '#ef4444', alignItems: 'center', justifyContent: 'center', color: 'white', fontFamily: 'sans-serif', fontSize: 11, borderRadius: 3 }}>
             User Not Found
           </div>
         ),
@@ -130,7 +118,6 @@ export default async function handler(req: Request) {
   }
 
   // --- 2. Extract Settings ---
-  // Fix: Use nullish coalescing (??) instead of OR (||) so empty string labels are respected
   const settings = {
       label: pulseData.label ?? 'Profile Views',
       count: pulseData.display_metric === 'visitors' ? (pulseData.unique_count || 0) : (pulseData.view_count || 0),
@@ -147,6 +134,10 @@ export default async function handler(req: Request) {
 
       renderLeft: pulseData.render_left !== false,
       renderRight: pulseData.render_right !== false,
+      
+      // We ignore bold/italic properties for now to keep the server logic simple and fast.
+      // Satori supports them but mapping every variation requires fetching 4x font files.
+      // We fetch "Normal 400" or "Bold 700" based on the font map defaults.
   };
 
   let countText = settings.count.toString();
@@ -154,52 +145,20 @@ export default async function handler(req: Request) {
       countText = countText.padStart(settings.minDigits, '0');
   }
 
-  // --- 3. Load Fonts ---
+  // --- 3. Load Fonts (Parallel) ---
   const fontRequests = new Set<string>();
   if (settings.renderLeft) fontRequests.add(settings.leftFont);
   if (settings.renderRight) fontRequests.add(settings.rightFont);
   
-  const fontDebugLogs: any[] = [];
-
-  const fontsData = await Promise.all(
-    Array.from(fontRequests).map(async (font) => {
-       try {
-           const buffer = await loadGoogleFont(font, settings.label + countText + '0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ');
-           const cleanName = font.split(',')[0].replace(/['"]/g, '').trim();
-           
-           fontDebugLogs.push({ font, cleanName, loaded: !!buffer });
-           
-           return { name: cleanName, data: buffer, style: 'normal', weight: 400 };
-       } catch (e: any) {
-           fontDebugLogs.push({ font, error: e.message });
-           return { name: 'sans-serif', data: null };
-       }
-    })
-  );
-  
-  const validFonts = fontsData.filter(f => f.data !== null) as any[];
+  const fonts = await Promise.all(Array.from(fontRequests).map(f => loadFont(f)));
+  const validFonts = fonts.filter(f => f.data);
 
   // --- 4. Render with Satori ---
   const fontSize = 11;
   
-  // Calculate dynamic widths
   const leftW = settings.renderLeft ? calcWidth(settings.label, settings.leftFont) : 0;
   const rightW = settings.renderRight ? calcWidth(countText, settings.rightFont) : 0;
   const totalW = (leftW + rightW) || 50;
-
-  if (debug) {
-      return new Response(JSON.stringify({
-          status: 'debug_mode',
-          user,
-          ip_hash: hashHex,
-          settings,
-          calculated_width: totalW,
-          fonts: fontDebugLogs,
-          data: pulseData
-      }, null, 2), {
-          headers: { 'Content-Type': 'application/json' }
-      });
-  }
 
   const LeftComponent = () => (
      <div style={{
@@ -208,7 +167,7 @@ export default async function handler(req: Request) {
          justifyContent: 'center',
          backgroundColor: settings.leftColor,
          color: settings.leftTextColor,
-         fontFamily: `"${settings.leftFont.split(',')[0].replace(/['"]/g, '').trim()}"`,
+         fontFamily: `"${settings.leftFont.split(',')[0].replace(/['"]/g, '').trim().toLowerCase()}"`,
          width: leftW,
          height: '100%',
          fontSize: fontSize,
@@ -224,7 +183,7 @@ export default async function handler(req: Request) {
          justifyContent: 'center',
          backgroundColor: settings.rightColor,
          color: settings.rightTextColor,
-         fontFamily: `"${settings.rightFont.split(',')[0].replace(/['"]/g, '').trim()}"`,
+         fontFamily: `"${settings.rightFont.split(',')[0].replace(/['"]/g, '').trim().toLowerCase()}"`,
          width: rightW,
          height: '100%',
          fontSize: fontSize,
@@ -235,7 +194,14 @@ export default async function handler(req: Request) {
 
   return new ImageResponse(
     (
-      <div style={{ display: 'flex', height: '100%', alignItems: 'center' }}>
+      <div style={{ 
+          display: 'flex', 
+          width: totalW,
+          height: 20, 
+          alignItems: 'center',
+          justifyContent: 'center',
+          backgroundColor: 'transparent'
+      }}>
         <div style={{ 
             display: 'flex', 
             height: 20, 
@@ -260,10 +226,11 @@ export default async function handler(req: Request) {
     {
       width: totalW,
       height: 20,
-      fonts: validFonts,
+      fonts: validFonts as any,
       headers: {
-        'Cache-Control': 'no-cache, no-store, must-revalidate',
         'Content-Type': 'image/png',
+        'Cache-Control': 'no-cache, no-store, must-revalidate',
+        'Access-Control-Allow-Origin': '*',
       },
     }
   );

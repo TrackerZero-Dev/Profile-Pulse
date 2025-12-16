@@ -300,7 +300,7 @@ const Pulse = () => {
       if (!pulseData) return '';
       // Use dynamic origin
       const origin = typeof window !== 'undefined' ? window.location.origin : 'https://profile-pulse-tau.vercel.app';
-      // Use .png extension and map via vercel.json rewrite
+      // Use .png extension for static image compatibility
       const baseUrl = `${origin}/api/pulse.png`;
       const params = new URLSearchParams();
       params.append('user', pulseData.user_id);
@@ -419,7 +419,7 @@ const Pulse = () => {
   };
 
   const previewSvg = generateBadgeSvg(previewConfig);
-  // Ensure the markdown preview also uses the .png extension
+  // Ensure the markdown preview also uses the .svg extension
   const integrationMarkdown = `[![Profile Pulse](${getIntegrationUrl()})](https://profile-pulse-tau.vercel.app)`;
 
   return (
