@@ -52,19 +52,19 @@ const generateSvg = (config: BadgeConfig): string => {
   }
   
   const fontSize = 11;
-  const paddingX = 4; // Reduced padding
-
+  
   // Smart Font Width Multiplier
   const getFontMultiplier = (font: string) => {
       const lower = font.toLowerCase();
-      if (lower.includes('impact')) return 0.52;
-      if (lower.includes('courier') || lower.includes('mono') || lower.includes('console')) return 0.61;
-      if (lower.includes('verdana')) return 0.62;
-      if (lower.includes('brush')) return 0.5;
-      if (lower.includes('comic')) return 0.58;
-      if (lower.includes('georgia')) return 0.58;
-      if (lower.includes('copperplate')) return 0.6;
-      return 0.58;
+      if (lower.includes('impact')) return 0.48;
+      if (lower.includes('courier') || lower.includes('mono') || lower.includes('console')) return 0.60;
+      if (lower.includes('verdana')) return 0.58;
+      if (lower.includes('brush')) return 0.45;
+      if (lower.includes('comic') || lower.includes('relief')) return 0.53;
+      if (lower.includes('georgia')) return 0.52;
+      if (lower.includes('copperplate')) return 0.55;
+      if (lower.includes('trebuchet')) return 0.52;
+      return 0.52;
   };
 
   const getCharWidth = (font: string, isBold: boolean) => {
@@ -72,8 +72,9 @@ const generateSvg = (config: BadgeConfig): string => {
       return isBold ? base * 1.15 : base;
   };
   
-  let labelWidth = Math.round(labelText.length * getCharWidth(leftStyle.fontFamily, leftStyle.isBold)) + (paddingX * 2) + 2; 
-  let countWidth = Math.round(countText.length * getCharWidth(rightStyle.fontFamily, rightStyle.isBold)) + (paddingX * 2) + 2;
+  // Logic: (Text Length + 3 characters padding) * Character Width
+  let labelWidth = Math.round((labelText.length + 3) * getCharWidth(leftStyle.fontFamily, leftStyle.isBold)); 
+  let countWidth = Math.round((countText.length + 3) * getCharWidth(rightStyle.fontFamily, rightStyle.isBold));
 
   if (!renderLeft) labelWidth = 0;
   if (!renderRight) countWidth = 0;

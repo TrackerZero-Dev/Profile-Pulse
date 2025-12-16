@@ -3,17 +3,17 @@ import { supabase, PulseData, mapRowToPulseData, DB_Pulse, TextStyleConfig } fro
 import { ANILIST_AUTH_URL } from '../services/auth';
 import { generateBadgeSvg, encodeSvgToDataUrl, BadgeConfig } from '../services/badge';
 import { useApp } from '../context/AppContext';
-import { CheckIcon, CopyIcon, BoldIcon, ItalicIcon, UnderlineIcon, StrikethroughIcon } from '../components/Icons';
+import { CheckIcon, CopyIcon, BoldIcon, ItalicIcon, UnderlineIcon, StrikethroughIcon, CloseIcon } from '../components/Icons';
 
 type AuthMode = 'guest' | 'anilist' | 'key';
 
-// Updated Font Options: Distinct and Unique
+// Updated Font Options: Removed Comic Sans, added Comic Relief
 const FONT_OPTIONS = [
   { label: 'Verdana (Clean)', value: 'Verdana, Geneva, sans-serif' },
   { label: 'Courier New (Code)', value: "'Courier New', Courier, monospace" },
   { label: 'Georgia (Serif)', value: 'Georgia, serif' },
   { label: 'Impact (Heavy)', value: 'Impact, Charcoal, sans-serif' },
-  { label: 'Comic Sans (Casual)', value: "'Comic Sans MS', cursive, sans-serif" },
+  { label: 'Comic Relief (Fun)', value: "'Comic Relief', 'Comic Sans MS', 'Chalkboard SE', sans-serif" },
   { label: 'Brush Script (Handwritten)', value: "'Brush Script MT', cursive" },
   { label: 'Copperplate (Classic)', value: 'Copperplate, Papyrus, fantasy' },
   { label: 'Trebuchet MS (Modern)', value: "'Trebuchet MS', Helvetica, sans-serif" },
@@ -45,6 +45,9 @@ const Pulse = () => {
   const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
 
   const [copiedStates, setCopiedStates] = useState<Record<string, boolean>>({});
+  
+  // Modal State
+  const [isResetModalOpen, setIsResetModalOpen] = useState(false);
 
   // Editor State
   const [localStyle, setLocalStyle] = useState<'flat' | 'plastic'>('flat');
@@ -200,8 +203,8 @@ const Pulse = () => {
 
   const resetCounts = async () => {
       if (!pulseData) return;
-      if (!confirm("Are you sure you want to reset your view counts to 0? This cannot be undone.")) return;
-
+      // Modal handles the confirmation now
+      
       try {
           const { error } = await supabase
               .from('pulses')
@@ -215,7 +218,7 @@ const Pulse = () => {
               view_count: 0,
               unique_count: 0
           });
-          alert("Counts reset successfully.");
+          setIsResetModalOpen(false);
       } catch (err) {
           console.error(err);
           alert("Failed to reset counts.");
@@ -397,7 +400,39 @@ const Pulse = () => {
   const integrationMarkdown = `[![Profile Pulse](${getIntegrationUrl()})](https://profile-pulse-tau.vercel.app)`;
 
   return (
-    <div className="w-full max-w-6xl mx-auto p-6 animate-fade-in-up">
+    <div className="w-full max-w-6xl mx-auto p-6 animate-fade-in-up relative">
+      
+      {/* Reset Confirmation Modal */}
+      {isResetModalOpen && (
+          <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
+              <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={() => setIsResetModalOpen(false)}></div>
+              <div className="bg-white dark:bg-anilist-gray w-full max-w-md rounded-2xl shadow-2xl p-6 relative z-10 border border-gray-200 dark:border-anilist-highlight animate-fade-in-up">
+                  <div className="flex justify-between items-center mb-4">
+                      <h3 className="text-xl font-bold text-red-500">Reset Counter?</h3>
+                      <button onClick={() => setIsResetModalOpen(false)} className="text-gray-500 hover:text-gray-700 dark:hover:text-gray-300">
+                          <CloseIcon />
+                      </button>
+                  </div>
+                  <div className="bg-red-50 dark:bg-red-900/10 p-4 rounded-xl mb-6 border border-red-100 dark:border-red-900/30">
+                      <p className="text-sm text-red-800 dark:text-red-200 font-medium">
+                          This action is irreversible.
+                      </p>
+                      <p className="text-xs text-red-600 dark:text-red-300 mt-1">
+                          Your total views and unique visitors will be set to 0.
+                      </p>
+                  </div>
+                  <div className="flex gap-3">
+                      <button onClick={() => setIsResetModalOpen(false)} className="flex-1 bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-300 font-bold py-3 rounded-xl transition-colors">
+                          Cancel
+                      </button>
+                      <button onClick={resetCounts} className="flex-1 bg-red-500 hover:bg-red-600 text-white font-bold py-3 rounded-xl shadow-lg shadow-red-500/20 transition-colors">
+                          Yes, Reset
+                      </button>
+                  </div>
+              </div>
+          </div>
+      )}
+
       <div className="flex items-center justify-between mb-8">
         <div>
           <h2 className="text-2xl font-bold text-gray-800 dark:text-white">{pulseData?.user_id}'s Pulse</h2>
@@ -526,23 +561,18 @@ const Pulse = () => {
 
               </div>
 
-              <div className="flex flex-col gap-3 mt-8">
-                  <button 
-                    onClick={saveChanges}
-                    disabled={saveStatus === 'saving'}
-                    className={`w-full font-bold py-3 rounded-lg shadow-lg transition-all transform active:scale-95 flex items-center justify-center gap-2
-                        ${saveStatus === 'saved' ? 'bg-green-500 text-white' : 'bg-anilist-blue hover:bg-blue-500 text-white'}
-                    `}
-                  >
-                    {saveStatus === 'saving' && 'Saving...'}
-                    {saveStatus === 'saved' && <>Saved <CheckIcon /></>}
-                    {saveStatus === 'error' && 'Error Saving'}
-                    {saveStatus === 'idle' && 'Save Changes'}
-                  </button>
-                  <button onClick={resetCounts} className="text-xs text-gray-400 hover:text-red-400 underline">
-                      Reset Counts to 0
-                  </button>
-              </div>
+              <button 
+                onClick={saveChanges}
+                disabled={saveStatus === 'saving'}
+                className={`mt-8 w-full font-bold py-3 rounded-lg shadow-lg transition-all transform active:scale-95 flex items-center justify-center gap-2
+                    ${saveStatus === 'saved' ? 'bg-green-500 text-white' : 'bg-anilist-blue hover:bg-blue-500 text-white'}
+                `}
+              >
+                {saveStatus === 'saving' && 'Saving...'}
+                {saveStatus === 'saved' && <>Saved <CheckIcon /></>}
+                {saveStatus === 'error' && 'Error Saving'}
+                {saveStatus === 'idle' && 'Save Changes'}
+              </button>
             </div>
           </div>
 
@@ -562,6 +592,15 @@ const Pulse = () => {
                     <button onClick={() => copyToClipboard(pulseData?.access_key || '', 'dashboardKey')} className="absolute top-1/2 -translate-y-1/2 right-2 text-gray-400 hover:text-anilist-blue p-2">{copiedStates['dashboardKey'] ? <CheckIcon /> : <CopyIcon />}</button>
                   </div>
               </div>
+            </div>
+
+            {/* Danger Zone */}
+            <div className="bg-white dark:bg-anilist-gray p-6 rounded-2xl shadow-lg border border-red-200 dark:border-red-900/50">
+               <h3 className="text-lg font-bold text-red-500 mb-4">Danger Zone</h3>
+               <p className="text-xs text-gray-500 mb-4">Once you reset your counts, they cannot be recovered.</p>
+               <button onClick={() => setIsResetModalOpen(true)} className="w-full border border-red-300 text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 font-bold py-2 rounded-lg text-sm transition-colors">
+                  Reset Counts to 0
+               </button>
             </div>
           </div>
       </div>
