@@ -300,8 +300,8 @@ const Pulse = () => {
       if (!pulseData) return '';
       // Use dynamic origin
       const origin = typeof window !== 'undefined' ? window.location.origin : 'https://profile-pulse-tau.vercel.app';
-      // Use .svg extension for better compatibility with Anilist proxy
-      const baseUrl = `${origin}/api/pulse.svg`;
+      // Use .png extension for better compatibility with Anilist proxy and to ensure it is treated as an image
+      const baseUrl = `${origin}/api/pulse.png`; 
       const params = new URLSearchParams();
       params.append('user', pulseData.user_id);
       return `${baseUrl}?${params.toString()}`;
@@ -419,7 +419,7 @@ const Pulse = () => {
   };
 
   const previewSvg = generateBadgeSvg(previewConfig);
-  // Ensure the markdown preview also uses the .svg extension
+  // Ensure the markdown preview also uses the .png extension
   const integrationMarkdown = `[![Profile Pulse](${getIntegrationUrl()})](https://profile-pulse-tau.vercel.app)`;
 
   return (
