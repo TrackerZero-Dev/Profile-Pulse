@@ -1,5 +1,6 @@
 import { ImageResponse } from '@vercel/og';
 import { createClient } from '@supabase/supabase-js';
+import React from 'react';
 
 export const config = {
   runtime: 'edge',
@@ -41,10 +42,11 @@ async function loadGoogleFont(fontFamily: string, text: string) {
       },
     }).then((res) => res.text());
 
-    const resource = css.match(/src: url\((.+)\) format\('(opentype|truetype)'\)/);
+    // Improved Regex to handle quotes and whitespace
+    const resource = css.match(/src:\s*url\((['"]?)(.+?)\1\)\s*format\(['"]?(opentype|truetype)['"]?\)/);
 
-    if (resource) {
-      const response = await fetch(resource[1]);
+    if (resource && resource[2]) {
+      const response = await fetch(resource[2]);
       if (response.status === 200) {
         return await response.arrayBuffer();
       }
@@ -76,12 +78,13 @@ const calcWidth = (text: string, font: string) => {
    else if (lower.includes('bangers')) width *= 0.9;
    else if (lower.includes('creepster')) width *= 1.1;
    
-   return Math.ceil(width + 16); // + padding (8px each side)
+   return Math.ceil(width + 24); // Increased padding (+24) to be safe
 };
 
 export default async function handler(req: Request) {
   const url = new URL(req.url);
   const user = url.searchParams.get('user');
+  const debug = url.searchParams.get('debug') === 'true';
 
   if (!user) {
     return new Response('Missing user parameter', { status: 400 });
@@ -108,6 +111,11 @@ export default async function handler(req: Request) {
   }
 
   if (!pulseData) {
+      if (debug) {
+         return new Response(JSON.stringify({ error: 'User Not Found', user, db_error: error }), { 
+             headers: { 'Content-Type': 'application/json' }
+         });
+      }
       return new ImageResponse(
         (
           <div style={{ display: 'flex', width: '100%', height: '100%', backgroundColor: '#e05d44', alignItems: 'center', justifyContent: 'center', color: 'white', fontFamily: 'sans-serif', fontSize: 11 }}>
@@ -147,12 +155,21 @@ export default async function handler(req: Request) {
   if (settings.renderLeft) fontRequests.add(settings.leftFont);
   if (settings.renderRight) fontRequests.add(settings.rightFont);
   
+  const fontDebugLogs: any[] = [];
+
   const fontsData = await Promise.all(
     Array.from(fontRequests).map(async (font) => {
-       // Fetch a subset if possible to save bandwidth, but "numbers + label" is safer
-       const buffer = await loadGoogleFont(font, settings.label + countText + '0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ');
-       const cleanName = font.split(',')[0].replace(/['"]/g, '').trim();
-       return { name: cleanName, data: buffer, style: 'normal', weight: 400 };
+       try {
+           const buffer = await loadGoogleFont(font, settings.label + countText + '0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ');
+           const cleanName = font.split(',')[0].replace(/['"]/g, '').trim();
+           
+           fontDebugLogs.push({ font, cleanName, loaded: !!buffer });
+           
+           return { name: cleanName, data: buffer, style: 'normal', weight: 400 };
+       } catch (e: any) {
+           fontDebugLogs.push({ font, error: e.message });
+           return { name: 'sans-serif', data: null };
+       }
     })
   );
   
@@ -160,12 +177,25 @@ export default async function handler(req: Request) {
 
   // --- 4. Render with Satori ---
   const fontSize = 11;
-  const paddingX = 8;
   
   // Calculate dynamic widths
   const leftW = settings.renderLeft ? calcWidth(settings.label, settings.leftFont) : 0;
   const rightW = settings.renderRight ? calcWidth(countText, settings.rightFont) : 0;
   const totalW = (leftW + rightW) || 50;
+
+  if (debug) {
+      return new Response(JSON.stringify({
+          status: 'debug_mode',
+          user,
+          ip_hash: hashHex,
+          settings,
+          calculated_width: totalW,
+          fonts: fontDebugLogs,
+          data: pulseData
+      }, null, 2), {
+          headers: { 'Content-Type': 'application/json' }
+      });
+  }
 
   const LeftComponent = () => (
      <div style={{
@@ -227,6 +257,10 @@ export default async function handler(req: Request) {
       width: totalW,
       height: 20,
       fonts: validFonts,
+      headers: {
+        'Cache-Control': 'no-cache, no-store, must-revalidate',
+        'Content-Type': 'image/png',
+      },
     }
   );
 }

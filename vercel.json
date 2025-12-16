@@ -1,8 +1,8 @@
-
 {
   "cleanUrls": true,
   "rewrites": [
     { "source": "/", "destination": "/index.html" },
-    { "source": "/pulse", "destination": "/pulse.html" }
+    { "source": "/pulse", "destination": "/pulse.html" },
+    { "source": "/api/pulse.png", "destination": "/api/pulse" }
   ]
 }

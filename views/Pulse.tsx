@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { supabase, PulseData, mapRowToPulseData, DB_Pulse, TextStyleConfig } from '../services/supabase';
 import { ANILIST_AUTH_URL } from '../services/auth';
-import { generateBadgeSvg, encodeSvgToDataUrl, BadgeConfig } from '../services/badge';
+import { generateBadgeSvg, BadgeConfig } from '../services/badge';
 import { useApp } from '../context/AppContext';
 import { CheckIcon, CopyIcon, BoldIcon, ItalicIcon, UnderlineIcon, StrikethroughIcon } from '../components/Icons';
 import CustomSelect from '../components/CustomSelect';
@@ -298,7 +298,8 @@ const Pulse = () => {
 
   const getIntegrationUrl = () => {
       if (!pulseData) return '';
-      const baseUrl = 'https://profile-pulse-tau.vercel.app/api/pulse';
+      // Use .png extension and map via vercel.json rewrite
+      const baseUrl = 'https://profile-pulse-tau.vercel.app/api/pulse.png';
       const params = new URLSearchParams();
       params.append('user', pulseData.user_id);
       return `${baseUrl}?${params.toString()}`;
@@ -416,6 +417,7 @@ const Pulse = () => {
   };
 
   const previewSvg = generateBadgeSvg(previewConfig);
+  // Ensure the markdown preview also uses the .png extension
   const integrationMarkdown = `[![Profile Pulse](${getIntegrationUrl()})](https://profile-pulse-tau.vercel.app)`;
 
   return (
@@ -460,7 +462,10 @@ const Pulse = () => {
               <h3 className="text-lg font-bold text-gray-800 dark:text-white mb-6 border-b border-gray-200 dark:border-gray-800 pb-4">Appearance</h3>
               
               <div className="mb-8 p-8 bg-grid-pattern bg-gray-100 dark:bg-[#0f1925] rounded-xl flex items-center justify-center min-h-[120px] border border-gray-300 dark:border-gray-700 overflow-x-auto">
-                <img src={encodeSvgToDataUrl(previewSvg)} alt="Preview" className="shadow-md" />
+                <div 
+                  className="shadow-md [&>svg]:block" 
+                  dangerouslySetInnerHTML={{ __html: previewSvg }} 
+                />
               </div>
 
               <div className="space-y-6">
