@@ -3,36 +3,50 @@ import { supabase, PulseData, mapRowToPulseData, DB_Pulse, TextStyleConfig } fro
 import { ANILIST_AUTH_URL } from '../services/auth';
 import { generateBadgeSvg, encodeSvgToDataUrl, BadgeConfig } from '../services/badge';
 import { useApp } from '../context/AppContext';
-import { CheckIcon, CopyIcon, BoldIcon, ItalicIcon, UnderlineIcon, StrikethroughIcon, CloseIcon } from '../components/Icons';
+import { CheckIcon, CopyIcon, BoldIcon, ItalicIcon, UnderlineIcon, StrikethroughIcon } from '../components/Icons';
+import CustomSelect from '../components/CustomSelect';
+import Dropdown from '../components/Dropdown';
+import ColorPicker from '../components/ColorPicker';
+import Modal from '../components/Modal';
 
 type AuthMode = 'guest' | 'anilist' | 'key';
 
-// Updated Font Options: Removed Comic Sans, added Comic Relief
+// Updated with Unique and Weird Fonts
 const FONT_OPTIONS = [
   { label: 'Verdana (Clean)', value: 'Verdana, Geneva, sans-serif' },
-  { label: 'Courier New (Code)', value: "'Courier New', Courier, monospace" },
-  { label: 'Georgia (Serif)', value: 'Georgia, serif' },
-  { label: 'Impact (Heavy)', value: 'Impact, Charcoal, sans-serif' },
-  { label: 'Comic Relief (Fun)', value: "'Comic Relief', 'Comic Sans MS', 'Chalkboard SE', sans-serif" },
-  { label: 'Brush Script (Handwritten)', value: "'Brush Script MT', cursive" },
-  { label: 'Copperplate (Classic)', value: 'Copperplate, Papyrus, fantasy' },
-  { label: 'Trebuchet MS (Modern)', value: "'Trebuchet MS', Helvetica, sans-serif" },
-  { label: 'Lucida Console (Retro)', value: "'Lucida Console', Monaco, monospace" }
+  { label: 'Orbitron (Sci-Fi)', value: "'Orbitron', sans-serif" },
+  { label: 'Bangers (Comic)', value: "'Bangers', system-ui" },
+  { label: 'Creepster (Horror)', value: "'Creepster', system-ui" },
+  { label: 'VT323 (Pixel)', value: "'VT323', monospace" },
+  { label: 'Lobster (Fancy)', value: "'Lobster', cursive" },
+  { label: 'Dancing Script (Elegant)', value: "'Dancing Script', cursive" },
+  { label: 'Courier New (Code)', value: "'Courier New', Courier, monospace" }
 ];
 
 const PRESET_THEMES = [
     { name: 'Default', lBg: '#555555', rBg: '#3db4f2', lTxt: '#ffffff', rTxt: '#ffffff', font: 'Verdana, Geneva, sans-serif', style: 'flat' as const },
     { name: 'Anilist Blue', lBg: '#151f2e', rBg: '#3db4f2', lTxt: '#bcbedc', rTxt: '#ffffff', font: 'Verdana, Geneva, sans-serif', style: 'flat' as const },
-    { name: 'Matrix', lBg: '#000000', rBg: '#003300', lTxt: '#00ff00', rTxt: '#00ff00', font: "'Courier New', Courier, monospace", style: 'plastic' as const },
+    { name: 'Dracula', lBg: '#282a36', rBg: '#ff79c6', lTxt: '#f8f8f2', rTxt: '#282a36', font: 'Verdana, Geneva, sans-serif', style: 'flat' as const },
+    { name: 'Cyberpunk', lBg: '#000000', rBg: '#fcee0a', lTxt: '#00ffff', rTxt: '#000000', font: "'Orbitron', sans-serif", style: 'plastic' as const },
     { name: 'Sunset', lBg: '#ff5f6d', rBg: '#ffc371', lTxt: '#ffffff', rTxt: '#ffffff', font: 'Verdana, Geneva, sans-serif', style: 'flat' as const },
-    { name: 'Monochrome', lBg: '#333333', rBg: '#999999', lTxt: '#ffffff', rTxt: '#000000', font: 'Impact, Charcoal, sans-serif', style: 'flat' as const },
-    { name: 'Dracula', lBg: '#282a36', rBg: '#bd93f9', lTxt: '#f8f8f2', rTxt: '#282a36', font: "'Courier New', Courier, monospace", style: 'plastic' as const },
+    { name: 'Retro Gaming', lBg: '#222222', rBg: '#39ff14', lTxt: '#ffffff', rTxt: '#000000', font: "'VT323', monospace", style: 'flat' as const },
+    { name: 'Horror', lBg: '#000000', rBg: '#880000', lTxt: '#ff0000', rTxt: '#ffffff', font: "'Creepster', system-ui", style: 'plastic' as const },
     { name: 'Oceanic', lBg: '#0f4c75', rBg: '#3282b8', lTxt: '#bbe1fa', rTxt: '#1b262c', font: "'Trebuchet MS', Helvetica, sans-serif", style: 'flat' as const },
-    { name: 'Retro', lBg: '#2c3e50', rBg: '#e74c3c', lTxt: '#ecf0f1', rTxt: '#fff', font: "'Brush Script MT', cursive", style: 'plastic' as const },
+    { name: 'Comic Book', lBg: '#ffffff', rBg: '#000000', lTxt: '#000000', rTxt: '#ffffff', font: "'Bangers', system-ui", style: 'plastic' as const },
+];
+
+const METRIC_OPTIONS = [
+  { label: 'Total Views', value: 'views' },
+  { label: 'Unique Visitors', value: 'visitors' }
+];
+
+const STYLE_OPTIONS = [
+  { label: 'Flat', value: 'flat' },
+  { label: 'Plastic', value: 'plastic' }
 ];
 
 const Pulse = () => {
-  const { currentUser, isLoadingUser, logout } = useApp();
+  const { currentUser, isLoadingUser, logout, showToast } = useApp();
   const [authMode, setAuthMode] = useState<AuthMode>('guest');
   const [keyInput, setKeyInput] = useState('');
   
@@ -188,6 +202,7 @@ const Pulse = () => {
   const copyToClipboard = (text: string, id: string) => {
     navigator.clipboard.writeText(text);
     setCopiedStates(prev => ({ ...prev, [id]: true }));
+    showToast('Copied to clipboard!', 'success');
     setTimeout(() => setCopiedStates(prev => ({ ...prev, [id]: false })), 2000);
   };
 
@@ -203,7 +218,6 @@ const Pulse = () => {
 
   const resetCounts = async () => {
       if (!pulseData) return;
-      // Modal handles the confirmation now
       
       try {
           const { error } = await supabase
@@ -219,9 +233,10 @@ const Pulse = () => {
               unique_count: 0
           });
           setIsResetModalOpen(false);
+          showToast('Counts reset to zero.', 'success');
       } catch (err) {
           console.error(err);
-          alert("Failed to reset counts.");
+          showToast('Failed to reset counts.', 'error');
       }
   };
 
@@ -272,10 +287,12 @@ const Pulse = () => {
                   leftStyle, rightStyle, renderLeft, renderRight
               }
           });
+          showToast('Changes saved!', 'success');
           setTimeout(() => setSaveStatus('idle'), 2000);
       } catch (err) {
           console.error(err);
           setSaveStatus('error');
+          showToast('Failed to save changes.', 'error');
       }
   };
 
@@ -290,9 +307,11 @@ const Pulse = () => {
   // Helper Component for Styling Buttons
   const StyleControls = ({ config, setConfig }: { config: TextStyleConfig, setConfig: React.Dispatch<React.SetStateAction<TextStyleConfig>> }) => (
       <div className="flex flex-col gap-3">
-          <select value={config.fontFamily} onChange={e => setConfig({ ...config, fontFamily: e.target.value })} className="bg-gray-50 dark:bg-anilist-dark border border-gray-300 dark:border-gray-700 rounded-lg p-2 text-xs w-full">
-            {FONT_OPTIONS.map(f => <option key={f.value} value={f.value}>{f.label}</option>)}
-          </select>
+          <CustomSelect 
+             options={FONT_OPTIONS}
+             value={config.fontFamily}
+             onChange={(val) => setConfig({ ...config, fontFamily: val })}
+          />
           <div className="flex bg-gray-50 dark:bg-anilist-dark border border-gray-300 dark:border-gray-700 rounded-lg overflow-hidden">
               <button onClick={() => setConfig({ ...config, isBold: !config.isBold })} className={`flex-1 p-2 flex justify-center hover:bg-gray-200 dark:hover:bg-gray-600 transition-colors ${config.isBold ? 'bg-anilist-blue text-white hover:bg-anilist-blue' : 'text-gray-600 dark:text-gray-400'}`}><BoldIcon /></button>
               <button onClick={() => setConfig({ ...config, isItalic: !config.isItalic })} className={`flex-1 p-2 flex justify-center hover:bg-gray-200 dark:hover:bg-gray-600 transition-colors border-l border-gray-200 dark:border-gray-700 ${config.isItalic ? 'bg-anilist-blue text-white hover:bg-anilist-blue' : 'text-gray-600 dark:text-gray-400'}`}><ItalicIcon /></button>
@@ -403,35 +422,28 @@ const Pulse = () => {
     <div className="w-full max-w-6xl mx-auto p-6 animate-fade-in-up relative">
       
       {/* Reset Confirmation Modal */}
-      {isResetModalOpen && (
-          <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
-              <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={() => setIsResetModalOpen(false)}></div>
-              <div className="bg-white dark:bg-anilist-gray w-full max-w-md rounded-2xl shadow-2xl p-6 relative z-10 border border-gray-200 dark:border-anilist-highlight animate-fade-in-up">
-                  <div className="flex justify-between items-center mb-4">
-                      <h3 className="text-xl font-bold text-red-500">Reset Counter?</h3>
-                      <button onClick={() => setIsResetModalOpen(false)} className="text-gray-500 hover:text-gray-700 dark:hover:text-gray-300">
-                          <CloseIcon />
-                      </button>
-                  </div>
-                  <div className="bg-red-50 dark:bg-red-900/10 p-4 rounded-xl mb-6 border border-red-100 dark:border-red-900/30">
-                      <p className="text-sm text-red-800 dark:text-red-200 font-medium">
-                          This action is irreversible.
-                      </p>
-                      <p className="text-xs text-red-600 dark:text-red-300 mt-1">
-                          Your total views and unique visitors will be set to 0.
-                      </p>
-                  </div>
-                  <div className="flex gap-3">
-                      <button onClick={() => setIsResetModalOpen(false)} className="flex-1 bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-300 font-bold py-3 rounded-xl transition-colors">
-                          Cancel
-                      </button>
-                      <button onClick={resetCounts} className="flex-1 bg-red-500 hover:bg-red-600 text-white font-bold py-3 rounded-xl shadow-lg shadow-red-500/20 transition-colors">
-                          Yes, Reset
-                      </button>
-                  </div>
-              </div>
+      <Modal 
+        isOpen={isResetModalOpen} 
+        onClose={() => setIsResetModalOpen(false)}
+        title="Reset Counter?"
+      >
+          <div className="bg-red-50 dark:bg-red-900/10 p-4 rounded-xl mb-6 border border-red-100 dark:border-red-900/30">
+              <p className="text-sm text-red-800 dark:text-red-200 font-medium">
+                  This action is irreversible.
+              </p>
+              <p className="text-xs text-red-600 dark:text-red-300 mt-1">
+                  Your total views and unique visitors will be set to 0.
+              </p>
           </div>
-      )}
+          <div className="flex gap-3">
+              <button onClick={() => setIsResetModalOpen(false)} className="flex-1 bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-300 font-bold py-3 rounded-xl transition-colors">
+                  Cancel
+              </button>
+              <button onClick={resetCounts} className="flex-1 bg-red-500 hover:bg-red-600 text-white font-bold py-3 rounded-xl shadow-lg shadow-red-500/20 transition-colors">
+                  Yes, Reset
+              </button>
+          </div>
+      </Modal>
 
       <div className="flex items-center justify-between mb-8">
         <div>
@@ -475,20 +487,18 @@ const Pulse = () => {
 
                 {/* Global Settings */}
                 <div className="grid grid-cols-2 gap-4">
-                     <div>
-                        <label className="block text-xs font-bold text-gray-500 uppercase mb-2">Metric</label>
-                        <select value={localMetric} onChange={(e) => setLocalMetric(e.target.value as any)} className="w-full bg-gray-50 dark:bg-anilist-dark border border-gray-300 dark:border-gray-700 rounded-lg p-2.5 text-sm">
-                            <option value="views">Total Views</option>
-                            <option value="visitors">Unique Visitors</option>
-                        </select>
-                     </div>
-                     <div>
-                        <label className="block text-xs font-bold text-gray-500 uppercase mb-2">Style</label>
-                        <select value={localStyle} onChange={(e) => setLocalStyle(e.target.value as any)} className="w-full bg-gray-50 dark:bg-anilist-dark border border-gray-300 dark:border-gray-700 rounded-lg p-2.5 text-sm">
-                            <option value="flat">Flat</option>
-                            <option value="plastic">Plastic</option>
-                        </select>
-                     </div>
+                     <Dropdown 
+                        label="Metric"
+                        options={METRIC_OPTIONS}
+                        value={localMetric}
+                        onChange={(val) => setLocalMetric(val as any)}
+                     />
+                     <Dropdown 
+                        label="Style"
+                        options={STYLE_OPTIONS}
+                        value={localStyle}
+                        onChange={(val) => setLocalStyle(val as any)}
+                     />
                 </div>
 
                 {/* Left Side Settings */}
@@ -508,14 +518,8 @@ const Pulse = () => {
                          </div>
                          
                          <div className="grid grid-cols-2 gap-3">
-                            <div className="flex items-center gap-2">
-                                <span className="text-xs w-8 text-gray-500">BG</span>
-                                <input type="color" value={leftColor} onChange={e => setLeftColor(e.target.value)} className="h-8 w-full rounded cursor-pointer bg-transparent border-0" />
-                            </div>
-                            <div className="flex items-center gap-2">
-                                <span className="text-xs w-8 text-gray-500">Text</span>
-                                <input type="color" value={leftTextColor} onChange={e => setLeftTextColor(e.target.value)} className="h-8 w-full rounded cursor-pointer bg-transparent border-0" />
-                            </div>
+                            <ColorPicker color={leftColor} onChange={setLeftColor} label="BG" />
+                            <ColorPicker color={leftTextColor} onChange={setLeftTextColor} label="Text" align="right" />
                          </div>
                          <StyleControls config={leftStyle} setConfig={setLeftStyle} />
                      </div>
@@ -533,14 +537,8 @@ const Pulse = () => {
                      
                      <div className={`space-y-3 ${!renderRight ? 'opacity-50 pointer-events-none' : ''}`}>
                          <div className="grid grid-cols-2 gap-3">
-                            <div className="flex items-center gap-2">
-                                <span className="text-xs w-8 text-gray-500">BG</span>
-                                <input type="color" value={rightColor} onChange={e => setRightColor(e.target.value)} className="h-8 w-full rounded cursor-pointer bg-transparent border-0" />
-                            </div>
-                            <div className="flex items-center gap-2">
-                                <span className="text-xs w-8 text-gray-500">Text</span>
-                                <input type="color" value={rightTextColor} onChange={e => setRightTextColor(e.target.value)} className="h-8 w-full rounded cursor-pointer bg-transparent border-0" />
-                            </div>
+                            <ColorPicker color={rightColor} onChange={setRightColor} label="BG" />
+                            <ColorPicker color={rightTextColor} onChange={setRightTextColor} label="Text" align="right" />
                          </div>
                          <StyleControls config={rightStyle} setConfig={setRightStyle} />
                      </div>

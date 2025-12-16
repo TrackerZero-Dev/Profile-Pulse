@@ -25,6 +25,26 @@ export interface BadgeConfig {
   renderRight: boolean;
 }
 
+// Heuristic for character width relative to font size (1em)
+const getCharWeight = (char: string): number => {
+  if ("il.,:;!'|()[]{}`".includes(char)) return 0.35; // Narrow
+  if ("mwMW@%".includes(char)) return 1.05; // Wide
+  if (/[A-Z]/.test(char)) return 0.8; // Uppercase standard
+  if (/[0-9]/.test(char)) return 0.65; // Numbers
+  if (char === ' ') return 0.3; // Space
+  return 0.6; // Lowercase standard
+};
+
+const calculateTextWidth = (text: string, fontMultiplier: number, fontSize: number, isBold: boolean): number => {
+  let totalWeight = 0;
+  for (const char of text) {
+    totalWeight += getCharWeight(char);
+  }
+  // Bold text is generally 10-15% wider
+  const boldMultiplier = isBold ? 1.12 : 1.0;
+  return Math.round(totalWeight * fontSize * fontMultiplier * boldMultiplier);
+};
+
 export const generateBadgeSvg = (config: BadgeConfig): string => {
   const { 
     label, count, style, 
@@ -46,30 +66,40 @@ export const generateBadgeSvg = (config: BadgeConfig): string => {
   // Fixed standard font size for badges
   const fontSize = 11;
   
-  // Smart Font Width Multiplier - tuned to match standard browser rendering
-  // If padding increases with text length, lower these values.
+  // Smart Font Width Multiplier (Base scale factor for the font family)
+  // Updated for new Unique Fonts
   const getFontMultiplier = (font: string) => {
       const lower = font.toLowerCase();
-      if (lower.includes('impact')) return 0.48; // Very condensed
-      if (lower.includes('courier') || lower.includes('mono') || lower.includes('console')) return 0.60; // Fixed width
-      if (lower.includes('verdana')) return 0.58; // Wide
-      if (lower.includes('brush')) return 0.45; // Script is very narrow
-      if (lower.includes('comic') || lower.includes('relief')) return 0.53; // Comic Relief / Sans
-      if (lower.includes('georgia')) return 0.52; // Georgia
-      if (lower.includes('copperplate')) return 0.55; 
-      if (lower.includes('trebuchet')) return 0.52;
-      return 0.52; // Default
-  };
-
-  const getCharWidth = (font: string, isBold: boolean) => {
-      const base = fontSize * getFontMultiplier(font);
-      return isBold ? base * 1.15 : base;
+      
+      // Weird & Unique Fonts
+      if (lower.includes('orbitron')) return 1.05; // Wide tech font
+      if (lower.includes('bangers')) return 0.85; // Condensed comic
+      if (lower.includes('creepster')) return 1.1; // Wide horror
+      if (lower.includes('vt323')) return 0.9; // Pixel monospace-ish
+      if (lower.includes('lobster')) return 0.9; // Script
+      if (lower.includes('dancing')) return 0.85; // Thin script
+      
+      // Standard Fallbacks
+      if (lower.includes('courier') || lower.includes('mono') || lower.includes('console')) return 0.95; 
+      if (lower.includes('impact')) return 0.85; 
+      if (lower.includes('verdana')) return 1.0; 
+      if (lower.includes('trebuchet')) return 0.9;
+      
+      return 0.92; // Default Sans
   };
   
-  // Logic: (Text Length + 3 characters padding) * Character Width
-  // Formula: (Length * CharWidth) + (1.5 * CharWidth left) + (1.5 * CharWidth right)
-  let labelWidth = Math.round((labelText.length + 3) * getCharWidth(leftStyle.fontFamily, leftStyle.isBold)); 
-  let countWidth = Math.round((countText.length + 3) * getCharWidth(rightStyle.fontFamily, rightStyle.isBold));
+  const leftMultiplier = getFontMultiplier(leftStyle.fontFamily);
+  const rightMultiplier = getFontMultiplier(rightStyle.fontFamily);
+
+  const leftTextWidth = calculateTextWidth(labelText, leftMultiplier, fontSize, leftStyle.isBold);
+  const rightTextWidth = calculateTextWidth(countText, rightMultiplier, fontSize, rightStyle.isBold);
+
+  // Padding Logic: 1.5 * Average Char Width on both ends.
+  const paddingUnit = fontSize * 0.6; 
+  const paddingX = Math.round(paddingUnit * 1.5); 
+
+  let labelWidth = leftTextWidth + (paddingX * 2);
+  let countWidth = rightTextWidth + (paddingX * 2);
 
   // Handle Visibility
   if (!renderLeft) labelWidth = 0;
@@ -99,7 +129,6 @@ export const generateBadgeSvg = (config: BadgeConfig): string => {
     yOffset: number = 0,
     opacity: number = 1
   ) => {
-      // Center alignment logic
       const x = offset + (width / 2);
       const anchor = 'middle';
       
@@ -116,7 +145,6 @@ export const generateBadgeSvg = (config: BadgeConfig): string => {
       
       const decorationAttr = decoration ? `text-decoration="${decoration}"` : '';
       
-      // Use font family exactly as passed
       const safeFont = styleConfig.fontFamily;
 
       return `<text x="${x}" y="${y}" fill="${color}" ${opacityAttr} ${decorationAttr} text-anchor="${anchor}" font-family="${safeFont}" font-weight="${weight}" font-style="${style}" font-size="${fontSize}">${text}</text>`;

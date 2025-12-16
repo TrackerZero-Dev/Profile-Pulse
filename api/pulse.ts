@@ -34,6 +34,25 @@ interface BadgeConfig {
   renderRight: boolean;
 }
 
+// Heuristic for character width relative to font size (1em)
+const getCharWeight = (char: string): number => {
+  if ("il.,:;!'|()[]{}`".includes(char)) return 0.35; // Narrow
+  if ("mwMW@%".includes(char)) return 1.05; // Wide
+  if (/[A-Z]/.test(char)) return 0.8; // Uppercase standard
+  if (/[0-9]/.test(char)) return 0.65; // Numbers
+  if (char === ' ') return 0.3; // Space
+  return 0.6; // Lowercase standard
+};
+
+const calculateTextWidth = (text: string, fontMultiplier: number, fontSize: number, isBold: boolean): number => {
+  let totalWeight = 0;
+  for (const char of text) {
+    totalWeight += getCharWeight(char);
+  }
+  const boldMultiplier = isBold ? 1.12 : 1.0;
+  return Math.round(totalWeight * fontSize * fontMultiplier * boldMultiplier);
+};
+
 const generateSvg = (config: BadgeConfig): string => {
   const { 
     label, count, style, 
@@ -56,25 +75,36 @@ const generateSvg = (config: BadgeConfig): string => {
   // Smart Font Width Multiplier
   const getFontMultiplier = (font: string) => {
       const lower = font.toLowerCase();
-      if (lower.includes('impact')) return 0.48;
-      if (lower.includes('courier') || lower.includes('mono') || lower.includes('console')) return 0.60;
-      if (lower.includes('verdana')) return 0.58;
-      if (lower.includes('brush')) return 0.45;
-      if (lower.includes('comic') || lower.includes('relief')) return 0.53;
-      if (lower.includes('georgia')) return 0.52;
-      if (lower.includes('copperplate')) return 0.55;
-      if (lower.includes('trebuchet')) return 0.52;
-      return 0.52;
-  };
-
-  const getCharWidth = (font: string, isBold: boolean) => {
-      const base = fontSize * getFontMultiplier(font);
-      return isBold ? base * 1.15 : base;
+      
+      // Weird & Unique Fonts
+      if (lower.includes('orbitron')) return 1.05; 
+      if (lower.includes('bangers')) return 0.85; 
+      if (lower.includes('creepster')) return 1.1; 
+      if (lower.includes('vt323')) return 0.9; 
+      if (lower.includes('lobster')) return 0.9; 
+      if (lower.includes('dancing')) return 0.85; 
+      
+      // Legacy / Standard
+      if (lower.includes('courier') || lower.includes('mono') || lower.includes('console')) return 0.95; 
+      if (lower.includes('impact')) return 0.85; 
+      if (lower.includes('verdana')) return 1.0; 
+      if (lower.includes('trebuchet')) return 0.9;
+      
+      return 0.92;
   };
   
-  // Logic: (Text Length + 3 characters padding) * Character Width
-  let labelWidth = Math.round((labelText.length + 3) * getCharWidth(leftStyle.fontFamily, leftStyle.isBold)); 
-  let countWidth = Math.round((countText.length + 3) * getCharWidth(rightStyle.fontFamily, rightStyle.isBold));
+  const leftMultiplier = getFontMultiplier(leftStyle.fontFamily);
+  const rightMultiplier = getFontMultiplier(rightStyle.fontFamily);
+
+  const leftTextWidth = calculateTextWidth(labelText, leftMultiplier, fontSize, leftStyle.isBold);
+  const rightTextWidth = calculateTextWidth(countText, rightMultiplier, fontSize, rightStyle.isBold);
+
+  // Padding Logic: 1.5 * Average Char Width on both ends
+  const paddingUnit = fontSize * 0.6; 
+  const paddingX = Math.round(paddingUnit * 1.5); 
+
+  let labelWidth = leftTextWidth + (paddingX * 2);
+  let countWidth = rightTextWidth + (paddingX * 2);
 
   if (!renderLeft) labelWidth = 0;
   if (!renderRight) countWidth = 0;
@@ -115,7 +145,6 @@ const generateSvg = (config: BadgeConfig): string => {
       
       const decorationAttr = decoration ? `text-decoration="${decoration}"` : '';
       
-      // Use font family exactly as passed (now validated to use single quotes if needed)
       const safeFont = styleConfig.fontFamily;
 
       return `<text x="${x}" y="${y}" fill="${color}" ${opacityAttr} ${decorationAttr} text-anchor="${anchor}" font-family="${safeFont}" font-weight="${weight}" font-style="${style}" font-size="${fontSize}">${text}</text>`;
@@ -194,7 +223,6 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     let pulseData = rowData;
 
     if (error || !rowData) {
-       console.warn('RPC failed or returned null, falling back to select', error);
        const { data: selectData } = await supabase
         .from('pulses')
         .select('*')
@@ -204,7 +232,6 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
 
     if (!pulseData) {
-       // Return simple error SVG
        res.setHeader('Content-Type', 'image/svg+xml');
        res.send(`<svg xmlns="http://www.w3.org/2000/svg" width="90" height="20"><rect width="90" height="20" fill="#e05d44"/><text x="45" y="14" fill="#fff" text-anchor="middle" font-family="Verdana" font-size="11">User Not Found</text></svg>`);
        return;
