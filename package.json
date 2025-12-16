@@ -16,7 +16,8 @@
     "@vitejs/plugin-react": "^5.1.2",
     "path": "^0.12.7",
     "@vercel/node": "^5.5.15",
-    "crypto": "^1.0.1"
+    "crypto": "^1.0.1",
+    "@vercel/og": "^0.8.6"
   },
   "devDependencies": {
     "@types/node": "^22.14.0",

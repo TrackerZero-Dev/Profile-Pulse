@@ -78,6 +78,7 @@ export const generateBadgeSvg = (config: BadgeConfig): string => {
       if (lower.includes('vt323')) return 0.9; // Pixel monospace-ish
       if (lower.includes('lobster')) return 0.9; // Script
       if (lower.includes('dancing')) return 0.85; // Thin script
+      if (lower.includes('brush')) return 0.85; // Brush script
       
       // Standard Fallbacks
       if (lower.includes('courier') || lower.includes('mono') || lower.includes('console')) return 0.95; 

@@ -26,7 +26,7 @@ const FONT_OPTIONS = [
 const PRESET_THEMES = [
     { name: 'Default', lBg: '#555555', rBg: '#3db4f2', lTxt: '#ffffff', rTxt: '#ffffff', font: 'Verdana, Geneva, sans-serif', style: 'flat' as const },
     { name: 'Anilist Blue', lBg: '#151f2e', rBg: '#3db4f2', lTxt: '#bcbedc', rTxt: '#ffffff', font: 'Verdana, Geneva, sans-serif', style: 'flat' as const },
-    { name: 'Dracula', lBg: '#282a36', rBg: '#ff79c6', lTxt: '#f8f8f2', rTxt: '#282a36', font: 'Verdana, Geneva, sans-serif', style: 'flat' as const },
+    { name: 'Dracula', lBg: '#2c3e50', rBg: '#e74c3c', lTxt: '#ecf0f1', rTxt: '#ffffff', font: "'Dancing Script', cursive", style: 'plastic' as const },
     { name: 'Cyberpunk', lBg: '#000000', rBg: '#fcee0a', lTxt: '#00ffff', rTxt: '#000000', font: "'Orbitron', sans-serif", style: 'plastic' as const },
     { name: 'Sunset', lBg: '#ff5f6d', rBg: '#ffc371', lTxt: '#ffffff', rTxt: '#ffffff', font: 'Verdana, Geneva, sans-serif', style: 'flat' as const },
     { name: 'Retro Gaming', lBg: '#222222', rBg: '#39ff14', lTxt: '#ffffff', rTxt: '#000000', font: "'VT323', monospace", style: 'flat' as const },

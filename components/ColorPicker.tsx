@@ -23,8 +23,8 @@ const PRESET_COLORS = [
   '#ffffff', // White
   '#9ca3af', // Gray
   '#374151', // Dark Gray
-  '#282a36', // Dracula BG
-  '#ff79c6', // Dracula Pink
+  '#2c3e50', // Midnight Blue (Dracula User)
+  '#e74c3c', // Alizarin (Dracula User)
   '#000000', // Black
 ];
 

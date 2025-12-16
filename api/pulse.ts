@@ -1,11 +1,62 @@
 import { createClient } from '@supabase/supabase-js';
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import crypto from 'crypto';
+import { Buffer } from 'node:buffer';
 
 const supabaseUrl = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
 const supabaseKey = process.env.VITE_SUPABASE_ANON_KEY || process.env.SUPABASE_ANON_KEY;
 
 const supabase = createClient(supabaseUrl!, supabaseKey!);
+
+// --- Font Fetching Logic ---
+
+const GOOGLE_FONTS_MAP: Record<string, string> = {
+    'bangers': 'Bangers',
+    'creepster': 'Creepster',
+    'dancing script': 'Dancing+Script:wght@700',
+    'lobster': 'Lobster',
+    'orbitron': 'Orbitron:wght@700',
+    'vt323': 'VT323'
+};
+
+// Simple in-memory cache for hot lambdas (optional but good for perf)
+const fontCache: Record<string, string> = {};
+
+const fetchFontBase64 = async (fontFamilyStr: string): Promise<string | null> => {
+   // Extract clean name (e.g. "'Bangers', system-ui" -> "bangers")
+   const cleanName = fontFamilyStr.split(',')[0].replace(/['"]/g, '').trim().toLowerCase();
+   
+   if (fontCache[cleanName]) return fontCache[cleanName];
+
+   const googleFontParam = GOOGLE_FONTS_MAP[cleanName];
+   if (!googleFontParam) return null; // Not a custom font we handle
+
+   try {
+       // 1. Fetch CSS to find the WOFF2 URL
+       // We use a specific text string to maybe optimize? No, full font is safer for names.
+       const cssUrl = `https://fonts.googleapis.com/css2?family=${googleFontParam}`; 
+       const cssResp = await fetch(cssUrl, { headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/90.0.4430.93 Safari/537.36' }});
+       const css = await cssResp.text();
+       
+       // 2. Extract WOFF2 URL using Regex
+       // Looks for: src: url(https://...)
+       const match = css.match(/src:\s*url\((https:\/\/[^)]+\.woff2)\)/);
+       if (!match) return null;
+       
+       const fontUrl = match[1];
+       
+       // 3. Fetch Font Blob
+       const fontResp = await fetch(fontUrl);
+       const arrayBuffer = await fontResp.arrayBuffer();
+       const base64 = Buffer.from(arrayBuffer).toString('base64');
+       
+       fontCache[cleanName] = base64;
+       return base64;
+   } catch (e) {
+       console.error(`Failed to fetch font ${cleanName}`, e);
+       return null;
+   }
+};
 
 // --- SVG Generation Logic ---
 
@@ -32,6 +83,9 @@ interface BadgeConfig {
   
   renderLeft: boolean;
   renderRight: boolean;
+
+  // Injected Fonts
+  embeddedFonts?: string[]; 
 }
 
 // Heuristic for character width relative to font size (1em)
@@ -60,7 +114,8 @@ const generateSvg = (config: BadgeConfig): string => {
     leftTextColor, rightTextColor, 
     minDigits,
     leftStyle, rightStyle,
-    renderLeft, renderRight
+    renderLeft, renderRight,
+    embeddedFonts
   } = config;
   
   const labelText = label || 'Profile Views';
@@ -76,7 +131,6 @@ const generateSvg = (config: BadgeConfig): string => {
   const getFontMultiplier = (font: string) => {
       const lower = font.toLowerCase();
       
-      // Weird & Unique Fonts
       if (lower.includes('orbitron')) return 1.05; 
       if (lower.includes('bangers')) return 0.85; 
       if (lower.includes('creepster')) return 1.1; 
@@ -99,7 +153,7 @@ const generateSvg = (config: BadgeConfig): string => {
   const leftTextWidth = calculateTextWidth(labelText, leftMultiplier, fontSize, leftStyle.isBold);
   const rightTextWidth = calculateTextWidth(countText, rightMultiplier, fontSize, rightStyle.isBold);
 
-  // Padding Logic: 1.5 * Average Char Width on both ends
+  // Padding Logic
   const paddingUnit = fontSize * 0.6; 
   const paddingX = Math.round(paddingUnit * 1.5); 
 
@@ -145,7 +199,8 @@ const generateSvg = (config: BadgeConfig): string => {
       
       const decorationAttr = decoration ? `text-decoration="${decoration}"` : '';
       
-      const safeFont = styleConfig.fontFamily;
+      // Extract Clean Font Name for SVG
+      const safeFont = styleConfig.fontFamily.split(',')[0].replace(/['"]/g, '').trim();
 
       return `<text x="${x}" y="${y}" fill="${color}" ${opacityAttr} ${decorationAttr} text-anchor="${anchor}" font-family="${safeFont}" font-weight="${weight}" font-style="${style}" font-size="${fontSize}">${text}</text>`;
   };
@@ -164,14 +219,15 @@ const generateSvg = (config: BadgeConfig): string => {
       bgRects += `<rect x="${labelWidth}" width="${countWidth}" height="${height}" fill="${rBg}"/>`;
   }
 
-  if (style === 'plastic') {
-    return `
-      <svg width="${totalWidth}" height="${height}" xmlns="http://www.w3.org/2000/svg">
-        <linearGradient id="b" x2="0" y2="100%"><stop offset="0" stop-color="#bbb" stop-opacity=".1"/><stop offset="1" stop-opacity=".1"/></linearGradient>
-        <mask id="a"><rect width="${totalWidth}" height="${height}" rx="3" fill="#fff"/></mask>
-        <g mask="url(#a)">
+  // Inject Fonts if available
+  let styleBlock = '';
+  if (embeddedFonts && embeddedFonts.length > 0) {
+      styleBlock = `<style>${embeddedFonts.join('\n')}</style>`;
+  }
+
+  const svgContent = `
+        <g>
           ${bgRects}
-          <rect width="${totalWidth}" height="${height}" fill="url(#b)"/>
         </g>
         <g>
           ${leftShadow}
@@ -179,21 +235,27 @@ const generateSvg = (config: BadgeConfig): string => {
           ${rightShadow}
           ${rightTextElement}
         </g>
-      </svg>
-    `;
-  }
+  `;
+
+  // Plastic Overlay
+  const plasticOverlay = style === 'plastic' ? `
+        <linearGradient id="b" x2="0" y2="100%"><stop offset="0" stop-color="#bbb" stop-opacity=".1"/><stop offset="1" stop-opacity=".1"/></linearGradient>
+        <mask id="a"><rect width="${totalWidth}" height="${height}" rx="3" fill="#fff"/></mask>
+        <g mask="url(#a)">
+          <rect width="${totalWidth}" height="${height}" fill="url(#b)"/>
+        </g>
+  ` : '';
 
   return `
-    <svg width="${totalWidth}" height="${height}" xmlns="http://www.w3.org/2000/svg">
-      <g>
-        ${bgRects}
-      </g>
-      <g>
-        ${leftTextElement}
-        ${rightTextElement}
-      </g>
-    </svg>
-  `;
+      <svg width="${totalWidth}" height="${height}" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+            ${styleBlock}
+        </defs>
+        ${style === 'plastic' ? bgRects : ''} 
+        ${plasticOverlay}
+        ${style === 'plastic' ? `<g>${leftShadow}${leftTextElement}${rightShadow}${rightTextElement}</g>` : svgContent}
+      </svg>
+    `;
 };
 
 const generateVisitorHash = (req: VercelRequest): string => {
@@ -240,35 +302,55 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const displayMetric = pulseData.display_metric || 'views';
     const displayCount = displayMetric === 'visitors' ? (pulseData.unique_count || 0) : (pulseData.view_count || 0);
 
+    const leftFamily = pulseData.left_font_family || 'Verdana, Geneva, sans-serif';
+    const rightFamily = pulseData.right_font_family || 'Verdana, Geneva, sans-serif';
+
+    // Parallel fetch fonts if needed
+    const fontPromises = [];
+    if (pulseData.render_left !== false) fontPromises.push(fetchFontBase64(leftFamily));
+    if (pulseData.render_right !== false) fontPromises.push(fetchFontBase64(rightFamily));
+    
+    const results = await Promise.all(fontPromises);
+    
+    // Construct @font-face rules
+    const embeddedFonts: string[] = [];
+    const processResult = (base64: string | null, familyStr: string) => {
+        if (base64) {
+             const cleanName = familyStr.split(',')[0].replace(/['"]/g, '').trim();
+             embeddedFonts.push(`@font-face { font-family: "${cleanName}"; src: url(data:font/woff2;base64,${base64}) format("woff2"); }`);
+        }
+    };
+
+    let idx = 0;
+    if (pulseData.render_left !== false) processResult(results[idx++], leftFamily);
+    if (pulseData.render_right !== false) processResult(results[idx++], rightFamily);
+
     const config: BadgeConfig = {
       label: pulseData.label || 'Profile Views',
       count: displayCount,
-      
       style: pulseData.style || 'flat',
       minDigits: pulseData.min_digits || 0,
-      
       leftColor: pulseData.left_color || '#555555',
       rightColor: pulseData.right_color || pulseData.color || '#3db4f2',
       leftTextColor: pulseData.left_text_color || '#ffffff',
       rightTextColor: pulseData.right_text_color || '#ffffff',
-      
       leftStyle: {
-          fontFamily: pulseData.left_font_family || 'Verdana, Geneva, sans-serif',
+          fontFamily: leftFamily,
           isBold: pulseData.left_is_bold === true,
           isItalic: pulseData.left_is_italic === true,
           isUnderline: pulseData.left_is_underline === true,
           isStrikethrough: pulseData.left_is_strikethrough === true
       },
       rightStyle: {
-          fontFamily: pulseData.right_font_family || 'Verdana, Geneva, sans-serif',
+          fontFamily: rightFamily,
           isBold: pulseData.right_is_bold !== false,
           isItalic: pulseData.right_is_italic === true,
           isUnderline: pulseData.right_is_underline === true,
           isStrikethrough: pulseData.right_is_strikethrough === true
       },
-
       renderLeft: pulseData.render_left !== false,
-      renderRight: pulseData.render_right !== false
+      renderRight: pulseData.render_right !== false,
+      embeddedFonts: embeddedFonts
     };
 
     const svg = generateSvg(config);
