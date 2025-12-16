@@ -42,8 +42,10 @@ async function loadGoogleFont(fontFamily: string, text: string) {
       },
     }).then((res) => res.text());
 
-    // Improved Regex to handle quotes and whitespace
-    const resource = css.match(/src:\s*url\((['"]?)(.+?)\1\)\s*format\(['"]?(opentype|truetype)['"]?\)/);
+    // Relaxed Regex to find the URL anywhere, handling local() sources or other CSS properties
+    // Matches url('...') followed eventually by format('truetype') or similar
+    // Added 'woff' to supported formats to be safe
+    const resource = css.match(/url\((['"]?)(.+?)\1\)\s*format\(['"]?(opentype|truetype|woff)['"]?\)/);
 
     if (resource && resource[2]) {
       const response = await fetch(resource[2]);
@@ -106,6 +108,7 @@ export default async function handler(req: Request) {
 
   let pulseData = rowData;
   if (error || !rowData) {
+       // Fallback to simple select if RPC fails or user not found via RPC
        const { data: selectData } = await supabase.from('pulses').select('*').eq('username', user).single();
        pulseData = selectData;
   }
@@ -127,8 +130,9 @@ export default async function handler(req: Request) {
   }
 
   // --- 2. Extract Settings ---
+  // Fix: Use nullish coalescing (??) instead of OR (||) so empty string labels are respected
   const settings = {
-      label: pulseData.label || 'Profile Views',
+      label: pulseData.label ?? 'Profile Views',
       count: pulseData.display_metric === 'visitors' ? (pulseData.unique_count || 0) : (pulseData.view_count || 0),
       style: pulseData.style || 'flat',
       minDigits: pulseData.min_digits || 0,

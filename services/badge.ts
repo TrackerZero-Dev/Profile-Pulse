@@ -55,7 +55,8 @@ export const generateBadgeSvg = (config: BadgeConfig): string => {
     renderLeft, renderRight
   } = config;
   
-  const labelText = label || 'Profile Views';
+  // Fix: Use nullish coalescing to allow empty string labels
+  const labelText = label ?? 'Profile Views';
   let countText = count.toString();
   
   // Handle Min Digits

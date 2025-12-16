@@ -1,4 +1,3 @@
-
 import React, { useState } from 'react';
 import { fetchAnilistUser, AnilistUser } from '../services/anilist';
 import { useApp } from '../context/AppContext';
@@ -150,7 +149,7 @@ const Home = () => {
                         <span className="text-2xl">📊</span>
                         <h4 className="text-lg font-bold text-gray-800 dark:text-white group-hover:text-anilist-blue transition-colors">The Pulse</h4>
                       </div>
-                      <span className="text-xs font-bold bg-green-200 dark:bg-green-900 text-green-800 dark:text-green-300 px-2 py-1 rounded">Live</span>
+                      <span className="text-xs font-bold bg-green-200 dark:bg-green-900 text-green-800 dark:text-green-300 px-2 py-1 rounded animate-pulse">Live</span>
                     </div>
                     <p className="text-sm text-gray-500 dark:text-gray-400">
                       {currentUser?.name === displayedUser.name 

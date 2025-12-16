@@ -298,8 +298,10 @@ const Pulse = () => {
 
   const getIntegrationUrl = () => {
       if (!pulseData) return '';
+      // Use dynamic origin
+      const origin = typeof window !== 'undefined' ? window.location.origin : 'https://profile-pulse-tau.vercel.app';
       // Use .png extension and map via vercel.json rewrite
-      const baseUrl = 'https://profile-pulse-tau.vercel.app/api/pulse.png';
+      const baseUrl = `${origin}/api/pulse.png`;
       const params = new URLSearchParams();
       params.append('user', pulseData.user_id);
       return `${baseUrl}?${params.toString()}`;
