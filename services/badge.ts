@@ -42,6 +42,19 @@ const FONT_MAP: Record<string, string> = {
   'trebuchet ms': 'family=Roboto', 
 };
 
+// Robust System Fallbacks for when external fonts are blocked (e.g. Github README, Anilist Bio)
+const SYSTEM_FALLBACKS: Record<string, string> = {
+  'bangers': "Impact, 'Comic Sans MS', sans-serif",
+  'creepster': "Impact, Chiller, 'Comic Sans MS', cursive",
+  'dancing script': "'Brush Script MT', 'Comic Sans MS', cursive",
+  'lobster': "'Brush Script MT', 'Comic Sans MS', cursive",
+  'orbitron': "Verdana, Arial, sans-serif",
+  'vt323': "'Courier New', Courier, monospace",
+  'courier new': "'Courier New', Courier, monospace",
+  'verdana': "Verdana, Geneva, sans-serif",
+  'trebuchet ms': "'Trebuchet MS', Helvetica, sans-serif",
+};
+
 // Heuristic for character width relative to font size (1em)
 const getCharWeight = (char: string): number => {
   if ("il.,:;!'|()[]{}`".includes(char)) return 0.35; // Narrow
@@ -88,7 +101,7 @@ const generateFontCss = (fonts: string[]) => {
     fonts.forEach(f => {
         const clean = f.split(',')[0].replace(/['"]/g, '').trim().toLowerCase();
         if (FONT_MAP[clean]) {
-             // CRITICAL: Escape '&' to '&amp;' for valid XML
+             // CRITICAL: Escape '&' to '&amp;' for valid XML embedding in SVG <style>
             const url = `${GOOGLE_FONTS_BASE}?${FONT_MAP[clean]}&display=block`.replace(/&/g, '&amp;');
             imports.add(url);
         }
@@ -169,9 +182,14 @@ export const generateBadgeSvg = (config: BadgeConfig): string => {
       else if (styleConfig.isStrikethrough) decoration = 'line-through';
       
       const decorationAttr = decoration ? `text-decoration="${decoration}"` : '';
-      const safeFont = styleConfig.fontFamily.split(',')[0].replace(/['"]/g, '');
+      
+      const safeFont = styleConfig.fontFamily.split(',')[0].replace(/['"]/g, '').trim();
+      const fallback = SYSTEM_FALLBACKS[safeFont.toLowerCase()] || 'sans-serif';
+      
+      // Ensure primary font is quoted if it has spaces
+      const primary = safeFont.includes(' ') ? `'${safeFont}'` : safeFont;
 
-      return `<text x="${x}" y="${y}" fill="${color}" ${opacityAttr} ${decorationAttr} text-anchor="${anchor}" font-family="${safeFont}, sans-serif" font-weight="${weight}" font-style="${style}" font-size="${fontSize}">${text}</text>`;
+      return `<text x="${x}" y="${y}" fill="${color}" ${opacityAttr} ${decorationAttr} text-anchor="${anchor}" font-family="${primary}, ${fallback}" font-weight="${weight}" font-style="${style}" font-size="${fontSize}">${text}</text>`;
   };
 
   const leftTextElement = renderLeft ? getTextProps(labelText, labelWidth, 0, leftStyle, lTxt) : '';
