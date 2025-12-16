@@ -22,11 +22,15 @@ const SAFE_COLUMNS = `
 export default async function handler(req: Request) {
   try {
       const url = new URL(req.url);
-      const user = url.searchParams.get('user');
+      let user = url.searchParams.get('user');
 
       if (!user) {
         return new Response('Missing User', { status: 400 });
       }
+
+      // Sanitize User: Strip .svg extension if present.
+      // This ensures that /api/pulse/User and /api/pulse/User.svg both resolve to 'User'.
+      user = user.replace(/\.svg$/i, '');
 
       // 1. Supabase Logic (Hit Counter)
       // Edge runtime: get headers from req.headers
@@ -104,7 +108,9 @@ export default async function handler(req: Request) {
           status: 200,
           headers: {
               'Content-Type': 'image/svg+xml',
-              'Cache-Control': 'no-cache, no-store, must-revalidate'
+              'Cache-Control': 'no-cache, no-store, must-revalidate',
+              // Hints to the browser/proxy that this is a file named 'pulse.svg', ignoring the API route extension
+              'Content-Disposition': 'inline; filename="pulse.svg"'
           }
       });
   } catch (err: any) {
@@ -127,7 +133,11 @@ export default async function handler(req: Request) {
           standalone: true
       }), {
           status: 200,
-          headers: { 'Content-Type': 'image/svg+xml' }
+          headers: { 
+            'Content-Type': 'image/svg+xml',
+            'Cache-Control': 'no-cache, no-store, must-revalidate',
+            'Content-Disposition': 'inline; filename="error.svg"'
+          }
       });
   }
 }

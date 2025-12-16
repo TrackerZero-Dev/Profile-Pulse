@@ -297,14 +297,11 @@ const Pulse = () => {
   };
 
   const getIntegrationUrl = () => {
-      if (!pulseData) return '';
-      // Use dynamic origin
-      const origin = typeof window !== 'undefined' ? window.location.origin : 'https://profile-pulse-tau.vercel.app';
-      // Use extensionless URL
-      const baseUrl = `${origin}/api/pulse`; 
-      const params = new URLSearchParams();
-      params.append('user', pulseData.user_id);
-      return `${baseUrl}?${params.toString()}`;
+    if (!pulseData) return '';
+    const origin = typeof window !== 'undefined' ? window.location.origin : 'https://profile-pulse-tau.vercel.app';
+    // Use the clean path without extension.
+    // The API now strips any .svg suffix if manually added by the user, ensuring the data remains consistent.
+    return `${origin}/api/pulse/${encodeURIComponent(pulseData.user_id)}`;
   };
 
   // Helper Component for Styling Buttons
@@ -419,7 +416,6 @@ const Pulse = () => {
   };
 
   const previewSvg = generateBadgeSvg(previewConfig);
-  // Ensure the markdown preview also uses the .svg extension
   const integrationMarkdown = `[![Profile Pulse](${getIntegrationUrl()})](https://profile-pulse-tau.vercel.app)`;
 
   return (
