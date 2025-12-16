@@ -23,7 +23,24 @@ export interface BadgeConfig {
   
   renderLeft: boolean;
   renderRight: boolean;
+  
+  // New flag for Server-Side Generation
+  standalone?: boolean;
 }
+
+// Font URL Mapping for CSS @import (Moved from api/pulse.tsx)
+const GOOGLE_FONTS_BASE = "https://fonts.googleapis.com/css2";
+const FONT_MAP: Record<string, string> = {
+  'bangers': 'family=Bangers',
+  'creepster': 'family=Creepster',
+  'dancing script': 'family=Dancing+Script:wght@400;700',
+  'lobster': 'family=Lobster',
+  'orbitron': 'family=Orbitron:wght@400;700',
+  'vt323': 'family=VT323',
+  'courier new': 'family=Courier+Prime', 
+  'verdana': 'family=Open+Sans', 
+  'trebuchet ms': 'family=Roboto', 
+};
 
 // Heuristic for character width relative to font size (1em)
 const getCharWeight = (char: string): number => {
@@ -45,6 +62,40 @@ const calculateTextWidth = (text: string, fontMultiplier: number, fontSize: numb
   return Math.round(totalWeight * fontSize * fontMultiplier * boldMultiplier);
 };
 
+const getFontMultiplier = (font: string) => {
+    const lower = font.toLowerCase();
+    
+    // Weird & Unique Fonts
+    if (lower.includes('orbitron')) return 1.05; 
+    if (lower.includes('bangers')) return 0.85; 
+    if (lower.includes('creepster')) return 1.1; 
+    if (lower.includes('vt323')) return 0.9; 
+    if (lower.includes('lobster')) return 0.9; 
+    if (lower.includes('dancing')) return 0.85; 
+    if (lower.includes('brush')) return 0.85; 
+    
+    // Standard Fallbacks
+    if (lower.includes('courier') || lower.includes('mono') || lower.includes('console')) return 0.95; 
+    if (lower.includes('impact')) return 0.85; 
+    if (lower.includes('verdana')) return 1.0; 
+    if (lower.includes('trebuchet')) return 0.9;
+    
+    return 0.92; // Default Sans
+};
+
+const generateFontCss = (fonts: string[]) => {
+    const imports = new Set<string>();
+    fonts.forEach(f => {
+        const clean = f.split(',')[0].replace(/['"]/g, '').trim().toLowerCase();
+        if (FONT_MAP[clean]) {
+             // CRITICAL: Escape '&' to '&amp;' for valid XML
+            const url = `${GOOGLE_FONTS_BASE}?${FONT_MAP[clean]}&display=block`.replace(/&/g, '&amp;');
+            imports.add(url);
+        }
+    });
+    return Array.from(imports).map(url => `@import url('${url}');`).join('\n');
+};
+
 export const generateBadgeSvg = (config: BadgeConfig): string => {
   const { 
     label, count, style, 
@@ -52,51 +103,24 @@ export const generateBadgeSvg = (config: BadgeConfig): string => {
     leftTextColor, rightTextColor, 
     minDigits,
     leftStyle, rightStyle,
-    renderLeft, renderRight
+    renderLeft, renderRight,
+    standalone
   } = config;
   
-  // Fix: Use nullish coalescing to allow empty string labels
   const labelText = label ?? 'Profile Views';
   let countText = count.toString();
   
-  // Handle Min Digits
   if (minDigits > 1) {
       countText = countText.padStart(minDigits, '0');
   }
   
-  // Fixed standard font size for badges
   const fontSize = 11;
-  
-  // Smart Font Width Multiplier (Base scale factor for the font family)
-  // Updated for new Unique Fonts
-  const getFontMultiplier = (font: string) => {
-      const lower = font.toLowerCase();
-      
-      // Weird & Unique Fonts
-      if (lower.includes('orbitron')) return 1.05; // Wide tech font
-      if (lower.includes('bangers')) return 0.85; // Condensed comic
-      if (lower.includes('creepster')) return 1.1; // Wide horror
-      if (lower.includes('vt323')) return 0.9; // Pixel monospace-ish
-      if (lower.includes('lobster')) return 0.9; // Script
-      if (lower.includes('dancing')) return 0.85; // Thin script
-      if (lower.includes('brush')) return 0.85; // Brush script
-      
-      // Standard Fallbacks
-      if (lower.includes('courier') || lower.includes('mono') || lower.includes('console')) return 0.95; 
-      if (lower.includes('impact')) return 0.85; 
-      if (lower.includes('verdana')) return 1.0; 
-      if (lower.includes('trebuchet')) return 0.9;
-      
-      return 0.92; // Default Sans
-  };
-  
   const leftMultiplier = getFontMultiplier(leftStyle.fontFamily);
   const rightMultiplier = getFontMultiplier(rightStyle.fontFamily);
 
   const leftTextWidth = calculateTextWidth(labelText, leftMultiplier, fontSize, leftStyle.isBold);
   const rightTextWidth = calculateTextWidth(countText, rightMultiplier, fontSize, rightStyle.isBold);
 
-  // Padding Logic: 1.5 * Average Char Width on both ends.
   const paddingUnit = fontSize * 0.6; 
   const paddingX = Math.round(paddingUnit * 1.5); 
 
@@ -133,8 +157,7 @@ export const generateBadgeSvg = (config: BadgeConfig): string => {
   ) => {
       const x = offset + (width / 2);
       const anchor = 'middle';
-      
-      const y = 10 + (fontSize * 0.3) + yOffset; 
+      const y = 14; // Centered vertically
       const opacityAttr = opacity < 1 ? `fill-opacity="${opacity}"` : '';
       
       const weight = styleConfig.isBold ? 'bold' : 'normal';
@@ -146,33 +169,57 @@ export const generateBadgeSvg = (config: BadgeConfig): string => {
       else if (styleConfig.isStrikethrough) decoration = 'line-through';
       
       const decorationAttr = decoration ? `text-decoration="${decoration}"` : '';
-      
-      const safeFont = styleConfig.fontFamily;
+      const safeFont = styleConfig.fontFamily.split(',')[0].replace(/['"]/g, '');
 
-      return `<text x="${x}" y="${y}" fill="${color}" ${opacityAttr} ${decorationAttr} text-anchor="${anchor}" font-family="${safeFont}" font-weight="${weight}" font-style="${style}" font-size="${fontSize}">${text}</text>`;
+      return `<text x="${x}" y="${y}" fill="${color}" ${opacityAttr} ${decorationAttr} text-anchor="${anchor}" font-family="${safeFont}, sans-serif" font-weight="${weight}" font-style="${style}" font-size="${fontSize}">${text}</text>`;
   };
 
   const leftTextElement = renderLeft ? getTextProps(labelText, labelWidth, 0, leftStyle, lTxt) : '';
   const rightTextElement = renderRight ? getTextProps(countText, countWidth, labelWidth, rightStyle, rTxt) : '';
 
-  // Shadow Text (for plastic style)
   const leftShadow = renderLeft && style === 'plastic' ? getTextProps(labelText, labelWidth, 0, leftStyle, '#010101', 1, 0.3) : '';
   const rightShadow = renderRight && style === 'plastic' ? getTextProps(countText, countWidth, labelWidth, rightStyle, '#010101', 1, 0.3) : '';
 
-  // Background Rects
   let bgRects = '';
-  if (renderLeft) {
-      bgRects += `<rect width="${labelWidth}" height="${height}" fill="${lBg}"/>`;
-  }
-  if (renderRight) {
-      bgRects += `<rect x="${labelWidth}" width="${countWidth}" height="${height}" fill="${rBg}"/>`;
+  if (renderLeft) bgRects += `<rect width="${labelWidth}" height="${height}" fill="${lBg}"/>`;
+  if (renderRight) bgRects += `<rect x="${labelWidth}" width="${countWidth}" height="${height}" fill="${rBg}"/>`;
+
+  // --- Standalone Logic (Server Side) ---
+  const xmlHeader = standalone ? '<?xml version="1.0" encoding="UTF-8"?>' : '';
+  const xmlns = standalone ? 'xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"' : 'xmlns="http://www.w3.org/2000/svg"';
+  
+  let styles = '';
+  if (standalone) {
+      const fontCss = generateFontCss([
+          renderLeft ? leftStyle.fontFamily : '',
+          renderRight ? rightStyle.fontFamily : ''
+      ].filter(Boolean));
+      styles = `
+        <defs>
+            <style>
+                ${fontCss}
+                text { text-rendering: geometricPrecision; }
+            </style>
+            ${style === 'plastic' ? `<linearGradient id="b" x2="0" y2="100%"><stop offset="0" stop-color="#bbb" stop-opacity=".1"/><stop offset="1" stop-opacity=".1"/></linearGradient>
+            <mask id="a"><rect width="${totalWidth}" height="${height}" rx="3" fill="#fff"/></mask>` : ''}
+        </defs>
+      `;
+  } else if (style === 'plastic') {
+      // Client-side plastic defs (simplified)
+      styles = `
+        <defs>
+            <linearGradient id="b" x2="0" y2="100%"><stop offset="0" stop-color="#bbb" stop-opacity=".1"/><stop offset="1" stop-opacity=".1"/></linearGradient>
+            <mask id="a"><rect width="${totalWidth}" height="${height}" rx="3" fill="#fff"/></mask>
+        </defs>
+      `;
   }
 
+  // --- Assembly ---
+  
+  let content = '';
   if (style === 'plastic') {
-    return `
-      <svg width="${totalWidth}" height="${height}" xmlns="http://www.w3.org/2000/svg">
-        <linearGradient id="b" x2="0" y2="100%"><stop offset="0" stop-color="#bbb" stop-opacity=".1"/><stop offset="1" stop-opacity=".1"/></linearGradient>
-        <mask id="a"><rect width="${totalWidth}" height="${height}" rx="3" fill="#fff"/></mask>
+      content = `
+        ${styles}
         <g mask="url(#a)">
           ${bgRects}
           <rect width="${totalWidth}" height="${height}" fill="url(#b)"/>
@@ -183,22 +230,19 @@ export const generateBadgeSvg = (config: BadgeConfig): string => {
           ${rightShadow}
           ${rightTextElement}
         </g>
-      </svg>
-    `;
+      `;
+  } else {
+      content = `
+        ${styles}
+        <g>${bgRects}</g>
+        <g>
+            ${leftTextElement}
+            ${rightTextElement}
+        </g>
+      `;
   }
 
-  // Flat Style
-  return `
-    <svg width="${totalWidth}" height="${height}" xmlns="http://www.w3.org/2000/svg">
-      <g>
-        ${bgRects}
-      </g>
-      <g>
-        ${leftTextElement}
-        ${rightTextElement}
-      </g>
-    </svg>
-  `;
+  return `${xmlHeader}<svg width="${totalWidth}" height="${height}" ${xmlns}>${content}</svg>`;
 };
 
 export const encodeSvgToDataUrl = (svgString: string): string => {

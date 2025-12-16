@@ -300,8 +300,8 @@ const Pulse = () => {
       if (!pulseData) return '';
       // Use dynamic origin
       const origin = typeof window !== 'undefined' ? window.location.origin : 'https://profile-pulse-tau.vercel.app';
-      // Removed .svg extension to test hypothesis
-      const baseUrl = `${origin}/api/pulse`;
+      // Use .svg extension for better compatibility with Anilist proxy
+      const baseUrl = `${origin}/api/pulse.svg`;
       const params = new URLSearchParams();
       params.append('user', pulseData.user_id);
       return `${baseUrl}?${params.toString()}`;
