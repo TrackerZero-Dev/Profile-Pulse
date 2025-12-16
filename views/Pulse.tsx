@@ -300,8 +300,8 @@ const Pulse = () => {
       if (!pulseData) return '';
       // Use dynamic origin
       const origin = typeof window !== 'undefined' ? window.location.origin : 'https://profile-pulse-tau.vercel.app';
-      // Use .png extension for static image compatibility
-      const baseUrl = `${origin}/api/pulse.png`;
+      // Removed .svg extension to test hypothesis
+      const baseUrl = `${origin}/api/pulse`;
       const params = new URLSearchParams();
       params.append('user', pulseData.user_id);
       return `${baseUrl}?${params.toString()}`;
