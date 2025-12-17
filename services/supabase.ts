@@ -30,16 +30,15 @@ export interface DB_Pulse {
   view_count: number;
   unique_count: number;
   
-  // Legacy fields (optional support if needed, mostly deprecated)
-  color: string; 
-  padding_x?: number;
-
   // Colors
   left_color?: string;
   right_color?: string;
   left_text_color?: string;
   right_text_color?: string;
   
+  // Legacy fields fallback
+  color?: string; 
+
   style: 'flat' | 'plastic';
   label: string;
   display_metric: 'views' | 'visitors';
@@ -62,6 +61,12 @@ export interface DB_Pulse {
 
   render_left?: boolean;
   render_right?: boolean;
+
+  // Icons (Slugs)
+  left_icon_start?: string;
+  left_icon_end?: string;
+  right_icon_start?: string;
+  right_icon_end?: string;
 
   owner_anilist_id?: number;
   created_at?: string;
@@ -91,6 +96,13 @@ export interface PulseSettings {
 
   renderLeft: boolean;
   renderRight: boolean;
+
+  icons: {
+    leftStart?: string;
+    leftEnd?: string;
+    rightStart?: string;
+    rightEnd?: string;
+  }
 }
 
 export interface PulseData {
@@ -135,7 +147,14 @@ export const mapRowToPulseData = (row: DB_Pulse): PulseData => ({
         isStrikethrough: row.right_is_strikethrough || false
     },
 
-    renderLeft: row.render_left !== false, // Default true
-    renderRight: row.render_right !== false, // Default true
+    renderLeft: row.render_left !== false,
+    renderRight: row.render_right !== false,
+
+    icons: {
+      leftStart: row.left_icon_start,
+      leftEnd: row.left_icon_end,
+      rightStart: row.right_icon_start,
+      rightEnd: row.right_icon_end
+    }
   }
 });

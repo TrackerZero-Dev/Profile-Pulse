@@ -24,11 +24,18 @@ export interface BadgeConfig {
   renderLeft: boolean;
   renderRight: boolean;
   
-  // New flag for Server-Side Generation
   standalone?: boolean;
+
+  // Raw SVG Content for Logos
+  logos?: {
+      leftStart?: string;
+      leftEnd?: string;
+      rightStart?: string;
+      rightEnd?: string;
+  };
 }
 
-// Font URL Mapping for CSS @import (Moved from api/pulse.tsx)
+// Font URL Mapping for CSS @import
 const GOOGLE_FONTS_BASE = "https://fonts.googleapis.com/css2";
 const FONT_MAP: Record<string, string> = {
   'bangers': 'family=Bangers',
@@ -45,7 +52,7 @@ const FONT_MAP: Record<string, string> = {
   'trebuchet ms': 'family=Roboto', 
 };
 
-// Robust System Fallbacks for when external fonts are blocked (e.g. Github README, Anilist Bio)
+// Robust System Fallbacks
 const SYSTEM_FALLBACKS: Record<string, string> = {
   'bangers': "Impact, 'Comic Sans MS', sans-serif",
   'creepster': "Impact, Chiller, 'Comic Sans MS', cursive",
@@ -61,47 +68,71 @@ const SYSTEM_FALLBACKS: Record<string, string> = {
   'trebuchet ms': "'Trebuchet MS', Helvetica, sans-serif",
 };
 
-// Heuristic for character width relative to font size (1em)
-const getCharWeight = (char: string): number => {
-  if ("il.,:;!'|()[]{}`".includes(char)) return 0.35; // Narrow
-  if ("mwMW@%".includes(char)) return 1.05; // Wide
-  if (/[A-Z]/.test(char)) return 0.8; // Uppercase standard
-  if (/[0-9]/.test(char)) return 0.65; // Numbers
-  if (char === ' ') return 0.3; // Space
-  return 0.6; // Lowercase standard
+// --- PRE-CALCULATED WIDTH MAPS ---
+// Based on Verdana 11px (The Standard Badge Font)
+const CHAR_WIDTHS: Record<string, number> = {
+  'a': 7, 'b': 7, 'c': 6, 'd': 7, 'e': 7, 'f': 4, 'g': 7, 'h': 7, 'i': 3, 'j': 4, 'k': 7, 'l': 3, 'm': 11, 
+  'n': 7, 'o': 7, 'p': 7, 'q': 7, 'r': 5, 's': 6, 't': 4, 'u': 7, 'v': 7, 'w': 10, 'x': 7, 'y': 7, 'z': 6,
+  'A': 8, 'B': 8, 'C': 8, 'D': 8, 'E': 7, 'F': 7, 'G': 9, 'H': 9, 'I': 4, 'J': 6, 'K': 8, 'L': 7, 'M': 10, 
+  'N': 9, 'O': 9, 'P': 8, 'Q': 9, 'R': 8, 'S': 8, 'T': 7, 'U': 8, 'V': 8, 'W': 12, 'X': 8, 'Y': 7, 'Z': 7,
+  '0': 7, '1': 7, '2': 7, '3': 7, '4': 7, '5': 7, '6': 7, '7': 7, '8': 7, '9': 7,
+  '.': 3, ',': 3, ':': 3, ';': 3, '!': 3, '?': 6, "'": 3, '"': 5, '(': 4, ')': 4, '[': 4, ']': 4, '{': 4, '}': 4,
+  '-': 4, '_': 6, '+': 7, '=': 7, '#': 7, '%': 11, '$': 7, '@': 12, '/': 5, '\\': 5, '*': 5, ' ': 4
 };
 
-const calculateTextWidth = (text: string, fontMultiplier: number, fontSize: number, isBold: boolean): number => {
-  let totalWeight = 0;
-  for (const char of text) {
-    totalWeight += getCharWeight(char);
-  }
-  // Bold text is generally 10-15% wider
-  const boldMultiplier = isBold ? 1.12 : 1.0;
-  return Math.round(totalWeight * fontSize * fontMultiplier * boldMultiplier);
+// Scaling Factors for Custom Fonts relative to Verdana
+const FONT_SCALES: Record<string, number> = {
+  // Standard
+  'verdana': 1.0,
+  'arial': 1.0,
+  'sans-serif': 1.0,
+  
+  // Custom Fonts (Tweaked for perfect padding)
+  'orbitron': 1.1,      // Wide sci-fi
+  'bangers': 0.85,      // Condensed comic
+  'creepster': 1.15,    // Very wide horror
+  'vt323': 0.9,         // Pixel
+  'cinzel': 1.05,       // Wide serif
+  'chewy': 0.9,         // Condensed playful
+  'rye': 1.25,          // Very wide western
+  'lobster': 0.95,      // Condensed script
+  'dancing script': 0.9,// Condensed script
+  'courier new': 1.0,   // Monospace
 };
 
-const getFontMultiplier = (font: string) => {
-    const lower = font.toLowerCase();
+const calculateTextWidth = (text: string, fontFamily: string, isBold: boolean): number => {
+    const fontName = fontFamily.toLowerCase();
     
-    // Weird & Unique Fonts
-    if (lower.includes('orbitron')) return 1.05; 
-    if (lower.includes('bangers')) return 0.85; 
-    if (lower.includes('creepster')) return 1.1; 
-    if (lower.includes('vt323')) return 0.9; 
-    if (lower.includes('lobster')) return 0.9; 
-    if (lower.includes('dancing')) return 0.85; 
-    if (lower.includes('chewy')) return 0.9; 
-    if (lower.includes('cinzel')) return 0.95; 
-    if (lower.includes('rye')) return 1.15; 
-    
-    // Standard Fallbacks
-    if (lower.includes('courier') || lower.includes('mono') || lower.includes('console')) return 0.95; 
-    if (lower.includes('impact')) return 0.85; 
-    if (lower.includes('verdana')) return 1.0; 
-    if (lower.includes('trebuchet')) return 0.9;
-    
-    return 0.92; // Default Sans
+    // 1. Handle Monospace Fonts (Fixed Width)
+    if (fontName.includes('vt323')) return text.length * 8;
+    if (fontName.includes('courier') || fontName.includes('mono')) return text.length * 9;
+
+    // 2. Determine Scale Factor
+    let scale = 1.0;
+    for (const [key, value] of Object.entries(FONT_SCALES)) {
+        if (fontName.includes(key)) {
+            scale = value;
+            break;
+        }
+    }
+
+    // 3. Sum Character Widths
+    let totalWidth = 0;
+    for (const char of text) {
+        // Fallback to 7px (average width) if char not in map
+        const w = CHAR_WIDTHS[char] || 7;
+        totalWidth += w;
+    }
+
+    // 4. Apply Scaling
+    totalWidth = totalWidth * scale;
+
+    // 5. Apply Bold Adjustment
+    if (isBold) {
+        totalWidth *= 1.12; 
+    }
+
+    return Math.round(totalWidth);
 };
 
 const generateFontCss = (fonts: string[]) => {
@@ -109,12 +140,22 @@ const generateFontCss = (fonts: string[]) => {
     fonts.forEach(f => {
         const clean = f.split(',')[0].replace(/['"]/g, '').trim().toLowerCase();
         if (FONT_MAP[clean]) {
-             // CRITICAL: Escape '&' to '&amp;' for valid XML embedding in SVG <style>
             const url = `${GOOGLE_FONTS_BASE}?${FONT_MAP[clean]}&display=block`.replace(/&/g, '&amp;');
             imports.add(url);
         }
     });
     return Array.from(imports).map(url => `@import url('${url}');`).join('\n');
+};
+
+const formatIcon = (svgContent: string | undefined, x: number, y: number, color?: string) => {
+    if (!svgContent) return '';
+    // Embed the raw SVG content into a nested SVG to control positioning size
+    // Standard badge icon size is 14x14 centered vertically
+    return `
+      <svg x="${x}" y="${y}" width="14" height="14" viewBox="0 0 24 24" fill="${color || 'currentColor'}">
+        ${svgContent.replace(/<svg[^>]*>/, '').replace('</svg>', '')}
+      </svg>
+    `;
 };
 
 export const generateBadgeSvg = (config: BadgeConfig): string => {
@@ -125,7 +166,8 @@ export const generateBadgeSvg = (config: BadgeConfig): string => {
     minDigits,
     leftStyle, rightStyle,
     renderLeft, renderRight,
-    standalone
+    standalone,
+    logos
   } = config;
   
   const labelText = label ?? 'Profile Views';
@@ -136,17 +178,31 @@ export const generateBadgeSvg = (config: BadgeConfig): string => {
   }
   
   const fontSize = 11;
-  const leftMultiplier = getFontMultiplier(leftStyle.fontFamily);
-  const rightMultiplier = getFontMultiplier(rightStyle.fontFamily);
+  const paddingUnit = fontSize * 0.6; // ~6.6px
+  const paddingX = Math.round(paddingUnit * 1.5); // ~10px padding
+  const iconSize = 14;
+  const iconPadding = 3;
 
-  const leftTextWidth = calculateTextWidth(labelText, leftMultiplier, fontSize, leftStyle.isBold);
-  const rightTextWidth = calculateTextWidth(countText, rightMultiplier, fontSize, rightStyle.isBold);
+  // --- Calculate Left Side Width ---
+  const leftTextWidth = calculateTextWidth(labelText, leftStyle.fontFamily, leftStyle.isBold);
+  let leftContentWidth = leftTextWidth;
+  
+  // Add icon widths
+  if (logos?.leftStart) leftContentWidth += (iconSize + iconPadding);
+  if (logos?.leftEnd) leftContentWidth += (iconSize + iconPadding);
+  
+  // Total Left Block Width
+  let labelWidth = leftContentWidth + (paddingX * 2);
+  
+  // --- Calculate Right Side Width ---
+  const rightTextWidth = calculateTextWidth(countText, rightStyle.fontFamily, rightStyle.isBold);
+  let rightContentWidth = rightTextWidth;
 
-  const paddingUnit = fontSize * 0.6; 
-  const paddingX = Math.round(paddingUnit * 1.5); 
+  if (logos?.rightStart) rightContentWidth += (iconSize + iconPadding);
+  if (logos?.rightEnd) rightContentWidth += (iconSize + iconPadding);
 
-  let labelWidth = leftTextWidth + (paddingX * 2);
-  let countWidth = rightTextWidth + (paddingX * 2);
+  // Total Right Block Width
+  let countWidth = rightContentWidth + (paddingX * 2);
 
   // Handle Visibility
   if (!renderLeft) labelWidth = 0;
@@ -158,6 +214,7 @@ export const generateBadgeSvg = (config: BadgeConfig): string => {
 
   const totalWidth = labelWidth + countWidth;
   const height = 20;
+  const logoY = 3; // (20 - 14) / 2
 
   const fmtColor = (c: string) => c.startsWith('#') ? c : `#${c}`;
 
@@ -169,14 +226,11 @@ export const generateBadgeSvg = (config: BadgeConfig): string => {
   // Helper for Text Generation
   const getTextProps = (
     text: string, 
-    width: number, 
-    offset: number, 
+    centerX: number,
     styleConfig: TextStyle, 
     color: string,
-    yOffset: number = 0,
     opacity: number = 1
   ) => {
-      const x = offset + (width / 2);
       const anchor = 'middle';
       const y = 14; // Centered vertically
       const opacityAttr = opacity < 1 ? `fill-opacity="${opacity}"` : '';
@@ -193,18 +247,61 @@ export const generateBadgeSvg = (config: BadgeConfig): string => {
       
       const safeFont = styleConfig.fontFamily.split(',')[0].replace(/['"]/g, '').trim();
       const fallback = SYSTEM_FALLBACKS[safeFont.toLowerCase()] || 'sans-serif';
-      
-      // Ensure primary font is quoted if it has spaces
       const primary = safeFont.includes(' ') ? `'${safeFont}'` : safeFont;
 
-      return `<text x="${x}" y="${y}" fill="${color}" ${opacityAttr} ${decorationAttr} text-anchor="${anchor}" font-family="${primary}, ${fallback}" font-weight="${weight}" font-style="${style}" font-size="${fontSize}">${text}</text>`;
+      return `<text x="${centerX}" y="${y}" fill="${color}" ${opacityAttr} ${decorationAttr} text-anchor="${anchor}" font-family="${primary}, ${fallback}" font-weight="${weight}" font-style="${style}" font-size="${fontSize}">${text}</text>`;
   };
 
-  const leftTextElement = renderLeft ? getTextProps(labelText, labelWidth, 0, leftStyle, lTxt) : '';
-  const rightTextElement = renderRight ? getTextProps(countText, countWidth, labelWidth, rightStyle, rTxt) : '';
+  // --- Render Elements ---
+  let leftGroup = '';
+  if (renderLeft) {
+      let cursorX = paddingX; // Start inside padding
+      
+      // Left Icon Start
+      if (logos?.leftStart) {
+          leftGroup += formatIcon(logos.leftStart, cursorX, logoY, lTxt);
+          cursorX += (iconSize + iconPadding);
+      }
 
-  const leftShadow = renderLeft && style === 'plastic' ? getTextProps(labelText, labelWidth, 0, leftStyle, '#010101', 1, 0.3) : '';
-  const rightShadow = renderRight && style === 'plastic' ? getTextProps(countText, countWidth, labelWidth, rightStyle, '#010101', 1, 0.3) : '';
+      // Text
+      const textCenterX = cursorX + (leftTextWidth / 2);
+      leftGroup += getTextProps(labelText, textCenterX, leftStyle, lTxt);
+      if (style === 'plastic') {
+          leftGroup += getTextProps(labelText, textCenterX, leftStyle, '#010101', 0.3); // Shadow
+      }
+      cursorX += leftTextWidth;
+
+      // Left Icon End
+      if (logos?.leftEnd) {
+          cursorX += iconPadding;
+          leftGroup += formatIcon(logos.leftEnd, cursorX, logoY, lTxt);
+      }
+  }
+
+  let rightGroup = '';
+  if (renderRight) {
+      let cursorX = labelWidth + paddingX; // Start after left block + padding
+      
+      // Right Icon Start
+      if (logos?.rightStart) {
+          rightGroup += formatIcon(logos.rightStart, cursorX, logoY, rTxt);
+          cursorX += (iconSize + iconPadding);
+      }
+
+      // Text
+      const textCenterX = cursorX + (rightTextWidth / 2);
+      rightGroup += getTextProps(countText, textCenterX, rightStyle, rTxt);
+      if (style === 'plastic') {
+          rightGroup += getTextProps(countText, textCenterX, rightStyle, '#010101', 0.3); // Shadow
+      }
+      cursorX += rightTextWidth;
+
+       // Right Icon End
+      if (logos?.rightEnd) {
+          cursorX += iconPadding;
+          rightGroup += formatIcon(logos.rightEnd, cursorX, logoY, rTxt);
+      }
+  }
 
   let bgRects = '';
   if (renderLeft) bgRects += `<rect width="${labelWidth}" height="${height}" fill="${lBg}"/>`;
@@ -231,7 +328,6 @@ export const generateBadgeSvg = (config: BadgeConfig): string => {
         </defs>
       `;
   } else if (style === 'plastic') {
-      // Client-side plastic defs (simplified)
       styles = `
         <defs>
             <linearGradient id="b" x2="0" y2="100%"><stop offset="0" stop-color="#bbb" stop-opacity=".1"/><stop offset="1" stop-opacity=".1"/></linearGradient>
@@ -240,8 +336,6 @@ export const generateBadgeSvg = (config: BadgeConfig): string => {
       `;
   }
 
-  // --- Assembly ---
-  
   let content = '';
   if (style === 'plastic') {
       content = `
@@ -251,10 +345,8 @@ export const generateBadgeSvg = (config: BadgeConfig): string => {
           <rect width="${totalWidth}" height="${height}" fill="url(#b)"/>
         </g>
         <g>
-          ${leftShadow}
-          ${leftTextElement}
-          ${rightShadow}
-          ${rightTextElement}
+          ${leftGroup}
+          ${rightGroup}
         </g>
       `;
   } else {
@@ -262,8 +354,8 @@ export const generateBadgeSvg = (config: BadgeConfig): string => {
         ${styles}
         <g>${bgRects}</g>
         <g>
-            ${leftTextElement}
-            ${rightTextElement}
+            ${leftGroup}
+            ${rightGroup}
         </g>
       `;
   }

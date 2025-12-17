@@ -1,5 +1,6 @@
 import { createClient } from '@supabase/supabase-js';
 import { generateBadgeSvg } from '../services/badge';
+import { fetchIconSvg } from '../services/icons';
 
 export const config = { runtime: 'edge' };
 
@@ -16,13 +17,29 @@ const SAFE_COLUMNS = `
   left_font_family, right_font_family,
   left_is_bold, left_is_italic, left_is_underline, left_is_strikethrough,
   right_is_bold, right_is_italic, right_is_underline, right_is_strikethrough,
-  render_left, render_right
+  render_left, render_right,
+  left_icon_start, left_icon_end, right_icon_start, right_icon_end
 `;
 
 export default async function handler(req: Request) {
   try {
       const url = new URL(req.url);
       let user = url.searchParams.get('user');
+
+      // --- Helper to fetch all icons in parallel ---
+      const resolveIcons = async (
+          lStart?: string | null, lEnd?: string | null, 
+          rStart?: string | null, rEnd?: string | null
+      ) => {
+          const promises = [
+              lStart ? fetchIconSvg(lStart) : Promise.resolve(undefined),
+              lEnd ? fetchIconSvg(lEnd) : Promise.resolve(undefined),
+              rStart ? fetchIconSvg(rStart) : Promise.resolve(undefined),
+              rEnd ? fetchIconSvg(rEnd) : Promise.resolve(undefined),
+          ];
+          const [ls, le, rs, re] = await Promise.all(promises);
+          return { leftStart: ls || undefined, leftEnd: le || undefined, rightStart: rs || undefined, rightEnd: re || undefined };
+      };
 
       // -----------------------------------------------------------------------
       // STATIC PULSE LOGIC (No User Parameter)
@@ -39,9 +56,14 @@ export default async function handler(req: Request) {
         const parseStr = (key: string, def: string) => p.get(key) || def;
         const parseIntVal = (key: string, def: number) => parseInt(p.get(key) || '') || def;
 
+        // Fetch icons concurrently
+        const logos = await resolveIcons(
+            p.get('lLogoStart'), p.get('lLogoEnd'), p.get('rLogoStart'), p.get('rLogoEnd')
+        );
+
         const badgeConfig = {
             label: parseStr('label', 'Static Pulse'),
-            count: parseStr('message', 'Badge'), // 'message' matches shields.io, fallback to 'count' if needed
+            count: parseStr('message', 'Badge'), 
             style: (parseStr('style', 'flat') as 'flat' | 'plastic'),
             
             leftColor: parseStr('leftColor', '#555555'),
@@ -66,7 +88,8 @@ export default async function handler(req: Request) {
             },
             renderLeft: parseBool('renderLeft', true),
             renderRight: parseBool('renderRight', true),
-            standalone: true
+            standalone: true,
+            logos
         };
 
         const svgString = generateBadgeSvg(badgeConfig);
@@ -78,7 +101,7 @@ export default async function handler(req: Request) {
           headers: {
               'Content-Type': 'image/svg+xml',
               'Content-Length': svgBuffer.byteLength.toString(),
-              'Cache-Control': 'public, max-age=31536000, immutable', // Static badges can cache longer
+              'Cache-Control': 'public, max-age=31536000, immutable', 
               'Content-Disposition': 'inline; filename="pulse.svg"',
               'Vary': 'Accept-Encoding'
           }
@@ -89,14 +112,11 @@ export default async function handler(req: Request) {
       // DYNAMIC PULSE LOGIC (With User Parameter)
       // -----------------------------------------------------------------------
 
-      // Sanitize User: Strip .svg extension if present.
       user = user.replace(/\.svg$/i, '');
 
-      // Edge runtime: get headers from req.headers
       const ip = req.headers.get('x-forwarded-for') || 'unknown';
       const ua = req.headers.get('user-agent') || 'unknown';
       
-      // Calculate hash but do not log it
       const msgUint8 = new TextEncoder().encode(`${ip}|${ua}|${supabaseKey}`);
       const hashBuffer = await crypto.subtle.digest('SHA-256', msgUint8);
       const hashArray = Array.from(new Uint8Array(hashBuffer));
@@ -104,7 +124,6 @@ export default async function handler(req: Request) {
 
       let pulseData;
       
-      // Try RPC first (server-side function)
       const { data: rowData, error } = await supabase.rpc('record_visit', { 
           p_username: user,
           p_ip_hash: hashHex
@@ -112,7 +131,6 @@ export default async function handler(req: Request) {
 
       pulseData = rowData;
       
-      // Fallback or just read if RPC fails or returns null
       if (error || !rowData) {
           const { data: selectData } = await supabase
             .from('pulses')
@@ -122,13 +140,16 @@ export default async function handler(req: Request) {
           pulseData = selectData;
       }
 
-      // Prepare Config
       const label = pulseData?.label ?? 'Profile Views';
       const count = pulseData ? (pulseData.display_metric === 'visitors' ? (pulseData.unique_count || 0) : (pulseData.view_count || 0)) : 404;
-      const minDigits = pulseData?.min_digits || 0;
-
-      const leftFont = pulseData?.left_font_family || 'Verdana, Geneva, sans-serif';
-      const rightFont = pulseData?.right_font_family || 'Verdana, Geneva, sans-serif';
+      
+      // Fetch icons from DB settings
+      const logos = await resolveIcons(
+        pulseData?.left_icon_start,
+        pulseData?.left_icon_end,
+        pulseData?.right_icon_start,
+        pulseData?.right_icon_end
+      );
 
       const badgeConfig = {
           label,
@@ -138,16 +159,16 @@ export default async function handler(req: Request) {
           rightColor: pulseData?.right_color || pulseData?.color || '#ef4444',
           leftTextColor: pulseData?.left_text_color || '#ffffff',
           rightTextColor: pulseData?.right_text_color || '#ffffff',
-          minDigits,
+          minDigits: pulseData?.min_digits || 0,
           leftStyle: {
-              fontFamily: leftFont,
+              fontFamily: pulseData?.left_font_family || 'Verdana, Geneva, sans-serif',
               isBold: pulseData?.left_is_bold || false,
               isItalic: pulseData?.left_is_italic || false,
               isUnderline: pulseData?.left_is_underline || false,
               isStrikethrough: pulseData?.left_is_strikethrough || false
           },
           rightStyle: {
-              fontFamily: rightFont,
+              fontFamily: pulseData?.right_font_family || 'Verdana, Geneva, sans-serif',
               isBold: pulseData?.right_is_bold !== false,
               isItalic: pulseData?.right_is_italic || false,
               isUnderline: pulseData?.right_is_underline || false,
@@ -155,12 +176,11 @@ export default async function handler(req: Request) {
           },
           renderLeft: pulseData?.render_left !== false,
           renderRight: pulseData?.render_right !== false,
-          standalone: true
+          standalone: true,
+          logos
       };
 
-      // Generate SVG
       const svgString = generateBadgeSvg(badgeConfig);
-      
       const encoder = new TextEncoder();
       const svgBuffer = encoder.encode(svgString);
 
@@ -176,30 +196,13 @@ export default async function handler(req: Request) {
       });
   } catch (err: any) {
       console.error('Edge Function Error', err);
-      
+      // Fallback Error SVG
       const errorSvg = generateBadgeSvg({
-          label: 'Error',
-          count: '!',
-          style: 'flat',
-          leftColor: '#000',
-          rightColor: '#f00',
-          leftTextColor: '#fff',
-          rightTextColor: '#fff',
-          minDigits: 0,
+          label: 'Error', count: '!', style: 'flat', leftColor: '#000', rightColor: '#f00', leftTextColor: '#fff', rightTextColor: '#fff', minDigits: 0,
           leftStyle: { fontFamily: 'sans-serif', isBold: true, isItalic: false, isUnderline: false, isStrikethrough: false },
           rightStyle: { fontFamily: 'sans-serif', isBold: true, isItalic: false, isUnderline: false, isStrikethrough: false },
-          renderLeft: true,
-          renderRight: true,
-          standalone: true
+          renderLeft: true, renderRight: true, standalone: true
       });
-      
-      return new Response(errorSvg, {
-          status: 200,
-          headers: { 
-            'Content-Type': 'image/svg+xml',
-            'Cache-Control': 'no-cache',
-            'Content-Disposition': 'inline; filename="error.svg"'
-          }
-      });
+      return new Response(errorSvg, { status: 200, headers: { 'Content-Type': 'image/svg+xml' }});
   }
 }
