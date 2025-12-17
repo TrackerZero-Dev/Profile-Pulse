@@ -1,4 +1,6 @@
+
 // services/badge.ts
+import { FONT_DATA } from './fontData';
 
 export interface TextStyle {
     fontFamily: string;
@@ -70,141 +72,61 @@ const SYSTEM_FALLBACKS: Record<string, string> = {
   'trebuchet ms': "'Trebuchet MS', Helvetica, sans-serif",
 };
 
-// --- PRE-CALCULATED WIDTH MAPS (11px) ---
-// These maps ensure pixel-perfect width calculation for badges generated on the server.
-// Values represent the advance width in pixels for font-size: 11px.
-
-type CharMap = Record<string, number>;
-
-const BASE_WIDTHS_VERDANA: CharMap = {
-  'a': 7, 'b': 7, 'c': 6, 'd': 7, 'e': 7, 'f': 4, 'g': 7, 'h': 7, 'i': 3, 'j': 4, 'k': 7, 'l': 3, 'm': 11, 'n': 7, 'o': 7, 'p': 7, 'q': 7, 'r': 5, 's': 6, 't': 4, 'u': 7, 'v': 7, 'w': 10, 'x': 7, 'y': 7, 'z': 6,
-  'A': 8, 'B': 8, 'C': 8, 'D': 8, 'E': 7, 'F': 7, 'G': 9, 'H': 9, 'I': 4, 'J': 6, 'K': 8, 'L': 7, 'M': 10, 'N': 9, 'O': 9, 'P': 8, 'Q': 9, 'R': 8, 'S': 8, 'T': 7, 'U': 8, 'V': 8, 'W': 12, 'X': 8, 'Y': 7, 'Z': 7,
-  '0': 7, '1': 7, '2': 7, '3': 7, '4': 7, '5': 7, '6': 7, '7': 7, '8': 7, '9': 7,
-  '.': 3, ',': 3, ':': 3, ';': 3, '!': 3, '?': 6, "'": 3, '"': 5, '(': 4, ')': 4, '[': 4, ']': 4, '{': 4, '}': 4, '-': 4, '_': 6, '+': 7, '=': 7, '#': 7, '%': 11, '$': 7, '@': 12, '/': 5, '\\': 5, '*': 5, ' ': 4
-};
-
-const WIDTH_MAPS: Record<string, CharMap> = {
-  // 1. Verdana (Standard)
-  'verdana': BASE_WIDTHS_VERDANA,
-
-  // 2. Orbitron (Wide Sci-Fi)
-  'orbitron': {
-    'a': 8, 'b': 8, 'c': 7, 'd': 8, 'e': 7, 'f': 6, 'g': 8, 'h': 8, 'i': 4, 'j': 5, 'k': 8, 'l': 4, 'm': 11, 'n': 8, 'o': 8, 'p': 8, 'q': 8, 'r': 6, 's': 7, 't': 6, 'u': 8, 'v': 8, 'w': 11, 'x': 8, 'y': 8, 'z': 7,
-    'A': 9, 'B': 9, 'C': 9, 'D': 9, 'E': 8, 'F': 8, 'G': 9, 'H': 9, 'I': 5, 'J': 7, 'K': 9, 'L': 8, 'M': 11, 'N': 9, 'O': 10, 'P': 9, 'Q': 10, 'R': 9, 'S': 9, 'T': 8, 'U': 9, 'V': 9, 'W': 13, 'X': 9, 'Y': 9, 'Z': 8,
-    '0': 8, '1': 6, '2': 8, '3': 8, '4': 8, '5': 8, '6': 8, '7': 8, '8': 8, '9': 8,
-    ' ': 4, '.': 4, '-': 5
-  },
-
-  // 3. Bangers (Condensed Comic)
-  'bangers': {
-    'a': 6, 'b': 6, 'c': 6, 'd': 6, 'e': 5, 'f': 4, 'g': 6, 'h': 6, 'i': 3, 'j': 4, 'k': 6, 'l': 3, 'm': 8, 'n': 6, 'o': 6, 'p': 6, 'q': 6, 'r': 5, 's': 5, 't': 5, 'u': 6, 'v': 6, 'w': 8, 'x': 6, 'y': 6, 'z': 6,
-    'A': 7, 'B': 7, 'C': 7, 'D': 7, 'E': 6, 'F': 5, 'G': 7, 'H': 7, 'I': 4, 'J': 5, 'K': 7, 'L': 5, 'M': 9, 'N': 7, 'O': 7, 'P': 7, 'Q': 7, 'R': 7, 'S': 6, 'T': 6, 'U': 7, 'V': 7, 'W': 10, 'X': 7, 'Y': 7, 'Z': 7,
-    '0': 6, '1': 4, '2': 6, '3': 6, '4': 6, '5': 6, '6': 6, '7': 6, '8': 6, '9': 6,
-    ' ': 3, '.': 3, '-': 4
-  },
-
-  // 4. Creepster (Very Wide Horror)
-  'creepster': {
-    'a': 9, 'b': 9, 'c': 8, 'd': 9, 'e': 8, 'f': 7, 'g': 9, 'h': 9, 'i': 5, 'j': 6, 'k': 9, 'l': 5, 'm': 13, 'n': 9, 'o': 9, 'p': 9, 'q': 9, 'r': 8, 's': 8, 't': 8, 'u': 9, 'v': 9, 'w': 13, 'x': 9, 'y': 9, 'z': 8,
-    'A': 11, 'B': 10, 'C': 10, 'D': 10, 'E': 9, 'F': 8, 'G': 11, 'H': 10, 'I': 6, 'J': 8, 'K': 10, 'L': 9, 'M': 14, 'N': 10, 'O': 11, 'P': 10, 'Q': 11, 'R': 10, 'S': 9, 'T': 9, 'U': 10, 'V': 10, 'W': 14, 'X': 10, 'Y': 10, 'Z': 9,
-    '0': 9, '1': 7, '2': 9, '3': 9, '4': 9, '5': 9, '6': 9, '7': 9, '8': 9, '9': 9,
-    ' ': 5, '.': 4, '-': 6
-  },
-
-  // 5. VT323 (Pixel Monospace-ish)
-  'vt323': {
-    // Almost uniform width ~7-8px at 11px
-    'default': 7, 'M': 8, 'W': 8, 'i': 4, 'l': 4, '.': 4, ' ': 5
-  },
-
-  // 6. Press Start 2P (Wide Pixel) - Very wide for its height
-  'press start 2p': {
-    // Typically fixed width 8px, but at 11px rendering, often closer to 9-10px
-    'default': 9, ' ': 9, '.': 9, '-': 9
-  },
-
-  // 7. Cinzel (Wide Serif)
-  'cinzel': {
-    'a': 8, 'b': 8, 'c': 8, 'd': 8, 'e': 8, 'f': 7, 'g': 8, 'h': 8, 'i': 4, 'j': 5, 'k': 8, 'l': 4, 'm': 12, 'n': 8, 'o': 9, 'p': 8, 'q': 9, 'r': 7, 's': 7, 't': 7, 'u': 8, 'v': 8, 'w': 12, 'x': 8, 'y': 8, 'z': 7,
-    'A': 9, 'B': 9, 'C': 9, 'D': 9, 'E': 8, 'F': 8, 'G': 10, 'H': 9, 'I': 5, 'J': 6, 'K': 9, 'L': 8, 'M': 12, 'N': 9, 'O': 10, 'P': 8, 'Q': 10, 'R': 9, 'S': 8, 'T': 8, 'U': 9, 'V': 9, 'W': 13, 'X': 9, 'Y': 8, 'Z': 8,
-    '0': 8, '1': 6, '2': 8, '3': 8, '4': 8, '5': 8, '6': 8, '7': 8, '8': 8, '9': 8,
-    ' ': 4, '.': 3, '-': 5
-  },
-
-  // 8. Chewy (Playful Condensed)
-  'chewy': {
-    'a': 6, 'b': 6, 'c': 6, 'd': 6, 'e': 6, 'f': 4, 'g': 6, 'h': 6, 'i': 3, 'j': 4, 'k': 6, 'l': 3, 'm': 8, 'n': 6, 'o': 6, 'p': 6, 'q': 6, 'r': 4, 's': 5, 't': 4, 'u': 6, 'v': 6, 'w': 8, 'x': 6, 'y': 6, 'z': 5,
-    'A': 7, 'B': 7, 'C': 7, 'D': 7, 'E': 6, 'F': 6, 'G': 7, 'H': 7, 'I': 4, 'J': 5, 'K': 7, 'L': 6, 'M': 9, 'N': 7, 'O': 7, 'P': 7, 'Q': 7, 'R': 7, 'S': 6, 'T': 6, 'U': 7, 'V': 7, 'W': 10, 'X': 7, 'Y': 7, 'Z': 6,
-    '0': 6, '1': 4, '2': 6, '3': 6, '4': 6, '5': 6, '6': 6, '7': 6, '8': 6, '9': 6,
-    ' ': 3, '.': 3, '-': 4
-  },
-
-  // 9. Rye (Wide Western)
-  'rye': {
-    'a': 8, 'b': 8, 'c': 7, 'd': 8, 'e': 7, 'f': 5, 'g': 8, 'h': 8, 'i': 4, 'j': 5, 'k': 8, 'l': 4, 'm': 12, 'n': 8, 'o': 8, 'p': 8, 'q': 8, 'r': 6, 's': 7, 't': 6, 'u': 8, 'v': 8, 'w': 11, 'x': 8, 'y': 8, 'z': 7,
-    'A': 10, 'B': 9, 'C': 9, 'D': 10, 'E': 9, 'F': 8, 'G': 10, 'H': 10, 'I': 6, 'J': 7, 'K': 10, 'L': 9, 'M': 13, 'N': 10, 'O': 10, 'P': 9, 'Q': 10, 'R': 10, 'S': 9, 'T': 9, 'U': 10, 'V': 10, 'W': 14, 'X': 10, 'Y': 9, 'Z': 9,
-    '0': 9, '1': 6, '2': 8, '3': 8, '4': 8, '5': 8, '6': 8, '7': 8, '8': 8, '9': 8,
-    ' ': 4, '.': 4, '-': 6
-  },
-
-  // 10. Lobster (Script)
-  'lobster': {
-    'a': 6, 'b': 6, 'c': 5, 'd': 6, 'e': 5, 'f': 4, 'g': 6, 'h': 6, 'i': 3, 'j': 3, 'k': 6, 'l': 3, 'm': 9, 'n': 6, 'o': 6, 'p': 6, 'q': 6, 'r': 4, 's': 5, 't': 4, 'u': 6, 'v': 6, 'w': 8, 'x': 6, 'y': 6, 'z': 5,
-    'A': 8, 'B': 7, 'C': 7, 'D': 8, 'E': 7, 'F': 6, 'G': 8, 'H': 8, 'I': 4, 'J': 5, 'K': 7, 'L': 6, 'M': 10, 'N': 7, 'O': 8, 'P': 7, 'Q': 8, 'R': 7, 'S': 6, 'T': 7, 'U': 7, 'V': 7, 'W': 10, 'X': 7, 'Y': 7, 'Z': 6,
-    '0': 6, '1': 4, '2': 6, '3': 6, '4': 6, '5': 6, '6': 6, '7': 6, '8': 6, '9': 6,
-    ' ': 3, '.': 3, '-': 4
-  },
-
-  // 11. Dancing Script (Flowing)
-  'dancing script': {
-    'a': 6, 'b': 6, 'c': 5, 'd': 6, 'e': 5, 'f': 4, 'g': 6, 'h': 6, 'i': 3, 'j': 3, 'k': 6, 'l': 3, 'm': 9, 'n': 6, 'o': 6, 'p': 6, 'q': 6, 'r': 4, 's': 5, 't': 4, 'u': 6, 'v': 6, 'w': 8, 'x': 6, 'y': 6, 'z': 5,
-    'A': 8, 'B': 7, 'C': 7, 'D': 8, 'E': 7, 'F': 6, 'G': 8, 'H': 8, 'I': 5, 'J': 6, 'K': 7, 'L': 6, 'M': 10, 'N': 8, 'O': 8, 'P': 7, 'Q': 8, 'R': 7, 'S': 6, 'T': 7, 'U': 7, 'V': 7, 'W': 10, 'X': 7, 'Y': 7, 'Z': 6,
-    '0': 7, '1': 5, '2': 7, '3': 7, '4': 7, '5': 7, '6': 7, '7': 7, '8': 7, '9': 7,
-    ' ': 3, '.': 3, '-': 4
-  },
-
-  // 12. Courier New (Monospace)
-  'courier new': {
-    'default': 9 // Fixed width at 11px usually 9px
-  }
-};
-
-const calculateTextWidth = (text: string, fontFamily: string, isBold: boolean): number => {
-    // 1. Normalize font name
+const calculateTextWidth = (text: string, fontFamily: string, isBold: boolean, fontSize: number): number => {
+    // 1. Normalize font name to find key
     const rawName = fontFamily.toLowerCase();
-    let fontKey = 'verdana'; // Default
+    let fontKey = 'verdana'; // Default fallback
 
-    for (const key of Object.keys(WIDTH_MAPS)) {
+    for (const key of Object.keys(FONT_DATA)) {
         if (rawName.includes(key)) {
             fontKey = key;
             break;
         }
     }
 
-    const map = WIDTH_MAPS[fontKey];
-    const defaultWidth = map['default'] || map['a'] || 7;
+    const metric = FONT_DATA[fontKey];
+    
+    // Calculate Scale Factor (FontSize / UPM)
+    const scale = fontSize / metric.upm;
 
-    // 2. Sum Character Widths
-    let totalWidth = 0;
-    for (const char of text) {
-        // Direct lookup -> fallback to uppercase/lowercase variant -> fallback to default
-        let w = map[char];
-        if (w === undefined) w = map[char.toLowerCase()];
-        if (w === undefined) w = map[char.toUpperCase()];
-        if (w === undefined) w = defaultWidth;
-        totalWidth += w;
+    let totalFontUnits = 0;
+
+    for (let i = 0; i < text.length; i++) {
+        const char = text[i];
+        
+        // 1. Base Width
+        // Try exact char -> lowercase -> default
+        let w = metric.widths[char];
+        if (w === undefined) w = metric.widths[char.toLowerCase()];
+        if (w === undefined) w = metric.defaultWidth;
+        
+        totalFontUnits += w;
+
+        // 2. Kerning
+        if (i > 0 && metric.kerning) {
+            const prev = text[i - 1];
+            // Check specific pair
+            const pair = prev + char;
+            const kern = metric.kerning[pair];
+            if (kern) {
+                totalFontUnits += kern;
+            }
+        }
     }
 
-    // 3. Apply Bold Adjustment
+    // 3. Convert to Pixels
+    let pixelWidth = totalFontUnits * scale;
+
+    // 4. Apply Bold Adjustment
     // Pixel fonts and Monospace usually don't get wider with bold in SVG, they just get thicker strokes.
-    // We only apply spread to standard variable width fonts.
     const isFixed = fontKey === 'courier new' || fontKey === 'vt323' || fontKey === 'press start 2p';
     
     if (isBold && !isFixed) {
-        totalWidth = Math.round(totalWidth * 1.12);
+        pixelWidth = pixelWidth * 1.12; // ~12% wider for synthetic bold
     }
 
-    return totalWidth;
+    // Round to nearest integer for clean SVG rendering
+    return Math.round(pixelWidth);
 };
 
 const generateFontCss = (fonts: string[]) => {
@@ -222,7 +144,6 @@ const generateFontCss = (fonts: string[]) => {
 const formatIcon = (svgContent: string | undefined, x: number, y: number, color?: string) => {
     if (!svgContent) return '';
     
-    // Improved Regex to handle multiline SVG tags
     // Extracts content between <svg ...> and </svg>
     const contentMatch = svgContent.match(/<svg[^>]*>([\s\S]*?)<\/svg>/i);
     const content = contentMatch ? contentMatch[1] : svgContent;
@@ -260,7 +181,7 @@ export const generateBadgeSvg = (config: BadgeConfig): string => {
   const iconPadding = 3;
 
   // --- Calculate Left Side Width ---
-  const leftTextWidth = calculateTextWidth(labelText, leftStyle.fontFamily, leftStyle.isBold);
+  const leftTextWidth = calculateTextWidth(labelText, leftStyle.fontFamily, leftStyle.isBold, fontSize);
   let leftContentWidth = leftTextWidth;
   
   // Add icon widths
@@ -271,7 +192,7 @@ export const generateBadgeSvg = (config: BadgeConfig): string => {
   let labelWidth = leftContentWidth + (paddingX * 2);
   
   // --- Calculate Right Side Width ---
-  const rightTextWidth = calculateTextWidth(countText, rightStyle.fontFamily, rightStyle.isBold);
+  const rightTextWidth = calculateTextWidth(countText, rightStyle.fontFamily, rightStyle.isBold, fontSize);
   let rightContentWidth = rightTextWidth;
 
   if (logos?.rightStart) rightContentWidth += (iconSize + iconPadding);

@@ -45,7 +45,7 @@ const Navbar = ({ activePage }: { activePage: 'home' | 'pulse' }) => {
             {currentUser ? (
               <div className="flex items-center gap-3">
                 <img src={currentUser.avatar.large} alt="User" className="w-8 h-8 rounded-full border border-anilist-blue" />
-                <button onClick={logout} className="text-xs text-red-400 hover:text-red-500">Logout</button>
+                <button onClick={() => logout()} className="text-xs text-red-400 hover:text-red-500">Logout</button>
               </div>
             ) : (
                <a href={ANILIST_AUTH_URL} className="text-anilist-blue hover:underline">Login</a>
