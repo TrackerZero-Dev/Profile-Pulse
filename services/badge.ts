@@ -47,6 +47,7 @@ const FONT_MAP: Record<string, string> = {
   'chewy': 'family=Chewy',
   'cinzel': 'family=Cinzel:wght@400;700',
   'rye': 'family=Rye',
+  'press start 2p': 'family=Press+Start+2P',
   'courier new': 'family=Courier+Prime', 
   'verdana': 'family=Open+Sans', 
   'trebuchet ms': 'family=Roboto', 
@@ -63,6 +64,7 @@ const SYSTEM_FALLBACKS: Record<string, string> = {
   'chewy': "'Comic Sans MS', 'Marker Felt', sans-serif",
   'cinzel': "Georgia, serif",
   'rye': "Georgia, 'Times New Roman', serif",
+  'press start 2p': "'Courier New', Courier, monospace",
   'courier new': "'Courier New', Courier, monospace",
   'verdana': "Verdana, Geneva, sans-serif",
   'trebuchet ms': "'Trebuchet MS', Helvetica, sans-serif",
@@ -97,6 +99,7 @@ const FONT_SCALES: Record<string, number> = {
   'rye': 1.25,          // Very wide western
   'lobster': 0.95,      // Condensed script
   'dancing script': 0.9,// Condensed script
+  'press start 2p': 0.85, // Pixelated wide, but characters are blocky. Often needs smaller size or wider box.
   'courier new': 1.0,   // Monospace
 };
 
@@ -105,6 +108,7 @@ const calculateTextWidth = (text: string, fontFamily: string, isBold: boolean): 
     
     // 1. Handle Monospace Fonts (Fixed Width)
     if (fontName.includes('vt323')) return text.length * 8;
+    if (fontName.includes('press start 2p')) return text.length * 9; // Wider pixel font
     if (fontName.includes('courier') || fontName.includes('mono')) return text.length * 9;
 
     // 2. Determine Scale Factor
@@ -149,11 +153,15 @@ const generateFontCss = (fonts: string[]) => {
 
 const formatIcon = (svgContent: string | undefined, x: number, y: number, color?: string) => {
     if (!svgContent) return '';
-    // Embed the raw SVG content into a nested SVG to control positioning size
-    // Standard badge icon size is 14x14 centered vertically
+    
+    // Improved Regex to handle multiline SVG tags
+    // Extracts content between <svg ...> and </svg>
+    const contentMatch = svgContent.match(/<svg[^>]*>([\s\S]*?)<\/svg>/i);
+    const content = contentMatch ? contentMatch[1] : svgContent;
+
     return `
       <svg x="${x}" y="${y}" width="14" height="14" viewBox="0 0 24 24" fill="${color || 'currentColor'}">
-        ${svgContent.replace(/<svg[^>]*>/, '').replace('</svg>', '')}
+        ${content}
       </svg>
     `;
 };

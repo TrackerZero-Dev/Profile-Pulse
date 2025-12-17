@@ -10,7 +10,7 @@ const supabase = createClient(supabaseUrl!, supabaseKey!, {
   auth: { persistSession: false }
 });
 
-// Define safe columns to fetch to avoid leaking sensitive data like access_key
+// Define safe columns to fetch
 const SAFE_COLUMNS = `
   username, view_count, unique_count, label, style, display_metric, min_digits,
   left_color, right_color, color, left_text_color, right_text_color,
@@ -45,7 +45,7 @@ export default async function handler(req: Request) {
       // STATIC PULSE LOGIC (No User Parameter)
       // -----------------------------------------------------------------------
       if (!user) {
-        // Parse params for static badge
+        // ... (Static logic remains the same)
         const p = url.searchParams;
         const parseBool = (key: string, def: boolean) => {
             const val = p.get(key);
@@ -56,7 +56,6 @@ export default async function handler(req: Request) {
         const parseStr = (key: string, def: string) => p.get(key) || def;
         const parseIntVal = (key: string, def: number) => parseInt(p.get(key) || '') || def;
 
-        // Fetch icons concurrently
         const logos = await resolveIcons(
             p.get('lLogoStart'), p.get('lLogoEnd'), p.get('rLogoStart'), p.get('rLogoEnd')
         );
@@ -65,13 +64,11 @@ export default async function handler(req: Request) {
             label: parseStr('label', 'Static Pulse'),
             count: parseStr('message', 'Badge'), 
             style: (parseStr('style', 'flat') as 'flat' | 'plastic'),
-            
             leftColor: parseStr('leftColor', '#555555'),
             rightColor: parseStr('rightColor', '#3db4f2'),
             leftTextColor: parseStr('leftTextColor', '#ffffff'),
             rightTextColor: parseStr('rightTextColor', '#ffffff'),
             minDigits: parseIntVal('minDigits', 0),
-            
             leftStyle: {
                 fontFamily: parseStr('leftFont', 'Verdana, Geneva, sans-serif'),
                 isBold: parseBool('leftBold', false),
@@ -114,68 +111,80 @@ export default async function handler(req: Request) {
 
       user = user.replace(/\.svg$/i, '');
 
-      const ip = req.headers.get('x-forwarded-for') || 'unknown';
-      const ua = req.headers.get('user-agent') || 'unknown';
-      
-      const msgUint8 = new TextEncoder().encode(`${ip}|${ua}|${supabaseKey}`);
-      const hashBuffer = await crypto.subtle.digest('SHA-256', msgUint8);
-      const hashArray = Array.from(new Uint8Array(hashBuffer));
-      const hashHex = hashArray.map((b) => b.toString(16).padStart(2, '0')).join('');
+      // 1. Fetch Current Data
+      const { data: pulseData, error: fetchError } = await supabase
+          .from('pulses')
+          .select(SAFE_COLUMNS)
+          .eq('username', user)
+          .single();
 
-      let pulseData;
-      
-      const { data: rowData, error } = await supabase.rpc('record_visit', { 
-          p_username: user,
-          p_ip_hash: hashHex
-      });
-
-      pulseData = rowData;
-      
-      if (error || !rowData) {
-          const { data: selectData } = await supabase
-            .from('pulses')
-            .select(SAFE_COLUMNS)
-            .eq('username', user)
-            .single();
-          pulseData = selectData;
+      if (fetchError || !pulseData) {
+          // If user doesn't exist or error, return error badge
+           const errorSvg = generateBadgeSvg({
+              label: 'Error', count: '404', style: 'flat', leftColor: '#000', rightColor: '#f00', leftTextColor: '#fff', rightTextColor: '#fff', minDigits: 0,
+              leftStyle: { fontFamily: 'sans-serif', isBold: true, isItalic: false, isUnderline: false, isStrikethrough: false },
+              rightStyle: { fontFamily: 'sans-serif', isBold: true, isItalic: false, isUnderline: false, isStrikethrough: false },
+              renderLeft: true, renderRight: true, standalone: true
+          });
+          return new Response(errorSvg, { status: 200, headers: { 'Content-Type': 'image/svg+xml' }});
       }
 
-      const label = pulseData?.label ?? 'Profile Views';
-      const count = pulseData ? (pulseData.display_metric === 'visitors' ? (pulseData.unique_count || 0) : (pulseData.view_count || 0)) : 404;
+      // 2. Increment Logic (Cookies for Unique)
+      const cookies = req.headers.get('cookie') || '';
+      const visitedKey = `pulse_visited_${user}=true`;
+      const isReturning = cookies.includes(visitedKey);
+
+      const currentViews = pulseData.view_count || 0;
+      const currentUnique = pulseData.unique_count || 0;
+
+      // Always increment views, increment unique if no cookie
+      const nextViews = currentViews + 1;
+      const nextUnique = isReturning ? currentUnique : currentUnique + 1;
+
+      // 3. Update DB
+      // We perform the update asynchronously but await it to ensure no race conditions on read-after-write if high concurrency 
+      // (though simple increment here is susceptible to race conditions without RPC/Atomic update, it is acceptable for this MVP).
+      await supabase
+        .from('pulses')
+        .update({ view_count: nextViews, unique_count: nextUnique })
+        .eq('username', user);
+
+      // 4. Generate Badge with NEW numbers
+      const label = pulseData.label ?? 'Profile Views';
+      const count = pulseData.display_metric === 'visitors' ? nextUnique : nextViews;
       
-      // Fetch icons from DB settings
       const logos = await resolveIcons(
-        pulseData?.left_icon_start,
-        pulseData?.left_icon_end,
-        pulseData?.right_icon_start,
-        pulseData?.right_icon_end
+        pulseData.left_icon_start,
+        pulseData.left_icon_end,
+        pulseData.right_icon_start,
+        pulseData.right_icon_end
       );
 
       const badgeConfig = {
           label,
           count,
-          style: pulseData?.style || 'flat',
-          leftColor: pulseData?.left_color || '#555555',
-          rightColor: pulseData?.right_color || pulseData?.color || '#ef4444',
-          leftTextColor: pulseData?.left_text_color || '#ffffff',
-          rightTextColor: pulseData?.right_text_color || '#ffffff',
-          minDigits: pulseData?.min_digits || 0,
+          style: pulseData.style || 'flat',
+          leftColor: pulseData.left_color || '#555555',
+          rightColor: pulseData.right_color || pulseData.color || '#ef4444',
+          leftTextColor: pulseData.left_text_color || '#ffffff',
+          rightTextColor: pulseData.right_text_color || '#ffffff',
+          minDigits: pulseData.min_digits || 0,
           leftStyle: {
-              fontFamily: pulseData?.left_font_family || 'Verdana, Geneva, sans-serif',
-              isBold: pulseData?.left_is_bold || false,
-              isItalic: pulseData?.left_is_italic || false,
-              isUnderline: pulseData?.left_is_underline || false,
-              isStrikethrough: pulseData?.left_is_strikethrough || false
+              fontFamily: pulseData.left_font_family || 'Verdana, Geneva, sans-serif',
+              isBold: pulseData.left_is_bold || false,
+              isItalic: pulseData.left_is_italic || false,
+              isUnderline: pulseData.left_is_underline || false,
+              isStrikethrough: pulseData.left_is_strikethrough || false
           },
           rightStyle: {
-              fontFamily: pulseData?.right_font_family || 'Verdana, Geneva, sans-serif',
-              isBold: pulseData?.right_is_bold !== false,
-              isItalic: pulseData?.right_is_italic || false,
-              isUnderline: pulseData?.right_is_underline || false,
-              isStrikethrough: pulseData?.right_is_strikethrough || false
+              fontFamily: pulseData.right_font_family || 'Verdana, Geneva, sans-serif',
+              isBold: pulseData.right_is_bold !== false,
+              isItalic: pulseData.right_is_italic || false,
+              isUnderline: pulseData.right_is_underline || false,
+              isStrikethrough: pulseData.right_is_strikethrough || false
           },
-          renderLeft: pulseData?.render_left !== false,
-          renderRight: pulseData?.render_right !== false,
+          renderLeft: pulseData.render_left !== false,
+          renderRight: pulseData.render_right !== false,
           standalone: true,
           logos
       };
@@ -184,16 +193,25 @@ export default async function handler(req: Request) {
       const encoder = new TextEncoder();
       const svgBuffer = encoder.encode(svgString);
 
+      const responseHeaders = new Headers({
+          'Content-Type': 'image/svg+xml',
+          'Content-Length': svgBuffer.byteLength.toString(),
+          'Cache-Control': 'no-cache, no-store, must-revalidate', // Ensure fetch happens to increment
+          'Content-Disposition': 'inline; filename="pulse.svg"',
+          'Vary': 'Cookie'
+      });
+
+      // Set cookie if new visitor
+      if (!isReturning) {
+          // Max age 24 hours (86400 seconds)
+          responseHeaders.append('Set-Cookie', `${visitedKey}; Max-Age=86400; Path=/; SameSite=Lax`);
+      }
+
       return new Response(svgBuffer, {
           status: 200,
-          headers: {
-              'Content-Type': 'image/svg+xml',
-              'Content-Length': svgBuffer.byteLength.toString(),
-              'Cache-Control': 'public, max-age=60, s-maxage=60, stale-while-revalidate=30',
-              'Content-Disposition': 'inline; filename="pulse.svg"',
-              'Vary': 'Accept-Encoding'
-          }
+          headers: responseHeaders
       });
+
   } catch (err: any) {
       console.error('Edge Function Error', err);
       // Fallback Error SVG

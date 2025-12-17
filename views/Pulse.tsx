@@ -11,7 +11,7 @@ import ColorPicker from '../components/ColorPicker';
 import Modal from '../components/Modal';
 import IconInput from '../components/IconInput';
 
-type AuthMode = 'guest' | 'anilist' | 'key';
+type AuthMode = 'guest' | 'anilist' | 'key' | 'static';
 
 // Updated with Unique and Weird Fonts
 const FONT_OPTIONS = [
@@ -20,6 +20,7 @@ const FONT_OPTIONS = [
   { label: 'Bangers (Comic)', value: "'Bangers', system-ui" },
   { label: 'Creepster (Horror)', value: "'Creepster', system-ui" },
   { label: 'VT323 (Pixel)', value: "'VT323', monospace" },
+  { label: 'Press Start 2P (Retro)', value: "'Press Start 2P', cursive" },
   { label: 'Cinzel (Royal)', value: "'Cinzel', serif" },
   { label: 'Chewy (Playful)', value: "'Chewy', system-ui" },
   { label: 'Rye (Western)', value: "'Rye', serif" },
@@ -37,7 +38,7 @@ const PRESET_THEMES = [
     { name: 'Royal Gold', lBg: '#2c0e0e', rBg: '#d4af37', lTxt: '#d4af37', rTxt: '#2c0e0e', font: "'Cinzel', serif", style: 'plastic' as const },
     { name: 'Candy', lBg: '#ff9a9e', rBg: '#fecfef', lTxt: '#ffffff', rTxt: '#555555', font: "'Chewy', system-ui", style: 'flat' as const },
     { name: 'Steampunk', lBg: '#2b2b2b', rBg: '#cd7f32', lTxt: '#cd7f32', rTxt: '#000000', font: "'Rye', serif", style: 'plastic' as const },
-    { name: 'Toxic', lBg: '#202020', rBg: '#ccff00', lTxt: '#ccff00', rTxt: '#000000', font: "'VT323', monospace", style: 'flat' as const },
+    { name: 'Toxic', lBg: '#202020', rBg: '#ccff00', lTxt: '#ccff00', rTxt: '#000000', font: "'Press Start 2P', cursive", style: 'flat' as const },
     { name: 'Hot Dog', lBg: '#d62828', rBg: '#fcbf49', lTxt: '#ffffff', rTxt: '#003049', font: "'Bangers', system-ui", style: 'plastic' as const },
     { name: 'Horror', lBg: '#000000', rBg: '#880000', lTxt: '#ff0000', rTxt: '#ffffff', font: "'Creepster', system-ui", style: 'plastic' as const },
     { name: 'Monochrome', lBg: '#000000', rBg: '#ffffff', lTxt: '#ffffff', rTxt: '#000000', font: "'Courier New', Courier, monospace", style: 'flat' as const },
@@ -90,6 +91,9 @@ const DynamicPulse = () => {
   const [localStyle, setLocalStyle] = useState<'flat' | 'plastic'>('flat');
   const [localLabel, setLocalLabel] = useState('Profile Views');
   const [localMetric, setLocalMetric] = useState<'views' | 'visitors'>('views');
+  
+  // Static Mode: "Message" field instead of metric
+  const [staticMessage, setStaticMessage] = useState('Badge');
   
   const [leftColor, setLeftColor] = useState('#555555');
   const [rightColor, setRightColor] = useState('#3db4f2');
@@ -353,6 +357,31 @@ const DynamicPulse = () => {
   };
 
   const getIntegrationUrl = () => {
+    if (authMode === 'static') {
+        const origin = typeof window !== 'undefined' ? window.location.origin : 'https://profile-pulse-tau.vercel.app';
+        const params = new URLSearchParams();
+        params.append('label', localLabel);
+        params.append('message', staticMessage);
+        params.append('style', localStyle);
+        params.append('leftColor', leftColor);
+        params.append('rightColor', rightColor);
+        params.append('leftTextColor', leftTextColor);
+        params.append('rightTextColor', rightTextColor);
+        params.append('minDigits', minDigits.toString());
+        // Fonts
+        params.append('leftFont', leftStyle.fontFamily);
+        params.append('rightFont', rightStyle.fontFamily);
+        if(leftStyle.isBold) params.append('leftBold', '1');
+        if(rightStyle.isBold) params.append('rightBold', '1');
+        // Icons
+        if(iconLS) params.append('lLogoStart', iconLS);
+        if(iconLE) params.append('lLogoEnd', iconLE);
+        if(iconRS) params.append('rLogoStart', iconRS);
+        if(iconRE) params.append('rLogoEnd', iconRE);
+        
+        return `${origin}/api/pulse?${params.toString()}`;
+    }
+
     if (!pulseData) return '';
     const origin = typeof window !== 'undefined' ? window.location.origin : 'https://profile-pulse-tau.vercel.app';
     return `${origin}/api/pulse/${encodeURIComponent(pulseData.user_id)}.svg`;
@@ -363,9 +392,9 @@ const DynamicPulse = () => {
   }
 
   // --- AUTH / GUEST VIEW ---
-  if (!pulseData) {
+  if (!pulseData && authMode !== 'static') {
      return (
-        <div className="w-full max-w-lg mx-auto mt-16 px-6">
+        <div className="w-full max-w-lg mx-auto mt-16 px-6 pb-20">
             <h1 className="text-3xl font-extrabold text-center mb-8 text-gray-800 dark:text-white">Access Your Pulse</h1>
             
             {generatedKey ? (
@@ -418,8 +447,20 @@ const DynamicPulse = () => {
                             </button>
                         </form>
                     </div>
+                    
+                    {/* Method 3: Static Pulse */}
+                    <div className="text-center pt-2">
+                         <div className="relative flex py-5 items-center">
+                            <div className="flex-grow border-t border-gray-300 dark:border-gray-700"></div>
+                            <span className="flex-shrink-0 mx-4 text-gray-400 text-xs uppercase font-bold">Or</span>
+                            <div className="flex-grow border-t border-gray-300 dark:border-gray-700"></div>
+                        </div>
+                         <button onClick={() => setAuthMode('static')} className="text-sm font-bold text-gray-600 dark:text-gray-300 hover:text-anilist-blue dark:hover:text-white transition-colors border border-gray-300 dark:border-gray-700 px-6 py-3 rounded-xl w-full hover:border-anilist-blue">
+                            Create Static Badge (No Account)
+                         </button>
+                    </div>
 
-                     {/* Method 3: Create Anonymous */}
+                     {/* Method 4: Create Anonymous */}
                      {!currentUser && (
                          <div className="text-center pt-4">
                              <p className="text-sm text-gray-500 dark:text-gray-400 mb-2">Don't have an Anilist account?</p>
@@ -443,7 +484,8 @@ const DynamicPulse = () => {
   }
 
   // --- DASHBOARD VIEW ---
-  const previewCount = localMetric === 'views' ? (pulseData?.view_count || 0) : (pulseData?.unique_count || 0);
+  const isStatic = authMode === 'static';
+  const previewCount = isStatic ? staticMessage : (localMetric === 'views' ? (pulseData?.view_count || 0) : (pulseData?.unique_count || 0));
   
   const previewConfig: BadgeConfig = {
       label: localLabel,
@@ -462,10 +504,11 @@ const DynamicPulse = () => {
   };
 
   const previewSvg = generateBadgeSvg(previewConfig);
-  const integrationMarkdown = `[![Profile Pulse](${getIntegrationUrl()})](https://profile-pulse-tau.vercel.app)`;
+  const integrationUrl = getIntegrationUrl();
+  const integrationMarkdown = `[![${localLabel}](${integrationUrl})](${typeof window !== 'undefined' ? window.location.origin : 'https://profile-pulse-tau.vercel.app'})`;
 
   return (
-    <div className="grid grid-cols-1 md:grid-cols-12 gap-8 animate-fade-in-up">
+    <div className="relative z-0 grid grid-cols-1 md:grid-cols-12 gap-8 animate-fade-in-up">
           <Modal 
             isOpen={isResetModalOpen} 
             onClose={() => setIsResetModalOpen(false)}
@@ -483,8 +526,11 @@ const DynamicPulse = () => {
           <div className="md:col-span-7 space-y-6">
             <div className="bg-white dark:bg-anilist-gray p-6 rounded-2xl shadow-lg border border-gray-200 dark:border-anilist-highlight">
               <div className="flex items-center justify-between mb-6 pb-4 border-b border-gray-200 dark:border-gray-800">
-                  <h3 className="text-lg font-bold text-gray-800 dark:text-white">{pulseData.user_id}'s Dashboard</h3>
-                  <button onClick={logout} className="text-red-400 hover:text-red-500 text-xs font-bold">Logout</button>
+                  <div className="flex items-center gap-3">
+                      {isStatic && <button onClick={() => setAuthMode('guest')} className="text-xs text-anilist-blue hover:underline">← Back</button>}
+                      <h3 className="text-lg font-bold text-gray-800 dark:text-white">{isStatic ? 'Static Badge Generator' : `${pulseData?.user_id}'s Dashboard`}</h3>
+                  </div>
+                  {!isStatic && <button onClick={logout} className="text-red-400 hover:text-red-500 text-xs font-bold">Logout</button>}
               </div>
               
               <div className="mb-8 p-8 bg-grid-pattern bg-gray-100 dark:bg-[#0f1925] rounded-xl flex items-center justify-center min-h-[120px] border border-gray-300 dark:border-gray-700 overflow-x-auto">
@@ -498,7 +544,7 @@ const DynamicPulse = () => {
                    <label className="block text-xs font-bold text-gray-500 uppercase mb-2">Preset Themes</label>
                    <div className="grid grid-cols-4 sm:grid-cols-8 gap-2">
                       {PRESET_THEMES.map(theme => (
-                          <button key={theme.name} onClick={() => applyTheme(theme)} className="h-10 w-full rounded-lg overflow-hidden border border-gray-200 dark:border-gray-700 hover:scale-105 transition-transform">
+                          <button key={theme.name} onClick={() => applyTheme(theme)} className="relative h-10 w-full rounded-lg overflow-hidden border border-gray-200 dark:border-gray-700 hover:scale-105 transition-transform">
                              <div className="absolute inset-0 flex"><div className="w-1/2 h-full" style={{ backgroundColor: theme.lBg }}></div><div className="w-1/2 h-full" style={{ backgroundColor: theme.rBg }}></div></div>
                           </button>
                       ))}
@@ -506,7 +552,14 @@ const DynamicPulse = () => {
                 </div>
 
                 <div className="grid grid-cols-2 gap-4">
-                     <Dropdown label="Metric" options={METRIC_OPTIONS} value={localMetric} onChange={(val) => setLocalMetric(val as any)} />
+                     {isStatic ? (
+                         <div className="w-full">
+                            <label className="block text-xs font-bold text-gray-500 uppercase mb-2">Right Text</label>
+                            <input type="text" value={staticMessage} onChange={e => setStaticMessage(e.target.value)} className="w-full bg-gray-50 dark:bg-anilist-dark border border-gray-300 dark:border-gray-700 rounded-lg p-2.5 text-sm text-gray-900 dark:text-white"/>
+                         </div>
+                     ) : (
+                        <Dropdown label="Metric" options={METRIC_OPTIONS} value={localMetric} onChange={(val) => setLocalMetric(val as any)} />
+                     )}
                      <Dropdown label="Style" options={STYLE_OPTIONS} value={localStyle} onChange={(val) => setLocalStyle(val as any)} />
                 </div>
 
@@ -551,36 +604,44 @@ const DynamicPulse = () => {
                     <input type="number" min="0" max="10" value={minDigits} onChange={e => setMinDigits(Math.min(10, Math.max(0, parseInt(e.target.value) || 0)))} className="w-full bg-gray-50 dark:bg-anilist-dark border border-gray-300 dark:border-gray-700 rounded-lg p-2.5 text-sm text-gray-900 dark:text-white"/>
                 </div>
               </div>
-
-              <button onClick={saveChanges} disabled={saveStatus === 'saving'} className={`mt-8 w-full font-bold py-3 rounded-lg shadow-lg transition-all ${saveStatus === 'saved' ? 'bg-green-500 text-white' : 'bg-anilist-blue hover:bg-blue-500 text-white'}`}>
-                {saveStatus === 'saving' && 'Saving...'}
-                {saveStatus === 'saved' && <>Saved <CheckIcon /></>}
-                {saveStatus === 'idle' && 'Save Changes'}
-              </button>
+              
+              {!isStatic && (
+                  <button onClick={saveChanges} disabled={saveStatus === 'saving'} className={`mt-8 w-full font-bold py-3 rounded-lg shadow-lg transition-all ${saveStatus === 'saved' ? 'bg-green-500 text-white' : 'bg-anilist-blue hover:bg-blue-500 text-white'}`}>
+                    {saveStatus === 'saving' && 'Saving...'}
+                    {saveStatus === 'saved' && <>Saved <CheckIcon /></>}
+                    {saveStatus === 'idle' && 'Save Changes'}
+                  </button>
+              )}
             </div>
           </div>
 
           <div className="md:col-span-5 space-y-6">
              <div className="bg-white dark:bg-anilist-gray p-6 rounded-2xl shadow-lg border border-gray-200 dark:border-anilist-highlight">
               <h3 className="text-lg font-bold text-gray-800 dark:text-white mb-4">Integration</h3>
-              <p className="text-sm text-gray-500 mb-4">Copy into your Anilist "About Me".</p>
+              <p className="text-sm text-gray-500 mb-4">{isStatic ? 'Copy this URL to use your badge anywhere.' : 'Copy into your Anilist "About Me".'}</p>
+              
               <div className="relative w-full mb-6">
                  <textarea readOnly value={integrationMarkdown} className="w-full h-24 bg-gray-900 text-green-400 font-mono text-xs p-3 rounded-lg border border-gray-800 outline-none resize-none" />
                  <button onClick={() => copyToClipboard(integrationMarkdown, 'markdown')} className="absolute top-2 right-2 bg-white/10 hover:bg-white/20 text-white p-2 rounded transition-colors backdrop-blur-sm">{copiedStates['markdown'] ? <CheckIcon /> : <CopyIcon />}</button>
               </div>
-              <div className="border-t border-gray-200 dark:border-gray-700 pt-6">
-                  <h4 className="text-sm font-bold text-gray-700 dark:text-gray-300 mb-3">Your Access Key</h4>
-                  <div className="relative w-full">
-                    <input readOnly value={pulseData?.access_key || ''} type="text" className="w-full bg-gray-100 dark:bg-anilist-dark border border-gray-300 dark:border-gray-700 rounded-lg py-3 pl-3 pr-12 font-mono text-xs text-gray-600 dark:text-gray-400 outline-none" />
-                    <button onClick={() => copyToClipboard(pulseData?.access_key || '', 'dashboardKey')} className="absolute top-1/2 -translate-y-1/2 right-2 text-gray-400 hover:text-anilist-blue p-2">{copiedStates['dashboardKey'] ? <CheckIcon /> : <CopyIcon />}</button>
+              
+              {!isStatic && (
+                  <div className="border-t border-gray-200 dark:border-gray-700 pt-6">
+                      <h4 className="text-sm font-bold text-gray-700 dark:text-gray-300 mb-3">Your Access Key</h4>
+                      <div className="relative w-full">
+                        <input readOnly value={pulseData?.access_key || ''} type="text" className="w-full bg-gray-100 dark:bg-anilist-dark border border-gray-300 dark:border-gray-700 rounded-lg py-3 pl-3 pr-12 font-mono text-xs text-gray-600 dark:text-gray-400 outline-none" />
+                        <button onClick={() => copyToClipboard(pulseData?.access_key || '', 'dashboardKey')} className="absolute top-1/2 -translate-y-1/2 right-2 text-gray-400 hover:text-anilist-blue p-2">{copiedStates['dashboardKey'] ? <CheckIcon /> : <CopyIcon />}</button>
+                      </div>
                   </div>
-              </div>
+              )}
             </div>
-
-            <div className="bg-white dark:bg-anilist-gray p-6 rounded-2xl shadow-lg border border-red-200 dark:border-red-900/50">
-               <h3 className="text-lg font-bold text-red-500 mb-4">Danger Zone</h3>
-               <button onClick={() => setIsResetModalOpen(true)} className="w-full border border-red-300 text-red-500 hover:bg-red-50 font-bold py-2 rounded-lg text-sm transition-colors">Reset Counts to 0</button>
-            </div>
+            
+            {!isStatic && (
+                <div className="bg-white dark:bg-anilist-gray p-6 rounded-2xl shadow-lg border border-red-200 dark:border-red-900/50">
+                <h3 className="text-lg font-bold text-red-500 mb-4">Danger Zone</h3>
+                <button onClick={() => setIsResetModalOpen(true)} className="w-full border border-red-300 text-red-500 hover:bg-red-50 font-bold py-2 rounded-lg text-sm transition-colors">Reset Counts to 0</button>
+                </div>
+            )}
           </div>
       </div>
   );
