@@ -15,7 +15,7 @@ type AuthMode = 'guest' | 'anilist' | 'key' | 'static';
 
 // Updated with Unique and Weird Fonts
 const FONT_OPTIONS = [
-  { label: 'Verdana (Clean)', value: 'Verdana, Geneva, sans-serif' },
+  { label: 'Verdana (Clean)', value: 'Verdana' },
   { label: 'Orbitron (Sci-Fi)', value: "'Orbitron', sans-serif" },
   { label: 'Bangers (Comic)', value: "'Bangers', system-ui" },
   { label: 'Creepster (Horror)', value: "'Creepster', system-ui" },
@@ -30,7 +30,7 @@ const FONT_OPTIONS = [
 ];
 
 const PRESET_THEMES = [
-    { name: 'Default', lBg: '#555555', rBg: '#3db4f2', lTxt: '#ffffff', rTxt: '#ffffff', font: 'Verdana, Geneva, sans-serif', style: 'flat' as const },
+    { name: 'Default', lBg: '#555555', rBg: '#3db4f2', lTxt: '#ffffff', rTxt: '#ffffff', font: 'Verdana', style: 'flat' as const },
     { name: 'Dark Violet', lBg: '#171515', rBg: '#7A37CC', lTxt: '#ffffff', rTxt: '#ffffff', font: "'Orbitron', sans-serif", style: 'plastic' as const },
     { name: 'Matrix', lBg: '#000000', rBg: '#00cc00', lTxt: '#00ff41', rTxt: '#000000', font: "'VT323', monospace", style: 'flat' as const },
     { name: 'Vaporwave', lBg: '#ff71ce', rBg: '#01cdfe', lTxt: '#ffffff', rTxt: '#ffffff', font: "'Lobster', cursive", style: 'flat' as const },
@@ -280,7 +280,7 @@ const DynamicPulse = () => {
       setLeftColor(t.lBg);
       setRightColor(t.rBg);
       setLeftTextColor(t.lTxt);
-      setRightTextColor(t.rTxt);
+      setRightTextColor(t.lTxt === '#ffffff' ? t.rTxt : t.rTxt); // Keep consistency
       setLocalStyle(t.style);
       setLeftStyle(prev => ({ ...prev, fontFamily: t.font }));
       setRightStyle(prev => ({ ...prev, fontFamily: t.font }));
@@ -357,8 +357,12 @@ const DynamicPulse = () => {
   };
 
   const getIntegrationUrl = () => {
+    const origin = typeof window !== 'undefined' ? window.location.origin : 'https://profile-pulse-tau.vercel.app';
+    
+    // Helper to sanitize font family to primary name only to avoid URL length and default matching issues
+    const cleanFont = (f: string) => f.split(',')[0].replace(/['"]/g, '').trim();
+
     if (authMode === 'static') {
-        const origin = typeof window !== 'undefined' ? window.location.origin : 'https://profile-pulse-tau.vercel.app';
         const params = new URLSearchParams();
         params.append('label', localLabel);
         params.append('message', staticMessage);
@@ -367,11 +371,23 @@ const DynamicPulse = () => {
         params.append('rightColor', rightColor);
         params.append('leftTextColor', leftTextColor);
         params.append('rightTextColor', rightTextColor);
-        // Fonts
-        params.append('leftFont', leftStyle.fontFamily);
-        params.append('rightFont', rightStyle.fontFamily);
-        if(leftStyle.isBold) params.append('leftBold', '1');
-        if(rightStyle.isBold) params.append('rightBold', '1');
+        
+        // Fonts - Explicitly send all booleans to avoid default mismatch
+        params.append('leftFont', cleanFont(leftStyle.fontFamily));
+        params.append('leftBold', leftStyle.isBold ? '1' : '0');
+        params.append('leftItalic', leftStyle.isItalic ? '1' : '0');
+        params.append('leftUnderline', leftStyle.isUnderline ? '1' : '0');
+        params.append('leftStrikethrough', leftStyle.isStrikethrough ? '1' : '0');
+
+        params.append('rightFont', cleanFont(rightStyle.fontFamily));
+        params.append('rightBold', rightStyle.isBold ? '1' : '0');
+        params.append('rightItalic', rightStyle.isItalic ? '1' : '0');
+        params.append('rightUnderline', rightStyle.isUnderline ? '1' : '0');
+        params.append('rightStrikethrough', rightStyle.isStrikethrough ? '1' : '0');
+
+        params.append('renderLeft', renderLeft ? '1' : '0');
+        params.append('renderRight', renderRight ? '1' : '0');
+
         // Icons
         if(iconLS) params.append('lLogoStart', iconLS);
         if(iconLE) params.append('lLogoEnd', iconLE);
@@ -382,7 +398,6 @@ const DynamicPulse = () => {
     }
 
     if (!pulseData) return '';
-    const origin = typeof window !== 'undefined' ? window.location.origin : 'https://profile-pulse-tau.vercel.app';
     return `${origin}/api/pulse/${encodeURIComponent(pulseData.user_id)}.svg`;
   };
 

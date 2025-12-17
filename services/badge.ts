@@ -1,6 +1,6 @@
 
 // services/badge.ts
-import { FONT_DATA } from './fontData';
+import { FONT_DATA, FONT_DATA_BOLD } from './fontData';
 
 export interface TextStyle {
     fontFamily: string;
@@ -50,9 +50,9 @@ const FONT_MAP: Record<string, string> = {
   'cinzel': 'family=Cinzel:wght@400;700',
   'rye': 'family=Rye',
   'press start 2p': 'family=Press+Start+2P',
-  'courier new': 'family=Courier+Prime', 
-  'verdana': 'family=Open+Sans', 
-  'trebuchet ms': 'family=Roboto', 
+  'courier new': 'family=Courier+Prime:wght@400;700', 
+  'verdana': 'family=Open+Sans:wght@400;700', 
+  'trebuchet ms': 'family=Roboto:wght@400;700', 
 };
 
 // Robust System Fallbacks
@@ -84,7 +84,14 @@ const calculateTextWidth = (text: string, fontFamily: string, isBold: boolean, f
         }
     }
 
-    const metric = FONT_DATA[fontKey];
+    // 2. Select Metric (Bold vs Regular)
+    let metric = FONT_DATA[fontKey];
+    let usingBoldMetric = false;
+
+    if (isBold && FONT_DATA_BOLD[fontKey]) {
+        metric = FONT_DATA_BOLD[fontKey];
+        usingBoldMetric = true;
+    }
     
     // Calculate Scale Factor (FontSize / UPM)
     const scale = fontSize / metric.upm;
@@ -117,11 +124,11 @@ const calculateTextWidth = (text: string, fontFamily: string, isBold: boolean, f
     // 3. Convert to Pixels
     let pixelWidth = totalFontUnits * scale;
 
-    // 4. Apply Bold Adjustment
+    // 4. Apply Synthetic Bold Adjustment if no dedicated bold metric was used
     // Pixel fonts and Monospace usually don't get wider with bold in SVG, they just get thicker strokes.
-    const isFixed = fontKey === 'courier new' || fontKey === 'vt323' || fontKey === 'press start 2p';
+    const isFixed = fontKey === 'vt323' || fontKey === 'press start 2p';
     
-    if (isBold && !isFixed) {
+    if (isBold && !usingBoldMetric && !isFixed) {
         pixelWidth = pixelWidth * 1.12; // ~12% wider for synthetic bold
     }
 
@@ -133,8 +140,19 @@ const generateFontCss = (fonts: string[]) => {
     const imports = new Set<string>();
     fonts.forEach(f => {
         const clean = f.split(',')[0].replace(/['"]/g, '').trim().toLowerCase();
-        if (FONT_MAP[clean]) {
-            const url = `${GOOGLE_FONTS_BASE}?${FONT_MAP[clean]}&display=block`.replace(/&/g, '&amp;');
+        // Fallback for simple matching if exact key not in FONT_MAP
+        let mapKey = clean;
+        if (!FONT_MAP[clean]) {
+             for (const key of Object.keys(FONT_MAP)) {
+                if (clean.includes(key)) {
+                    mapKey = key;
+                    break;
+                }
+            }
+        }
+
+        if (FONT_MAP[mapKey]) {
+            const url = `${GOOGLE_FONTS_BASE}?${FONT_MAP[mapKey]}&display=block`.replace(/&/g, '&amp;');
             imports.add(url);
         }
     });

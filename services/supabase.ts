@@ -133,14 +133,14 @@ export const mapRowToPulseData = (row: DB_Pulse): PulseData => ({
     minDigits: row.min_digits || 0,
 
     leftStyle: {
-        fontFamily: row.left_font_family || 'Verdana, Geneva, sans-serif',
+        fontFamily: row.left_font_family || 'Verdana',
         isBold: row.left_is_bold || false,
         isItalic: row.left_is_italic || false,
         isUnderline: row.left_is_underline || false,
         isStrikethrough: row.left_is_strikethrough || false
     },
     rightStyle: {
-        fontFamily: row.right_font_family || 'Verdana, Geneva, sans-serif',
+        fontFamily: row.right_font_family || 'Verdana',
         isBold: row.right_is_bold !== false, // Default true for right side
         isItalic: row.right_is_italic || false,
         isUnderline: row.right_is_underline || false,

@@ -43,6 +43,8 @@ export default async function handler(req: Request) {
           return { leftStart: ls || undefined, leftEnd: le || undefined, rightStart: rs || undefined, rightEnd: re || undefined };
       };
 
+      const cleanFont = (f: string) => f.split(',')[0].replace(/['"]/g, '').trim();
+
       // -----------------------------------------------------------------------
       // STATIC PULSE LOGIC (No User Parameter)
       // -----------------------------------------------------------------------
@@ -71,14 +73,14 @@ export default async function handler(req: Request) {
             rightTextColor: parseStr('rightTextColor', '#ffffff'),
             minDigits: parseIntVal('minDigits', 0),
             leftStyle: {
-                fontFamily: parseStr('leftFont', 'Verdana, Geneva, sans-serif'),
+                fontFamily: cleanFont(parseStr('leftFont', 'Verdana')),
                 isBold: parseBool('leftBold', false),
                 isItalic: parseBool('leftItalic', false),
                 isUnderline: parseBool('leftUnderline', false),
                 isStrikethrough: parseBool('leftStrikethrough', false)
             },
             rightStyle: {
-                fontFamily: parseStr('rightFont', 'Verdana, Geneva, sans-serif'),
+                fontFamily: cleanFont(parseStr('rightFont', 'Verdana')),
                 isBold: parseBool('rightBold', true),
                 isItalic: parseBool('rightItalic', false),
                 isUnderline: parseBool('rightUnderline', false),
@@ -167,14 +169,14 @@ export default async function handler(req: Request) {
           rightTextColor: pulseData.right_text_color || '#ffffff',
           minDigits: pulseData.min_digits || 0,
           leftStyle: {
-              fontFamily: pulseData.left_font_family || 'Verdana, Geneva, sans-serif',
+              fontFamily: cleanFont(pulseData.left_font_family || 'Verdana'),
               isBold: pulseData.left_is_bold || false,
               isItalic: pulseData.left_is_italic || false,
               isUnderline: pulseData.left_is_underline || false,
               isStrikethrough: pulseData.left_is_strikethrough || false
           },
           rightStyle: {
-              fontFamily: pulseData.right_font_family || 'Verdana, Geneva, sans-serif',
+              fontFamily: cleanFont(pulseData.right_font_family || 'Verdana'),
               isBold: pulseData.right_is_bold !== false,
               isItalic: pulseData.right_is_italic || false,
               isUnderline: pulseData.right_is_underline || false,
