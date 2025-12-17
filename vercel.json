@@ -3,6 +3,7 @@
   "rewrites": [
     { "source": "/", "destination": "/index.html" },
     { "source": "/pulse", "destination": "/pulse.html" },
+    { "source": "/api/pulse.svg", "destination": "/api/pulse" },
     { "source": "/api/pulse/:user", "destination": "/api/pulse?user=:user" }
   ]
 }

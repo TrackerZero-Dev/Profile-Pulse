@@ -3,7 +3,7 @@ import { supabase, PulseData, mapRowToPulseData, DB_Pulse, TextStyleConfig } fro
 import { ANILIST_AUTH_URL } from '../services/auth';
 import { generateBadgeSvg, BadgeConfig } from '../services/badge';
 import { useApp } from '../context/AppContext';
-import { CheckIcon, CopyIcon, BoldIcon, ItalicIcon, UnderlineIcon, StrikethroughIcon } from '../components/Icons';
+import { CheckIcon, CopyIcon, BoldIcon, ItalicIcon, UnderlineIcon, StrikethroughIcon, ActivityIcon, MinusIcon } from '../components/Icons';
 import CustomSelect from '../components/CustomSelect';
 import Dropdown from '../components/Dropdown';
 import ColorPicker from '../components/ColorPicker';
@@ -18,6 +18,9 @@ const FONT_OPTIONS = [
   { label: 'Bangers (Comic)', value: "'Bangers', system-ui" },
   { label: 'Creepster (Horror)', value: "'Creepster', system-ui" },
   { label: 'VT323 (Pixel)', value: "'VT323', monospace" },
+  { label: 'Cinzel (Royal)', value: "'Cinzel', serif" },
+  { label: 'Chewy (Playful)', value: "'Chewy', system-ui" },
+  { label: 'Rye (Western)', value: "'Rye', serif" },
   { label: 'Lobster (Fancy)', value: "'Lobster', cursive" },
   { label: 'Dancing Script (Elegant)', value: "'Dancing Script', cursive" },
   { label: 'Courier New (Code)', value: "'Courier New', Courier, monospace" }
@@ -25,14 +28,17 @@ const FONT_OPTIONS = [
 
 const PRESET_THEMES = [
     { name: 'Default', lBg: '#555555', rBg: '#3db4f2', lTxt: '#ffffff', rTxt: '#ffffff', font: 'Verdana, Geneva, sans-serif', style: 'flat' as const },
-    { name: 'Anilist Blue', lBg: '#151f2e', rBg: '#3db4f2', lTxt: '#bcbedc', rTxt: '#ffffff', font: 'Verdana, Geneva, sans-serif', style: 'flat' as const },
+    { name: 'Dark Violet', lBg: '#171515', rBg: '#7A37CC', lTxt: '#ffffff', rTxt: '#ffffff', font: "'Orbitron', sans-serif", style: 'plastic' as const },
+    { name: 'Matrix', lBg: '#000000', rBg: '#00cc00', lTxt: '#00ff41', rTxt: '#000000', font: "'VT323', monospace", style: 'flat' as const },
+    { name: 'Vaporwave', lBg: '#ff71ce', rBg: '#01cdfe', lTxt: '#ffffff', rTxt: '#ffffff', font: "'Lobster', cursive", style: 'flat' as const },
     { name: 'Dracula', lBg: '#2c3e50', rBg: '#e74c3c', lTxt: '#ecf0f1', rTxt: '#ffffff', font: "'Dancing Script', cursive", style: 'plastic' as const },
-    { name: 'Cyberpunk', lBg: '#000000', rBg: '#fcee0a', lTxt: '#00ffff', rTxt: '#000000', font: "'Orbitron', sans-serif", style: 'plastic' as const },
-    { name: 'Sunset', lBg: '#ff5f6d', rBg: '#ffc371', lTxt: '#ffffff', rTxt: '#ffffff', font: 'Verdana, Geneva, sans-serif', style: 'flat' as const },
-    { name: 'Retro Gaming', lBg: '#222222', rBg: '#39ff14', lTxt: '#ffffff', rTxt: '#000000', font: "'VT323', monospace", style: 'flat' as const },
+    { name: 'Royal Gold', lBg: '#2c0e0e', rBg: '#d4af37', lTxt: '#d4af37', rTxt: '#2c0e0e', font: "'Cinzel', serif", style: 'plastic' as const },
+    { name: 'Candy', lBg: '#ff9a9e', rBg: '#fecfef', lTxt: '#ffffff', rTxt: '#555555', font: "'Chewy', system-ui", style: 'flat' as const },
+    { name: 'Steampunk', lBg: '#2b2b2b', rBg: '#cd7f32', lTxt: '#cd7f32', rTxt: '#000000', font: "'Rye', serif", style: 'plastic' as const },
+    { name: 'Toxic', lBg: '#202020', rBg: '#ccff00', lTxt: '#ccff00', rTxt: '#000000', font: "'VT323', monospace", style: 'flat' as const },
+    { name: 'Hot Dog', lBg: '#d62828', rBg: '#fcbf49', lTxt: '#ffffff', rTxt: '#003049', font: "'Bangers', system-ui", style: 'plastic' as const },
     { name: 'Horror', lBg: '#000000', rBg: '#880000', lTxt: '#ff0000', rTxt: '#ffffff', font: "'Creepster', system-ui", style: 'plastic' as const },
-    { name: 'Oceanic', lBg: '#0f4c75', rBg: '#3282b8', lTxt: '#bbe1fa', rTxt: '#1b262c', font: "'Trebuchet MS', Helvetica, sans-serif", style: 'flat' as const },
-    { name: 'Comic Book', lBg: '#ffffff', rBg: '#000000', lTxt: '#000000', rTxt: '#ffffff', font: "'Bangers', system-ui", style: 'plastic' as const },
+    { name: 'Monochrome', lBg: '#000000', rBg: '#ffffff', lTxt: '#ffffff', rTxt: '#000000', font: "'Courier New', Courier, monospace", style: 'flat' as const },
 ];
 
 const METRIC_OPTIONS = [
@@ -45,7 +51,210 @@ const STYLE_OPTIONS = [
   { label: 'Plastic', value: 'plastic' }
 ];
 
-const Pulse = () => {
+// Helper Component for Styling Buttons
+const StyleControls = ({ config, setConfig }: { config: TextStyleConfig, setConfig: React.Dispatch<React.SetStateAction<TextStyleConfig>> }) => (
+    <div className="flex flex-col gap-3">
+        <CustomSelect 
+            options={FONT_OPTIONS}
+            value={config.fontFamily}
+            onChange={(val) => setConfig({ ...config, fontFamily: val })}
+        />
+        <div className="flex bg-gray-50 dark:bg-anilist-dark border border-gray-300 dark:border-gray-700 rounded-lg overflow-hidden">
+            <button onClick={() => setConfig({ ...config, isBold: !config.isBold })} className={`flex-1 p-2 flex justify-center hover:bg-gray-200 dark:hover:bg-gray-600 transition-colors ${config.isBold ? 'bg-anilist-blue text-white hover:bg-anilist-blue' : 'text-gray-600 dark:text-gray-400'}`}><BoldIcon /></button>
+            <button onClick={() => setConfig({ ...config, isItalic: !config.isItalic })} className={`flex-1 p-2 flex justify-center hover:bg-gray-200 dark:hover:bg-gray-600 transition-colors border-l border-gray-200 dark:border-gray-700 ${config.isItalic ? 'bg-anilist-blue text-white hover:bg-anilist-blue' : 'text-gray-600 dark:text-gray-400'}`}><ItalicIcon /></button>
+            <button onClick={() => setConfig({ ...config, isUnderline: !config.isUnderline })} className={`flex-1 p-2 flex justify-center hover:bg-gray-200 dark:hover:bg-gray-600 transition-colors border-l border-gray-200 dark:border-gray-700 ${config.isUnderline ? 'bg-anilist-blue text-white hover:bg-anilist-blue' : 'text-gray-600 dark:text-gray-400'}`}><UnderlineIcon /></button>
+            <button onClick={() => setConfig({ ...config, isStrikethrough: !config.isStrikethrough })} className={`flex-1 p-2 flex justify-center hover:bg-gray-200 dark:hover:bg-gray-600 transition-colors border-l border-gray-200 dark:border-gray-700 ${config.isStrikethrough ? 'bg-anilist-blue text-white hover:bg-anilist-blue' : 'text-gray-600 dark:text-gray-400'}`}><StrikethroughIcon /></button>
+        </div>
+    </div>
+);
+
+// --- STATIC PULSE COMPONENT ---
+const StaticPulse = () => {
+    const { showToast } = useApp();
+    const [label, setLabel] = useState('My Badge');
+    const [message, setMessage] = useState('Awesome');
+    const [style, setStyle] = useState<'flat' | 'plastic'>('flat');
+    const [leftColor, setLeftColor] = useState('#555555');
+    const [rightColor, setRightColor] = useState('#3db4f2');
+    const [leftTextColor, setLeftTextColor] = useState('#ffffff');
+    const [rightTextColor, setRightTextColor] = useState('#ffffff');
+    
+    const [leftStyle, setLeftStyle] = useState<TextStyleConfig>({
+        fontFamily: FONT_OPTIONS[0].value, isBold: false, isItalic: false, isUnderline: false, isStrikethrough: false
+    });
+    const [rightStyle, setRightStyle] = useState<TextStyleConfig>({
+        fontFamily: FONT_OPTIONS[0].value, isBold: true, isItalic: false, isUnderline: false, isStrikethrough: false
+    });
+    
+    const [renderLeft, setRenderLeft] = useState(true);
+    const [renderRight, setRenderRight] = useState(true);
+    const [copied, setCopied] = useState(false);
+
+    const applyTheme = (t: typeof PRESET_THEMES[0]) => {
+        setLeftColor(t.lBg);
+        setRightColor(t.rBg);
+        setLeftTextColor(t.lTxt);
+        setRightTextColor(t.rTxt);
+        setStyle(t.style);
+        setLeftStyle(prev => ({ ...prev, fontFamily: t.font }));
+        setRightStyle(prev => ({ ...prev, fontFamily: t.font }));
+    };
+
+    const previewConfig: BadgeConfig = {
+        label, count: message, style,
+        leftColor, rightColor, leftTextColor, rightTextColor,
+        minDigits: 0,
+        leftStyle, rightStyle,
+        renderLeft, renderRight
+    };
+
+    const previewSvg = generateBadgeSvg(previewConfig);
+
+    const getIntegrationUrl = () => {
+        const origin = typeof window !== 'undefined' ? window.location.origin : 'https://profile-pulse-tau.vercel.app';
+        const params = new URLSearchParams();
+        
+        params.append('label', label);
+        params.append('message', message);
+        params.append('style', style);
+        params.append('leftColor', leftColor);
+        params.append('rightColor', rightColor);
+        params.append('leftTextColor', leftTextColor);
+        params.append('rightTextColor', rightTextColor);
+        
+        if (leftStyle.fontFamily) params.append('leftFont', leftStyle.fontFamily);
+        if (rightStyle.fontFamily) params.append('rightFont', rightStyle.fontFamily);
+        
+        if (leftStyle.isBold) params.append('leftBold', 'true');
+        if (leftStyle.isItalic) params.append('leftItalic', 'true');
+        if (leftStyle.isUnderline) params.append('leftUnderline', 'true');
+        if (leftStyle.isStrikethrough) params.append('leftStrikethrough', 'true');
+
+        if (rightStyle.isBold) params.append('rightBold', 'true');
+        if (rightStyle.isItalic) params.append('rightItalic', 'true');
+        if (rightStyle.isUnderline) params.append('rightUnderline', 'true');
+        if (rightStyle.isStrikethrough) params.append('rightStrikethrough', 'true');
+
+        if (!renderLeft) params.append('renderLeft', 'false');
+        if (!renderRight) params.append('renderRight', 'false');
+
+        return `${origin}/api/pulse.svg?${params.toString()}`;
+    };
+
+    const integrationUrl = getIntegrationUrl();
+    const markdown = `[![${label}](${integrationUrl})](https://profile-pulse-tau.vercel.app)`;
+
+    const copyMarkdown = () => {
+        navigator.clipboard.writeText(markdown);
+        setCopied(true);
+        showToast('Copied to clipboard!', 'success');
+        setTimeout(() => setCopied(false), 2000);
+    };
+
+    return (
+        <div className="grid grid-cols-1 md:grid-cols-12 gap-8 animate-fade-in-up">
+            <div className="md:col-span-7 space-y-6">
+                 <div className="bg-white dark:bg-anilist-gray p-6 rounded-2xl shadow-lg border border-gray-200 dark:border-anilist-highlight">
+                    <h3 className="text-lg font-bold text-gray-800 dark:text-white mb-6 pb-4 border-b border-gray-200 dark:border-gray-800">Badge Builder</h3>
+                    
+                    <div className="mb-8 p-8 bg-grid-pattern bg-gray-100 dark:bg-[#0f1925] rounded-xl flex items-center justify-center min-h-[120px] border border-gray-300 dark:border-gray-700 overflow-x-auto">
+                        <div className="shadow-md [&>svg]:block" dangerouslySetInnerHTML={{ __html: previewSvg }} />
+                    </div>
+
+                    <div className="space-y-6">
+                        {/* Themes */}
+                        <div>
+                           <label className="block text-xs font-bold text-gray-500 uppercase mb-2">Preset Themes</label>
+                           <div className="grid grid-cols-4 sm:grid-cols-8 gap-2">
+                              {PRESET_THEMES.map(theme => (
+                                  <button 
+                                    key={theme.name} 
+                                    onClick={() => applyTheme(theme)}
+                                    className="group relative h-10 w-full rounded-lg overflow-hidden border border-gray-200 dark:border-gray-700 hover:scale-105 transition-transform"
+                                    title={theme.name}
+                                  >
+                                     <div className="absolute inset-0 flex">
+                                         <div className="w-1/2 h-full" style={{ backgroundColor: theme.lBg }}></div>
+                                         <div className="w-1/2 h-full" style={{ backgroundColor: theme.rBg }}></div>
+                                     </div>
+                                  </button>
+                              ))}
+                           </div>
+                        </div>
+
+                        {/* Global */}
+                        <Dropdown 
+                           label="Style"
+                           options={STYLE_OPTIONS}
+                           value={style}
+                           onChange={(val) => setStyle(val as any)}
+                        />
+
+                        {/* Left Side */}
+                        <div className="border border-gray-200 dark:border-gray-700 rounded-xl p-4">
+                             <div className="flex items-center justify-between mb-3">
+                                 <span className="text-xs font-bold text-gray-500 uppercase">Left Label</span>
+                                 <label className="flex items-center gap-2 cursor-pointer">
+                                    <span className="text-xs text-gray-400">Show</span>
+                                    <input type="checkbox" checked={renderLeft} onChange={e => setRenderLeft(e.target.checked)} className="accent-anilist-blue"/>
+                                 </label>
+                             </div>
+                             
+                             <div className={`space-y-3 ${!renderLeft ? 'opacity-50 pointer-events-none' : ''}`}>
+                                 <input type="text" value={label} onChange={e => setLabel(e.target.value)} className="w-full bg-gray-50 dark:bg-anilist-dark border border-gray-300 dark:border-gray-700 rounded-lg p-2 text-sm" placeholder="Label Text" />
+                                 <div className="grid grid-cols-2 gap-3">
+                                    <ColorPicker color={leftColor} onChange={setLeftColor} label="BG" />
+                                    <ColorPicker color={leftTextColor} onChange={setLeftTextColor} label="Text" align="right" />
+                                 </div>
+                                 <StyleControls config={leftStyle} setConfig={setLeftStyle} />
+                             </div>
+                        </div>
+
+                         {/* Right Side */}
+                         <div className="border border-gray-200 dark:border-gray-700 rounded-xl p-4">
+                             <div className="flex items-center justify-between mb-3">
+                                 <span className="text-xs font-bold text-gray-500 uppercase">Right Message</span>
+                                 <label className="flex items-center gap-2 cursor-pointer">
+                                    <span className="text-xs text-gray-400">Show</span>
+                                    <input type="checkbox" checked={renderRight} onChange={e => setRenderRight(e.target.checked)} className="accent-anilist-blue"/>
+                                 </label>
+                             </div>
+                             
+                             <div className={`space-y-3 ${!renderRight ? 'opacity-50 pointer-events-none' : ''}`}>
+                                 <input type="text" value={message} onChange={e => setMessage(e.target.value)} className="w-full bg-gray-50 dark:bg-anilist-dark border border-gray-300 dark:border-gray-700 rounded-lg p-2 text-sm" placeholder="Message Text" />
+                                 <div className="grid grid-cols-2 gap-3">
+                                    <ColorPicker color={rightColor} onChange={setRightColor} label="BG" />
+                                    <ColorPicker color={rightTextColor} onChange={setRightTextColor} label="Text" align="right" />
+                                 </div>
+                                 <StyleControls config={rightStyle} setConfig={setRightStyle} />
+                             </div>
+                        </div>
+                    </div>
+                 </div>
+            </div>
+
+            <div className="md:col-span-5 space-y-6">
+                <div className="bg-white dark:bg-anilist-gray p-6 rounded-2xl shadow-lg border border-gray-200 dark:border-anilist-highlight">
+                   <h3 className="text-lg font-bold text-gray-800 dark:text-white mb-4">Integration</h3>
+                   <p className="text-sm text-gray-500 mb-4">Use this code on Github, Anilist, or any markdown file.</p>
+                   
+                   <div className="relative w-full mb-4">
+                      <textarea readOnly value={markdown} className="w-full h-32 bg-gray-900 text-green-400 font-mono text-xs p-3 rounded-lg border border-gray-800 outline-none resize-none break-all" />
+                      <button onClick={copyMarkdown} className="absolute top-2 right-2 bg-white/10 hover:bg-white/20 text-white p-2 rounded transition-colors backdrop-blur-sm">{copied ? <CheckIcon /> : <CopyIcon />}</button>
+                   </div>
+                   
+                   <p className="text-xs text-gray-400 italic">
+                       * This badge is static. It does not track stats. Use the Dynamic Pulse tab if you want a visitor counter.
+                   </p>
+                </div>
+            </div>
+        </div>
+    );
+};
+
+
+// --- DYNAMIC PULSE COMPONENT ---
+const DynamicPulse = () => {
   const { currentUser, isLoadingUser, logout, showToast } = useApp();
   const [authMode, setAuthMode] = useState<AuthMode>('guest');
   const [keyInput, setKeyInput] = useState('');
@@ -299,29 +508,9 @@ const Pulse = () => {
   const getIntegrationUrl = () => {
     if (!pulseData) return '';
     const origin = typeof window !== 'undefined' ? window.location.origin : 'https://profile-pulse-tau.vercel.app';
-    // Use the clean path without extension.
-    // The API now strips any .svg suffix if manually added by the user, ensuring the data remains consistent.
-    return `${origin}/api/pulse/${encodeURIComponent(pulseData.user_id)}`;
+    // Use the clean path with explicit .svg extension for better compatibility
+    return `${origin}/api/pulse/${encodeURIComponent(pulseData.user_id)}.svg`;
   };
-
-  // Helper Component for Styling Buttons
-  const StyleControls = ({ config, setConfig }: { config: TextStyleConfig, setConfig: React.Dispatch<React.SetStateAction<TextStyleConfig>> }) => (
-      <div className="flex flex-col gap-3">
-          <CustomSelect 
-             options={FONT_OPTIONS}
-             value={config.fontFamily}
-             onChange={(val) => setConfig({ ...config, fontFamily: val })}
-          />
-          <div className="flex bg-gray-50 dark:bg-anilist-dark border border-gray-300 dark:border-gray-700 rounded-lg overflow-hidden">
-              <button onClick={() => setConfig({ ...config, isBold: !config.isBold })} className={`flex-1 p-2 flex justify-center hover:bg-gray-200 dark:hover:bg-gray-600 transition-colors ${config.isBold ? 'bg-anilist-blue text-white hover:bg-anilist-blue' : 'text-gray-600 dark:text-gray-400'}`}><BoldIcon /></button>
-              <button onClick={() => setConfig({ ...config, isItalic: !config.isItalic })} className={`flex-1 p-2 flex justify-center hover:bg-gray-200 dark:hover:bg-gray-600 transition-colors border-l border-gray-200 dark:border-gray-700 ${config.isItalic ? 'bg-anilist-blue text-white hover:bg-anilist-blue' : 'text-gray-600 dark:text-gray-400'}`}><ItalicIcon /></button>
-              <button onClick={() => setConfig({ ...config, isUnderline: !config.isUnderline })} className={`flex-1 p-2 flex justify-center hover:bg-gray-200 dark:hover:bg-gray-600 transition-colors border-l border-gray-200 dark:border-gray-700 ${config.isUnderline ? 'bg-anilist-blue text-white hover:bg-anilist-blue' : 'text-gray-600 dark:text-gray-400'}`}><UnderlineIcon /></button>
-              <button onClick={() => setConfig({ ...config, isStrikethrough: !config.isStrikethrough })} className={`flex-1 p-2 flex justify-center hover:bg-gray-200 dark:hover:bg-gray-600 transition-colors border-l border-gray-200 dark:border-gray-700 ${config.isStrikethrough ? 'bg-anilist-blue text-white hover:bg-anilist-blue' : 'text-gray-600 dark:text-gray-400'}`}><StrikethroughIcon /></button>
-          </div>
-      </div>
-  );
-
-  // --- Render ---
 
   if (isLoading || isLoadingUser) {
     return (
@@ -419,45 +608,36 @@ const Pulse = () => {
   const integrationMarkdown = `[![Profile Pulse](${getIntegrationUrl()})](https://profile-pulse-tau.vercel.app)`;
 
   return (
-    <div className="w-full max-w-6xl mx-auto p-6 animate-fade-in-up relative">
-      
-      {/* Reset Confirmation Modal */}
-      <Modal 
-        isOpen={isResetModalOpen} 
-        onClose={() => setIsResetModalOpen(false)}
-        title="Reset Counter?"
-      >
-          <div className="bg-red-50 dark:bg-red-900/10 p-4 rounded-xl mb-6 border border-red-100 dark:border-red-900/30">
-              <p className="text-sm text-red-800 dark:text-red-200 font-medium">
-                  This action is irreversible.
-              </p>
-              <p className="text-xs text-red-600 dark:text-red-300 mt-1">
-                  Your total views and unique visitors will be set to 0.
-              </p>
-          </div>
-          <div className="flex gap-3">
-              <button onClick={() => setIsResetModalOpen(false)} className="flex-1 bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-300 font-bold py-3 rounded-xl transition-colors">
-                  Cancel
-              </button>
-              <button onClick={resetCounts} className="flex-1 bg-red-500 hover:bg-red-600 text-white font-bold py-3 rounded-xl shadow-lg shadow-red-500/20 transition-colors">
-                  Yes, Reset
-              </button>
-          </div>
-      </Modal>
+    <div className="grid grid-cols-1 md:grid-cols-12 gap-8 animate-fade-in-up">
+          <Modal 
+            isOpen={isResetModalOpen} 
+            onClose={() => setIsResetModalOpen(false)}
+            title="Reset Counter?"
+          >
+              <div className="bg-red-50 dark:bg-red-900/10 p-4 rounded-xl mb-6 border border-red-100 dark:border-red-900/30">
+                  <p className="text-sm text-red-800 dark:text-red-200 font-medium">
+                      This action is irreversible.
+                  </p>
+                  <p className="text-xs text-red-600 dark:text-red-300 mt-1">
+                      Your total views and unique visitors will be set to 0.
+                  </p>
+              </div>
+              <div className="flex gap-3">
+                  <button onClick={() => setIsResetModalOpen(false)} className="flex-1 bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-300 font-bold py-3 rounded-xl transition-colors">
+                      Cancel
+                  </button>
+                  <button onClick={resetCounts} className="flex-1 bg-red-500 hover:bg-red-600 text-white font-bold py-3 rounded-xl shadow-lg shadow-red-500/20 transition-colors">
+                      Yes, Reset
+                  </button>
+              </div>
+          </Modal>
 
-      <div className="flex items-center justify-between mb-8">
-        <div>
-          <h2 className="text-2xl font-bold text-gray-800 dark:text-white">{pulseData?.user_id}'s Pulse</h2>
-          <p className="text-sm text-gray-500">Manage your counter styles and integration.</p>
-        </div>
-        <button onClick={logout} className="text-red-400 hover:text-red-500 text-sm font-semibold">Logout</button>
-      </div>
-
-      <div className="grid grid-cols-1 md:grid-cols-12 gap-8">
-          {/* Editor */}
           <div className="md:col-span-7 space-y-6">
             <div className="bg-white dark:bg-anilist-gray p-6 rounded-2xl shadow-lg border border-gray-200 dark:border-anilist-highlight">
-              <h3 className="text-lg font-bold text-gray-800 dark:text-white mb-6 border-b border-gray-200 dark:border-gray-800 pb-4">Appearance</h3>
+              <div className="flex items-center justify-between mb-6 pb-4 border-b border-gray-200 dark:border-gray-800">
+                  <h3 className="text-lg font-bold text-gray-800 dark:text-white">{pulseData.user_id}'s Dashboard</h3>
+                  <button onClick={logout} className="text-red-400 hover:text-red-500 text-xs font-bold">Logout</button>
+              </div>
               
               <div className="mb-8 p-8 bg-grid-pattern bg-gray-100 dark:bg-[#0f1925] rounded-xl flex items-center justify-center min-h-[120px] border border-gray-300 dark:border-gray-700 overflow-x-auto">
                 <div 
@@ -557,7 +737,6 @@ const Pulse = () => {
                       onChange={e => setMinDigits(Math.min(10, Math.max(0, parseInt(e.target.value) || 0)))} 
                       className="w-full bg-gray-50 dark:bg-anilist-dark border border-gray-300 dark:border-gray-700 rounded-lg p-2.5 text-sm"
                     />
-                    <p className="text-xs text-gray-400 mt-1">If set to 3, "5" becomes "005".</p>
                 </div>
 
               </div>
@@ -577,7 +756,6 @@ const Pulse = () => {
             </div>
           </div>
 
-          {/* Right: Integration */}
           <div className="md:col-span-5 space-y-6">
              <div className="bg-white dark:bg-anilist-gray p-6 rounded-2xl shadow-lg border border-gray-200 dark:border-anilist-highlight">
               <h3 className="text-lg font-bold text-gray-800 dark:text-white mb-4">Integration</h3>
@@ -595,7 +773,6 @@ const Pulse = () => {
               </div>
             </div>
 
-            {/* Danger Zone */}
             <div className="bg-white dark:bg-anilist-gray p-6 rounded-2xl shadow-lg border border-red-200 dark:border-red-900/50">
                <h3 className="text-lg font-bold text-red-500 mb-4">Danger Zone</h3>
                <p className="text-xs text-gray-500 mb-4">Once you reset your counts, they cannot be recovered.</p>
@@ -605,6 +782,37 @@ const Pulse = () => {
             </div>
           </div>
       </div>
+  );
+};
+
+// --- MAIN WRAPPER ---
+
+const Pulse = () => {
+  const [activeTab, setActiveTab] = useState<'dynamic' | 'static'>('dynamic');
+
+  return (
+    <div className="w-full max-w-6xl mx-auto p-6">
+       
+       <div className="flex items-center justify-center mb-8">
+           <div className="bg-white dark:bg-anilist-gray p-1 rounded-xl shadow-lg border border-gray-200 dark:border-anilist-highlight inline-flex">
+                <button 
+                  onClick={() => setActiveTab('dynamic')}
+                  className={`flex items-center gap-2 px-6 py-2 rounded-lg text-sm font-bold transition-all ${activeTab === 'dynamic' ? 'bg-anilist-blue text-white shadow-md' : 'text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-anilist-dark'}`}
+                >
+                    <ActivityIcon />
+                    Dynamic Pulse
+                </button>
+                <button 
+                  onClick={() => setActiveTab('static')}
+                  className={`flex items-center gap-2 px-6 py-2 rounded-lg text-sm font-bold transition-all ${activeTab === 'static' ? 'bg-anilist-blue text-white shadow-md' : 'text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-anilist-dark'}`}
+                >
+                    <MinusIcon />
+                    Static Pulse
+                </button>
+           </div>
+       </div>
+
+       {activeTab === 'dynamic' ? <DynamicPulse /> : <StaticPulse />}
     </div>
   );
 };

@@ -37,6 +37,9 @@ const FONT_MAP: Record<string, string> = {
   'lobster': 'family=Lobster',
   'orbitron': 'family=Orbitron:wght@400;700',
   'vt323': 'family=VT323',
+  'chewy': 'family=Chewy',
+  'cinzel': 'family=Cinzel:wght@400;700',
+  'rye': 'family=Rye',
   'courier new': 'family=Courier+Prime', 
   'verdana': 'family=Open+Sans', 
   'trebuchet ms': 'family=Roboto', 
@@ -50,6 +53,9 @@ const SYSTEM_FALLBACKS: Record<string, string> = {
   'lobster': "'Brush Script MT', 'Comic Sans MS', cursive",
   'orbitron': "Verdana, Arial, sans-serif",
   'vt323': "'Courier New', Courier, monospace",
+  'chewy': "'Comic Sans MS', 'Marker Felt', sans-serif",
+  'cinzel': "Georgia, serif",
+  'rye': "Georgia, 'Times New Roman', serif",
   'courier new': "'Courier New', Courier, monospace",
   'verdana': "Verdana, Geneva, sans-serif",
   'trebuchet ms': "'Trebuchet MS', Helvetica, sans-serif",
@@ -85,7 +91,9 @@ const getFontMultiplier = (font: string) => {
     if (lower.includes('vt323')) return 0.9; 
     if (lower.includes('lobster')) return 0.9; 
     if (lower.includes('dancing')) return 0.85; 
-    if (lower.includes('brush')) return 0.85; 
+    if (lower.includes('chewy')) return 0.9; 
+    if (lower.includes('cinzel')) return 0.95; 
+    if (lower.includes('rye')) return 1.15; 
     
     // Standard Fallbacks
     if (lower.includes('courier') || lower.includes('mono') || lower.includes('console')) return 0.95; 
