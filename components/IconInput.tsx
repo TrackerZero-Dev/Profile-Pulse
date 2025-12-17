@@ -18,6 +18,7 @@ const IconInput: React.FC<IconInputProps> = ({ label, value, onChange }) => {
         fetchIconList().then(setAllIcons);
     }, []);
 
+    // Reset image error when value changes to try loading new slug
     useEffect(() => {
         setImgError(false);
     }, [value]);
@@ -35,17 +36,26 @@ const IconInput: React.FC<IconInputProps> = ({ label, value, onChange }) => {
     const handleInput = (e: React.ChangeEvent<HTMLInputElement>) => {
         const val = e.target.value;
         onChange(val);
-        setIsOpen(true);
         filterSuggestions(val);
+        setIsOpen(true);
+    };
+
+    const handleFocus = () => {
+        if (allIcons.length > 0) {
+            filterSuggestions(value);
+            setIsOpen(true);
+        }
     };
 
     const filterSuggestions = (val: string) => {
-        if (!val || allIcons.length === 0) {
-            setSuggestions([]);
-            return;
-        }
         const lowerVal = val.toLowerCase();
-        // Improved filtering: prioritized matches
+        // If empty, show first 20 popular/random icons, or nothing. 
+        // Let's show filtered list if val exists, else nothing to avoid huge list spam.
+        if (!val) {
+             setSuggestions([]); 
+             return;
+        }
+
         const filtered = allIcons
             .filter(i => i.title.toLowerCase().includes(lowerVal) || i.slug.includes(lowerVal))
             .sort((a, b) => {
@@ -66,28 +76,24 @@ const IconInput: React.FC<IconInputProps> = ({ label, value, onChange }) => {
     };
 
     return (
-        <div className="w-full relative z-20" ref={containerRef}>
+        // Dynamic Z-Index: When open, lift to z-50 to overlap siblings
+        <div className={`w-full relative ${isOpen ? 'z-50' : 'z-20'}`} ref={containerRef}>
             <label className="block text-xs font-bold text-gray-400 mb-1 uppercase">{label}</label>
             <div className="flex gap-2 relative">
                 <input 
                     type="text" 
                     value={value} 
                     onChange={handleInput}
-                    onFocus={() => {
-                        if (value) {
-                             filterSuggestions(value);
-                             setIsOpen(true);
-                        }
-                    }}
+                    onFocus={handleFocus}
                     placeholder="e.g. anilist"
                     className="w-full bg-gray-50 dark:bg-anilist-dark border border-gray-300 dark:border-gray-700 rounded-lg p-2 text-xs text-gray-900 dark:text-white focus:outline-none focus:border-anilist-blue transition-colors placeholder-gray-400"
                 />
                  {value && !imgError && (
-                    <div className="absolute right-2 top-1/2 -translate-y-1/2 w-4 h-4">
+                    <div className="absolute right-2 top-1/2 -translate-y-1/2 w-4 h-4 pointer-events-none">
                        <img 
                            src={`https://cdn.simpleicons.org/${value}`} 
                            alt="" 
-                           className="w-full h-full opacity-50" 
+                           className="w-full h-full opacity-70" 
                            onError={() => setImgError(true)} 
                         />
                     </div>
@@ -95,7 +101,7 @@ const IconInput: React.FC<IconInputProps> = ({ label, value, onChange }) => {
             </div>
 
             {isOpen && suggestions.length > 0 && (
-                <div className="absolute top-full left-0 w-full mt-1 bg-white dark:bg-anilist-gray border border-gray-200 dark:border-anilist-highlight rounded-lg shadow-xl z-50 max-h-48 overflow-y-auto animate-fade-in">
+                <div className="absolute top-full left-0 w-full mt-1 bg-white dark:bg-anilist-gray border border-gray-200 dark:border-anilist-highlight rounded-lg shadow-xl max-h-48 overflow-y-auto animate-fade-in">
                     {suggestions.map((icon) => (
                         <button
                             key={icon.slug}
@@ -114,8 +120,6 @@ const IconInput: React.FC<IconInputProps> = ({ label, value, onChange }) => {
                     ))}
                 </div>
             )}
-            
-            <a href="https://simpleicons.org/" target="_blank" rel="noreferrer" className="text-[10px] text-anilist-blue hover:underline mt-1 block">Find slugs on simpleicons.org</a>
         </div>
     );
 };

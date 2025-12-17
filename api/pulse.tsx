@@ -4,8 +4,10 @@ import { fetchIconSvg } from '../services/icons';
 
 export const config = { runtime: 'edge' };
 
+// Prefer Service Role Key for backend operations to bypass RLS on increments
 const supabaseUrl = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
-const supabaseKey = process.env.VITE_SUPABASE_ANON_KEY || process.env.SUPABASE_ANON_KEY;
+const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.VITE_SUPABASE_ANON_KEY || process.env.SUPABASE_ANON_KEY;
+
 const supabase = createClient(supabaseUrl!, supabaseKey!, {
   auth: { persistSession: false }
 });
@@ -45,7 +47,6 @@ export default async function handler(req: Request) {
       // STATIC PULSE LOGIC (No User Parameter)
       // -----------------------------------------------------------------------
       if (!user) {
-        // ... (Static logic remains the same)
         const p = url.searchParams;
         const parseBool = (key: string, def: boolean) => {
             const val = p.get(key);
@@ -119,7 +120,6 @@ export default async function handler(req: Request) {
           .single();
 
       if (fetchError || !pulseData) {
-          // If user doesn't exist or error, return error badge
            const errorSvg = generateBadgeSvg({
               label: 'Error', count: '404', style: 'flat', leftColor: '#000', rightColor: '#f00', leftTextColor: '#fff', rightTextColor: '#fff', minDigits: 0,
               leftStyle: { fontFamily: 'sans-serif', isBold: true, isItalic: false, isUnderline: false, isStrikethrough: false },
@@ -137,19 +137,16 @@ export default async function handler(req: Request) {
       const currentViews = pulseData.view_count || 0;
       const currentUnique = pulseData.unique_count || 0;
 
-      // Always increment views, increment unique if no cookie
       const nextViews = currentViews + 1;
       const nextUnique = isReturning ? currentUnique : currentUnique + 1;
 
-      // 3. Update DB
-      // We perform the update asynchronously but await it to ensure no race conditions on read-after-write if high concurrency 
-      // (though simple increment here is susceptible to race conditions without RPC/Atomic update, it is acceptable for this MVP).
+      // 3. Update DB using SERVICE_ROLE_KEY to bypass RLS if configured
       await supabase
         .from('pulses')
         .update({ view_count: nextViews, unique_count: nextUnique })
         .eq('username', user);
 
-      // 4. Generate Badge with NEW numbers
+      // 4. Generate Badge
       const label = pulseData.label ?? 'Profile Views';
       const count = pulseData.display_metric === 'visitors' ? nextUnique : nextViews;
       
@@ -196,14 +193,12 @@ export default async function handler(req: Request) {
       const responseHeaders = new Headers({
           'Content-Type': 'image/svg+xml',
           'Content-Length': svgBuffer.byteLength.toString(),
-          'Cache-Control': 'no-cache, no-store, must-revalidate', // Ensure fetch happens to increment
+          'Cache-Control': 'no-cache, no-store, must-revalidate',
           'Content-Disposition': 'inline; filename="pulse.svg"',
           'Vary': 'Cookie'
       });
 
-      // Set cookie if new visitor
       if (!isReturning) {
-          // Max age 24 hours (86400 seconds)
           responseHeaders.append('Set-Cookie', `${visitedKey}; Max-Age=86400; Path=/; SameSite=Lax`);
       }
 
@@ -214,7 +209,6 @@ export default async function handler(req: Request) {
 
   } catch (err: any) {
       console.error('Edge Function Error', err);
-      // Fallback Error SVG
       const errorSvg = generateBadgeSvg({
           label: 'Error', count: '!', style: 'flat', leftColor: '#000', rightColor: '#f00', leftTextColor: '#fff', rightTextColor: '#fff', minDigits: 0,
           leftStyle: { fontFamily: 'sans-serif', isBold: true, isItalic: false, isUnderline: false, isStrikethrough: false },

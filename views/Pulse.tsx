@@ -367,7 +367,6 @@ const DynamicPulse = () => {
         params.append('rightColor', rightColor);
         params.append('leftTextColor', leftTextColor);
         params.append('rightTextColor', rightTextColor);
-        params.append('minDigits', minDigits.toString());
         // Fonts
         params.append('leftFont', leftStyle.fontFamily);
         params.append('rightFont', rightStyle.fontFamily);
@@ -500,10 +499,14 @@ const DynamicPulse = () => {
           leftEnd: iconSvgs.le,
           rightStart: iconSvgs.rs,
           rightEnd: iconSvgs.re
-      }
+      },
+      // IMPORTANT: Enforce standalone mode to inject @import styles, ensuring preview matches width maps.
+      standalone: true
   };
 
-  const previewSvg = generateBadgeSvg(previewConfig);
+  // Strip XML header from standalone SVG for React rendering
+  const previewSvg = generateBadgeSvg(previewConfig).replace('<?xml version="1.0" encoding="UTF-8"?>', '');
+  
   const integrationUrl = getIntegrationUrl();
   const integrationMarkdown = `[![${localLabel}](${integrationUrl})](${typeof window !== 'undefined' ? window.location.origin : 'https://profile-pulse-tau.vercel.app'})`;
 
@@ -530,7 +533,7 @@ const DynamicPulse = () => {
                       {isStatic && <button onClick={() => setAuthMode('guest')} className="text-xs text-anilist-blue hover:underline">← Back</button>}
                       <h3 className="text-lg font-bold text-gray-800 dark:text-white">{isStatic ? 'Static Badge Generator' : `${pulseData?.user_id}'s Dashboard`}</h3>
                   </div>
-                  {!isStatic && <button onClick={logout} className="text-red-400 hover:text-red-500 text-xs font-bold">Logout</button>}
+                  {!isStatic && <button onClick={() => logout('/pulse')} className="text-red-400 hover:text-red-500 text-xs font-bold">Logout</button>}
               </div>
               
               <div className="mb-8 p-8 bg-grid-pattern bg-gray-100 dark:bg-[#0f1925] rounded-xl flex items-center justify-center min-h-[120px] border border-gray-300 dark:border-gray-700 overflow-x-auto">
@@ -552,15 +555,15 @@ const DynamicPulse = () => {
                 </div>
 
                 <div className="grid grid-cols-2 gap-4">
-                     {isStatic ? (
-                         <div className="w-full">
-                            <label className="block text-xs font-bold text-gray-500 uppercase mb-2">Right Text</label>
-                            <input type="text" value={staticMessage} onChange={e => setStaticMessage(e.target.value)} className="w-full bg-gray-50 dark:bg-anilist-dark border border-gray-300 dark:border-gray-700 rounded-lg p-2.5 text-sm text-gray-900 dark:text-white"/>
-                         </div>
-                     ) : (
+                     {/* Static text removed from here, Metric Dropdown remains for dynamic */}
+                     {!isStatic && (
                         <Dropdown label="Metric" options={METRIC_OPTIONS} value={localMetric} onChange={(val) => setLocalMetric(val as any)} />
                      )}
                      <Dropdown label="Style" options={STYLE_OPTIONS} value={localStyle} onChange={(val) => setLocalStyle(val as any)} />
+                </div>
+                
+                <div className="text-right">
+                    <a href="https://simpleicons.org/" target="_blank" rel="noreferrer" className="text-[10px] text-anilist-blue hover:underline">Find icon slugs on simpleicons.org</a>
                 </div>
 
                 {/* Left Side Settings */}
@@ -590,6 +593,12 @@ const DynamicPulse = () => {
                          <label className="flex items-center gap-2 cursor-pointer"><span className="text-xs text-gray-400">Show</span><input type="checkbox" checked={renderRight} onChange={e => setRenderRight(e.target.checked)} className="accent-anilist-blue"/></label>
                      </div>
                      <div className={`space-y-4 ${!renderRight ? 'opacity-50 pointer-events-none' : ''}`}>
+                         {isStatic && (
+                           <div>
+                               <label className="block text-xs font-bold text-gray-400 mb-1">Right Text</label>
+                               <input type="text" value={staticMessage} onChange={e => setStaticMessage(e.target.value)} className="w-full bg-gray-50 dark:bg-anilist-dark border border-gray-300 dark:border-gray-700 rounded-lg p-2 text-sm text-gray-900 dark:text-white" />
+                           </div>
+                         )}
                          <div className="grid grid-cols-2 gap-3"><ColorPicker color={rightColor} onChange={setRightColor} label="BG" /><ColorPicker color={rightTextColor} onChange={setRightTextColor} label="Text" align="right" /></div>
                          <div className="grid grid-cols-2 gap-3">
                              <IconInput label="Icon Start" value={iconRS} onChange={setIconRS} />
@@ -599,10 +608,12 @@ const DynamicPulse = () => {
                      </div>
                 </div>
 
-                <div>
-                    <label className="block text-xs font-bold text-gray-500 uppercase mb-2">Minimum Digits</label>
-                    <input type="number" min="0" max="10" value={minDigits} onChange={e => setMinDigits(Math.min(10, Math.max(0, parseInt(e.target.value) || 0)))} className="w-full bg-gray-50 dark:bg-anilist-dark border border-gray-300 dark:border-gray-700 rounded-lg p-2.5 text-sm text-gray-900 dark:text-white"/>
-                </div>
+                {!isStatic && (
+                  <div>
+                      <label className="block text-xs font-bold text-gray-500 uppercase mb-2">Minimum Digits</label>
+                      <input type="number" min="0" max="10" value={minDigits} onChange={e => setMinDigits(Math.min(10, Math.max(0, parseInt(e.target.value) || 0)))} className="w-full bg-gray-50 dark:bg-anilist-dark border border-gray-300 dark:border-gray-700 rounded-lg p-2.5 text-sm text-gray-900 dark:text-white"/>
+                  </div>
+                )}
               </div>
               
               {!isStatic && (

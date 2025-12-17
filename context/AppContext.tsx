@@ -14,7 +14,7 @@ interface AppContextType {
   toggleTheme: () => void;
   currentUser: AnilistUser | null;
   isLoadingUser: boolean;
-  logout: () => void;
+  logout: (redirectUrl?: string) => void;
   showToast: (message: string, type?: 'success' | 'error' | 'info') => void;
 }
 
@@ -74,11 +74,11 @@ export const AppProvider = ({ children }: { children?: ReactNode }) => {
     initAuth();
   }, []);
 
-  const logout = () => {
+  const logout = (redirectUrl: string = '/') => {
     localStorage.removeItem('anilist_token');
     localStorage.removeItem('pulse_access_key'); // Clear anonymous session as well
     setCurrentUser(null);
-    window.location.href = '/';
+    window.location.href = redirectUrl;
   };
 
   const showToast = (message: string, type: 'success' | 'error' | 'info' = 'info') => {
