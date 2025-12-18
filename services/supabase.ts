@@ -11,13 +11,17 @@ declare global {
   }
 }
 
-const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
-const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
+// Safer environment variable access
+const getEnv = (key: string) => {
+    if (typeof process !== 'undefined' && process.env && process.env[key]) return process.env[key];
+    if (import.meta.env && (import.meta.env as any)[key]) return (import.meta.env as any)[key];
+    return undefined;
+};
 
-export const supabase = createClient(
-  supabaseUrl || 'https://placeholder.supabase.co', 
-  supabaseAnonKey || 'placeholder'
-);
+const supabaseUrl = getEnv('VITE_SUPABASE_URL') || getEnv('SUPABASE_URL') || 'https://placeholder.supabase.co';
+const supabaseAnonKey = getEnv('VITE_SUPABASE_ANON_KEY') || getEnv('SUPABASE_ANON_KEY') || 'placeholder';
+
+export const supabase = createClient(supabaseUrl, supabaseAnonKey);
 
 export interface DB_Pulse {
   username: string;

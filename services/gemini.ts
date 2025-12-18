@@ -1,8 +1,6 @@
 
 import { GoogleGenAI, Type } from "@google/genai";
 
-const ai = new GoogleGenAI({ apiKey: process.env.API_KEY });
-
 export interface AuraTheme {
   lBg: string;
   rBg: string;
@@ -15,6 +13,14 @@ export interface AuraTheme {
 
 export const analyzeAura = async (avatarUrl: string): Promise<AuraTheme | null> => {
   try {
+    // Access process.env.API_KEY only when called to avoid top-level ReferenceErrors
+    const apiKey = typeof process !== 'undefined' ? process.env.API_KEY : (window as any).API_KEY;
+    if (!apiKey) {
+      console.error("Gemini API Key is missing");
+      return null;
+    }
+    
+    const ai = new GoogleGenAI({ apiKey });
     const response = await ai.models.generateContent({
       model: "gemini-3-flash-preview",
       contents: [

@@ -1,3 +1,4 @@
+
 // services/auth.ts
 
 // TODO: Replace with your Anilist Client ID
@@ -27,6 +28,20 @@ export const fetchAuthenticatedUser = async (token: string) => {
         avatar {
           large
         }
+        bannerImage
+        siteUrl
+        statistics {
+          anime {
+            count
+            minutesWatched
+            episodesWatched
+          }
+          manga {
+            count
+            chaptersRead
+            volumesRead
+          }
+        }
       }
     }
   `;
@@ -42,6 +57,10 @@ export const fetchAuthenticatedUser = async (token: string) => {
     });
     
     const data = await response.json();
+    if (data.errors) {
+        console.error("Auth Fetch Errors:", data.errors);
+        return null;
+    }
     return data.data.Viewer;
   } catch (e) {
     console.error(e);
