@@ -1,4 +1,4 @@
-
+// api/pulse.tsx
 import { createClient } from '@supabase/supabase-js';
 import { generateBadgeSvg } from '../services/badge';
 import { fetchIconSvg } from '../services/icons';
@@ -54,8 +54,22 @@ export default async function handler(req: Request) {
       const cleanFont = (f: string) => f.split(',')[0].replace(/['"]/g, '').trim();
 
       // STATIC PULSE LOGIC
+      // If no user is provided, or user is 'static', treat it as a customizable static badge
       if (!user || user === 'undefined' || user === 'static') {
         const p = url.searchParams;
+        
+        // If it's a completely bare request (no params at all), return a "System Healthy" badge
+        if (p.entries().next().done && (!user || user === 'undefined')) {
+            const svg = generateBadgeSvg({
+                label: 'Profile Pulse', count: 'Online', style: 'flat',
+                leftColor: '#151f2e', rightColor: '#3db4f2', leftTextColor: '#fff', rightTextColor: '#fff',
+                minDigits: 0, leftStyle: { fontFamily: 'Verdana', isBold: false, isItalic: false, isUnderline: false, isStrikethrough: false },
+                rightStyle: { fontFamily: 'Verdana', isBold: true, isItalic: false, isUnderline: false, isStrikethrough: false },
+                renderLeft: true, renderRight: true, standalone: true
+            });
+            return new Response(svg, { status: 200, headers: { 'Content-Type': 'image/svg+xml' } });
+        }
+
         const parseBool = (key: string, def: boolean) => {
             const val = p.get(key);
             if (val === 'true' || val === '1') return true;
@@ -143,7 +157,6 @@ export default async function handler(req: Request) {
       const updatePayload: any = { view_count: nextViews };
       if (isNewUnique) {
           updatePayload.unique_count = nextUnique;
-          // Log the visit for 24h tracking
           await supabase.from('pulse_visitors').insert({ 
               username: user, 
               ip_hash: ipHash 

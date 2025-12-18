@@ -63,7 +63,6 @@ const PRESET_THEMES = [
     { name: 'Monochrome', lBg: '#000000', rBg: '#ffffff', lTxt: '#ffffff', rTxt: '#000000', font: "'Courier New', Courier, monospace", style: 'flat' as const }
 ];
 
-// Added React import at the top and now StyleControls can correctly use React namespace types
 const StyleControls = ({ config, setConfig }: { config: TextStyleConfig, setConfig: React.Dispatch<React.SetStateAction<TextStyleConfig>> }) => (
     <div className="flex flex-col gap-3">
         <CustomSelect 
@@ -143,15 +142,12 @@ const Pulse = () => {
     if (isLoadingUser) return;
     if (currentUser) {
         setViewMode('dynamic');
-        // We need a key to select. Let's try finding by username first (this might fail if key not in memory)
         const persistedKey = localStorage.getItem('pulse_access_key');
         if (persistedKey) {
             loadPulseData(persistedKey, 'key');
         } else {
-             // Fallback: If logged in with Anilist but no key, search by username with public access (if allowed)
-             // But our new policy blocks this. So we must ask for key once or look it up via owner_anilist_id.
-             // For now, let's look for a key linked to this user's anilist name if we can't find one.
-             loadPulseData(currentUser.name, 'username');
+             // We used to look up by username here, but RLS blocks that now.
+             // We'll wait for the user to provide their key once.
         }
     }
   }, [currentUser, isLoadingUser]);
@@ -159,7 +155,6 @@ const Pulse = () => {
   const loadPulseData = async (id: string, type: 'username' | 'key') => {
     setIsLoading(true);
     try {
-      // The key is required for ALL selects now due to RLS
       const key = type === 'key' ? id : localStorage.getItem('pulse_access_key');
       
       const q = supabase.from('pulses').select('*', { 
@@ -173,7 +168,6 @@ const Pulse = () => {
       if (!error && data) {
         const m = mapRowToPulseData(data as DB_Pulse);
         setPulseData(m);
-        // Persist the key for session
         if (data.access_key) localStorage.setItem('pulse_access_key', data.access_key);
         
         const s = m.settings;
@@ -185,7 +179,6 @@ const Pulse = () => {
       } else if (type === 'key') {
           localStorage.removeItem('pulse_access_key');
           showToast('Invalid Access Key or unauthorized', 'error');
-          setViewMode('selection');
           setPulseData(null);
       }
     } catch (e) {
@@ -196,20 +189,17 @@ const Pulse = () => {
   const handleEnterDynamic = () => {
       const persistedKey = localStorage.getItem('pulse_access_key');
       setViewMode('dynamic');
-      if (persistedKey && !currentUser && !pulseData) {
+      if (persistedKey && !pulseData) {
           loadPulseData(persistedKey, 'key');
       }
   };
 
-  // Fixed React.FormEvent error by importing React
   const handleCreatePulse = async (e: React.FormEvent) => {
     e.preventDefault();
     const user = currentUser ? currentUser.name : createUsername;
     if (!user.trim()) return;
     setIsLoading(true); setCreationError('');
     try {
-        // Checking existence is tricky now since Select is locked. 
-        // We'll rely on DB unique constraints.
         const key = crypto.randomUUID();
         const { error } = await supabase.from('pulses').insert({ 
             username: user, 
@@ -291,7 +281,22 @@ const Pulse = () => {
   if (isLoadingUser) return <div className="flex items-center justify-center min-h-[60vh] animate-pulse"><div className="w-12 h-12 bg-anilist-blue rounded-full"></div></div>;
 
   if (viewMode === 'selection') {
-      const dynBadge = generateBadgeSvg({ label: 'Views', count: animCounter, style: 'flat', leftColor: '#555', rightColor: '#3db4f2', leftTextColor: '#fff', rightTextColor: '#fff', minDigits: 0, leftStyle: { fontFamily: 'Verdana', isBold: false, isItalic: false, isUnderline: false, isStrikethrough: false }, rightStyle: { fontFamily: 'Verdana', isBold: true, isItalic: false, isUnderline: false, isStrikethrough: false }, renderLeft: true, renderRight: true, standalone: true }).replace('<?xml version="1.0" encoding="UTF-8"?>', '');
+      const dynBadge = generateBadgeSvg({ 
+        label: Math.floor(animCounter / 5) % 2 === 0 ? 'Views' : 'Visitors', 
+        count: animCounter % 10, 
+        style: 'flat', 
+        leftColor: '#555', 
+        rightColor: '#3db4f2', 
+        leftTextColor: '#fff', 
+        rightTextColor: '#fff', 
+        minDigits: 0, 
+        leftStyle: { fontFamily: 'Verdana', isBold: false, isItalic: false, isUnderline: false, isStrikethrough: false }, 
+        rightStyle: { fontFamily: 'Verdana', isBold: true, isItalic: false, isUnderline: false, isStrikethrough: false }, 
+        renderLeft: true, 
+        renderRight: true, 
+        standalone: true 
+      }).replace('<?xml version="1.0" encoding="UTF-8"?>', '');
+
       const statBadge = generateBadgeSvg({ label: 'Hello', count: 'World', style: 'flat', leftColor: '#ff71ce', rightColor: '#01cdfe', leftTextColor: '#fff', rightTextColor: '#fff', minDigits: 0, leftStyle: { fontFamily: 'Verdana', isBold: false, isItalic: false, isUnderline: false, isStrikethrough: false }, rightStyle: { fontFamily: 'Verdana', isBold: true, isItalic: false, isUnderline: false, isStrikethrough: false }, renderLeft: true, renderRight: true, standalone: true }).replace('<?xml version="1.0" encoding="UTF-8"?>', '');
       return (
           <div className="max-w-4xl mx-auto py-16 px-6">
@@ -356,6 +361,9 @@ const Pulse = () => {
                               <input type="text" value={keyInput} onChange={e => setKeyInput(e.target.value)} placeholder="Enter Key..." className="w-full bg-gray-50 dark:bg-anilist-dark p-3 rounded-xl border border-gray-200 dark:border-gray-700 mb-4 outline-none focus:border-anilist-blue text-sm" />
                               <button type="submit" className="w-full bg-anilist-blue text-white font-bold py-3 rounded-xl">Access Dashboard</button>
                           </form>
+                          {currentUser && (
+                              <p className="mt-4 text-[10px] text-gray-400 italic text-center">Note: Your Pulse is protected by an Access Key for security. Please provide it to continue.</p>
+                          )}
                       </div>
                       <div className="text-center text-xs text-gray-400 font-bold uppercase tracking-widest">OR</div>
                       <div className="bg-white dark:bg-anilist-gray p-6 rounded-2xl border border-gray-200 dark:border-anilist-highlight">
