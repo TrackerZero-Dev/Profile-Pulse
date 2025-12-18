@@ -5,5 +5,25 @@
     { "source": "/pulse", "destination": "/pulse.html" },
     { "source": "/api/pulse.svg", "destination": "/api/pulse" },
     { "source": "/api/pulse/:user", "destination": "/api/pulse?user=:user" }
+  ],
+  "headers": [
+    {
+      "source": "/sitemap.xml",
+      "headers": [
+        {
+          "key": "Content-Type",
+          "value": "application/xml"
+        }
+      ]
+    },
+    {
+      "source": "/robots.txt",
+      "headers": [
+        {
+          "key": "Content-Type",
+          "value": "text/plain"
+        }
+      ]
+    }
   ]
 }
