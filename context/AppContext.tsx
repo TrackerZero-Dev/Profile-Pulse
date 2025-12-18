@@ -1,3 +1,4 @@
+
 import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
 import { AnilistUser } from '../services/anilist';
 import { getAuthTokenFromUrl, clearAuthHash, fetchAuthenticatedUser } from '../services/auth';
@@ -9,26 +10,45 @@ interface Toast {
   type: 'success' | 'error' | 'info';
 }
 
+interface AnonymousUser {
+    id: string;
+    name: string;
+    isAnonymous: true;
+    avatar: { large: string };
+    statistics?: any;
+}
+
+interface AccessKeyUser {
+    id: string;
+    name: string;
+    isAccessKey: true;
+    accessKey: string;
+    avatar: { large: string };
+    statistics?: any;
+}
+
 interface AppContextType {
   theme: 'light' | 'dark';
   toggleTheme: () => void;
-  currentUser: AnilistUser | null;
+  currentUser: AnilistUser | AnonymousUser | AccessKeyUser | null;
   isLoadingUser: boolean;
   logout: (redirectUrl?: string) => void;
   showToast: (message: string, type?: 'success' | 'error' | 'info') => void;
+  loginAsAnonymous: () => void;
 }
 
 const AppContext = createContext<AppContextType | undefined>(undefined);
 
+const GUEST_AVATAR = "https://s4.anilist.co/file/anilistcdn/user/avatar/large/default.png";
+
 export const AppProvider = ({ children }: { children?: ReactNode }) => {
   const [theme, setTheme] = useState<'dark' | 'light'>('dark');
-  const [currentUser, setCurrentUser] = useState<AnilistUser | null>(null);
+  const [currentUser, setCurrentUser] = useState<AnilistUser | AnonymousUser | AccessKeyUser | null>(null);
   const [isLoadingUser, setIsLoadingUser] = useState(true);
   const [toasts, setToasts] = useState<Toast[]>([]);
 
   // Theme Logic
   useEffect(() => {
-    // Check local storage or system preference
     const savedTheme = localStorage.getItem('theme') as 'dark' | 'light';
     if (savedTheme) {
       setTheme(savedTheme);
@@ -46,12 +66,21 @@ export const AppProvider = ({ children }: { children?: ReactNode }) => {
 
   const toggleTheme = () => setTheme(prev => prev === 'dark' ? 'light' : 'dark');
 
+  const loginAsAnonymous = () => {
+      setCurrentUser({
+          id: 'guest',
+          name: 'guest',
+          isAnonymous: true,
+          avatar: { large: GUEST_AVATAR }
+      });
+      showToast('Static Mode Active', 'info');
+  };
+
   // Auth Logic
   useEffect(() => {
     const initAuth = async () => {
       let token = localStorage.getItem('anilist_token');
       
-      // Check URL for callback
       const urlToken = getAuthTokenFromUrl();
       if (urlToken) {
         token = urlToken;
@@ -64,11 +93,27 @@ export const AppProvider = ({ children }: { children?: ReactNode }) => {
         if (user) {
           setCurrentUser(user as unknown as AnilistUser);
         } else {
-          // Token invalid
           localStorage.removeItem('anilist_token');
+          checkAccessKey();
         }
+      } else {
+          checkAccessKey();
       }
       setIsLoadingUser(false);
+    };
+
+    const checkAccessKey = () => {
+        const keyUser = localStorage.getItem('pulse_access_user');
+        const keyVal = localStorage.getItem('pulse_access_key');
+        if (keyUser && keyVal) {
+            setCurrentUser({
+                id: keyUser,
+                name: keyUser,
+                isAccessKey: true,
+                accessKey: keyVal,
+                avatar: { large: GUEST_AVATAR }
+            });
+        }
     };
 
     initAuth();
@@ -76,7 +121,8 @@ export const AppProvider = ({ children }: { children?: ReactNode }) => {
 
   const logout = (redirectUrl: string = '/') => {
     localStorage.removeItem('anilist_token');
-    localStorage.removeItem('pulse_access_key'); // Clear anonymous session as well
+    localStorage.removeItem('pulse_access_user');
+    localStorage.removeItem('pulse_access_key');
     setCurrentUser(null);
     window.location.href = redirectUrl;
   };
@@ -92,9 +138,8 @@ export const AppProvider = ({ children }: { children?: ReactNode }) => {
   };
 
   return (
-    <AppContext.Provider value={{ theme, toggleTheme, currentUser, isLoadingUser, logout, showToast }}>
+    <AppContext.Provider value={{ theme, toggleTheme, currentUser, isLoadingUser, logout, showToast, loginAsAnonymous }}>
       {children}
-      {/* Toast Container */}
       <div className="fixed bottom-4 right-4 z-[100] flex flex-col gap-2 pointer-events-none">
         {toasts.map(toast => (
           <div 

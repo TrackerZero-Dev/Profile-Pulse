@@ -1,3 +1,4 @@
+
 import React, { useState, useRef, useEffect } from 'react';
 
 interface Option {
@@ -30,16 +31,16 @@ const Dropdown: React.FC<DropdownProps> = ({ options, value, onChange, label }) 
 
   return (
     <div className="relative w-full" ref={containerRef}>
-      {label && <label className="block text-xs font-bold text-gray-500 uppercase mb-2">{label}</label>}
+      {label && <label className="block text-[9px] font-black text-gray-400 uppercase mb-1.5 tracking-wider">{label}</label>}
       <button 
         type="button"
         onClick={() => setIsOpen(!isOpen)}
-        className="w-full bg-gray-50 dark:bg-anilist-dark border border-gray-300 dark:border-gray-700 rounded-lg p-2.5 text-sm flex items-center justify-between transition-colors hover:border-anilist-blue text-left focus:outline-none focus:ring-2 focus:ring-anilist-blue/50"
+        className="w-full bg-gray-50 dark:bg-anilist-dark border border-gray-300 dark:border-gray-700 rounded-lg p-2.5 text-xs flex items-center justify-between transition-all hover:border-anilist-blue text-left focus:outline-none focus:ring-1 focus:ring-anilist-blue/40"
       >
-        <span className="truncate text-gray-800 dark:text-gray-200 font-medium">{selectedOption.label}</span>
+        <span className="truncate text-gray-800 dark:text-gray-200 font-bold">{selectedOption.label}</span>
         <svg 
           xmlns="http://www.w3.org/2000/svg" 
-          width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"
+          width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"
           className={`text-gray-400 ml-2 transition-transform duration-200 ${isOpen ? 'transform rotate-180' : ''}`}
         >
           <polyline points="6 9 12 15 18 9"></polyline>
@@ -47,7 +48,7 @@ const Dropdown: React.FC<DropdownProps> = ({ options, value, onChange, label }) 
       </button>
 
       {isOpen && (
-        <div className="absolute top-full left-0 w-full mt-1 bg-white dark:bg-anilist-gray border border-gray-200 dark:border-anilist-highlight rounded-lg shadow-xl z-50 max-h-60 overflow-y-auto animate-fade-in">
+        <div className="absolute top-full left-0 w-full mt-1 bg-white dark:bg-anilist-gray border border-gray-200 dark:border-anilist-highlight rounded-xl shadow-2xl z-50 max-h-60 overflow-y-auto animate-fade-in custom-scrollbar">
           {options.map((option) => (
             <button
               key={option.value}
@@ -55,15 +56,17 @@ const Dropdown: React.FC<DropdownProps> = ({ options, value, onChange, label }) 
                 onChange(option.value);
                 setIsOpen(false);
               }}
-              className={`w-full text-left px-4 py-3 text-sm hover:bg-gray-100 dark:hover:bg-anilist-highlight transition-colors flex items-center justify-between
-                ${option.value === value ? 'bg-blue-50 dark:bg-blue-900/20 text-anilist-blue font-bold' : 'text-gray-700 dark:text-gray-200'}
+              className={`w-full text-left px-4 py-3 text-xs hover:bg-gray-50 dark:hover:bg-anilist-highlight transition-colors flex items-center justify-between
+                ${option.value === value ? 'bg-blue-50 dark:bg-blue-900/10 text-anilist-blue font-black' : 'text-gray-600 dark:text-gray-300'}
               `}
             >
               <span>{option.label}</span>
               {option.value === value && (
-                <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
-                  <polyline points="20 6 9 17 4 12"></polyline>
-                </svg>
+                <div className="text-anilist-blue scale-90">
+                  <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round">
+                    <polyline points="20 6 9 17 4 12"></polyline>
+                  </svg>
+                </div>
               )}
             </button>
           ))}
