@@ -13,19 +13,27 @@ export interface TextStyle {
 export interface BadgeConfig {
   label: string;
   count: number | string;
-  secondaryCount?: string | number; // For carousel
-  style: 'flat' | 'plastic' | 'gold';
+  style: 'flat' | 'plastic';
   leftColor: string;
   rightColor: string;
   leftTextColor: string;
   rightTextColor: string;
   minDigits: number;
+  
   leftStyle: TextStyle;
   rightStyle: TextStyle;
+  
   renderLeft: boolean;
   renderRight: boolean;
+  
   standalone?: boolean;
-  isCarousel?: boolean;
+
+  // Cycle Props
+  isCycle?: boolean;
+  secondLabel?: string;
+  secondCount?: number | string;
+  cycleInterval?: number;
+
   logos?: {
       leftStart?: string;
       leftEnd?: string;
@@ -33,6 +41,23 @@ export interface BadgeConfig {
       rightEnd?: string;
   };
 }
+
+const GOOGLE_FONTS_BASE = "https://fonts.googleapis.com/css2";
+const FONT_MAP: Record<string, string> = {
+  'bangers': 'family=Bangers',
+  'creepster': 'family=Creepster',
+  'dancing script': 'family=Dancing+Script:wght@400;700',
+  'lobster': 'family=Lobster',
+  'orbitron': 'family=Orbitron:wght@400;700',
+  'vt323': 'family=VT323',
+  'chewy': 'family=Chewy',
+  'cinzel': 'family=Cinzel:wght@400;700',
+  'rye': 'family=Rye',
+  'press start 2p': 'family=Press+Start+2P',
+  'courier new': 'family=Courier+Prime:wght@400;700', 
+  'verdana': 'family=Open+Sans:wght@400;700', 
+  'trebuchet ms': 'family=Roboto:wght@400;700', 
+};
 
 const SYSTEM_FALLBACKS: Record<string, string> = {
   'bangers': "Impact, 'Comic Sans MS', sans-serif",
@@ -51,125 +76,220 @@ const SYSTEM_FALLBACKS: Record<string, string> = {
 };
 
 const calculateTextWidth = (text: string, fontFamily: string, isBold: boolean, fontSize: number): number => {
-    if (!text) return 0;
-    const rawName = (fontFamily || 'verdana').toLowerCase();
+    const rawName = fontFamily.toLowerCase();
     let fontKey = 'verdana'; 
+
     for (const key of Object.keys(FONT_DATA)) {
         if (rawName.includes(key)) {
             fontKey = key;
             break;
         }
     }
-    
-    let metric = FONT_DATA[fontKey] || FONT_DATA['verdana'];
+
+    let metric = FONT_DATA[fontKey];
     let usingBoldMetric = false;
+
     if (isBold && FONT_DATA_BOLD[fontKey]) {
         metric = FONT_DATA_BOLD[fontKey];
         usingBoldMetric = true;
     }
     
-    const upm = metric?.upm || 1000;
-    const scale = fontSize / upm;
+    const scale = fontSize / metric.upm;
     let totalFontUnits = 0;
+
     for (let i = 0; i < text.length; i++) {
         const char = text[i];
-        let w = metric?.widths?.[char];
-        if (w === undefined) w = metric?.widths?.[char.toLowerCase()];
-        if (w === undefined) w = metric?.defaultWidth || 400;
+        let w = metric.widths[char];
+        if (w === undefined) w = metric.widths[char.toLowerCase()];
+        if (w === undefined) w = metric.defaultWidth;
         totalFontUnits += w;
     }
+
     let pixelWidth = totalFontUnits * scale;
-    if (isBold && !usingBoldMetric && fontKey !== 'vt323') pixelWidth = pixelWidth * 1.12;
-    return Math.round(pixelWidth) || 1;
+    if (isBold && !usingBoldMetric) pixelWidth *= 1.1;
+    return Math.round(pixelWidth);
+};
+
+const generateFontCss = (fonts: string[]) => {
+    const imports = new Set<string>();
+    fonts.forEach(f => {
+        const clean = f.split(',')[0].replace(/['"]/g, '').trim().toLowerCase();
+        let mapKey = clean;
+        if (!FONT_MAP[clean]) {
+             for (const key of Object.keys(FONT_MAP)) {
+                if (clean.includes(key)) {
+                    mapKey = key;
+                    break;
+                }
+            }
+        }
+        if (FONT_MAP[mapKey]) {
+            const url = `${GOOGLE_FONTS_BASE}?${FONT_MAP[mapKey]}&display=block`.replace(/&/g, '&amp;');
+            imports.add(url);
+        }
+    });
+    return Array.from(imports).map(url => `@import url('${url}');`).join('\n');
+};
+
+const formatIcon = (svgContent: string | undefined, x: number, y: number, color?: string) => {
+    if (!svgContent) return '';
+    const contentMatch = svgContent.match(/<svg[^>]*>([\s\S]*?)<\/svg>/i);
+    const content = contentMatch ? contentMatch[1] : svgContent;
+    return `
+      <svg x="${x}" y="${y}" width="14" height="14" viewBox="0 0 24 24" fill="${color || 'currentColor'}">
+        ${content}
+      </svg>
+    `;
 };
 
 export const generateBadgeSvg = (config: BadgeConfig): string => {
-  const { label, count, secondaryCount, style, leftColor, rightColor, leftTextColor, rightTextColor, minDigits, leftStyle, rightStyle, renderLeft, renderRight, standalone, isCarousel, logos } = config;
-  
-  const fmt = (c: any) => {
-    let t = (c ?? 0).toString();
-    return minDigits > 1 ? t.padStart(minDigits, '0') : t;
-  }
-
-  const primaryTxt = fmt(count);
-  const secondaryTxt = secondaryCount !== undefined ? fmt(secondaryCount) : '';
-  const labelText = label ?? 'Pulse';
+  const { 
+    label, count, style, 
+    leftColor, rightColor, 
+    leftTextColor, rightTextColor, 
+    minDigits,
+    leftStyle, rightStyle,
+    renderLeft, renderRight,
+    standalone,
+    isCycle, secondLabel, secondCount, cycleInterval = 5,
+    logos
+  } = config;
   
   const fontSize = 11;
-  const paddingX = 7;
-
-  const leftTextWidth = calculateTextWidth(labelText, leftStyle?.fontFamily || 'Verdana', !!leftStyle?.isBold, fontSize);
-  const labelWidth = renderLeft ? leftTextWidth + (paddingX * 2) : 0;
-  
-  const count1Width = calculateTextWidth(primaryTxt, rightStyle?.fontFamily || 'Verdana', !!rightStyle?.isBold, fontSize);
-  const count2Width = secondaryTxt ? calculateTextWidth(secondaryTxt, rightStyle?.fontFamily || 'Verdana', !!rightStyle?.isBold, fontSize) : 0;
-  const rightTextWidth = Math.max(count1Width, count2Width);
-  const countWidth = renderRight ? rightTextWidth + (paddingX * 2) : 0;
-
-  const totalWidth = Math.max(labelWidth + countWidth, 1);
+  const paddingX = 10;
+  const iconSize = 14;
+  const iconPadding = 3;
   const height = 20;
+  const logoY = 3;
 
-  const getTextProps = (text: string, centerX: number, styleConfig: TextStyle, color: string, id?: string) => {
-      const weight = styleConfig?.isBold ? 'bold' : 'normal';
-      const rawFont = styleConfig?.fontFamily || 'Verdana';
-      const font = rawFont.split(',')[0].replace(/['"]/g, '').trim();
-      const fallback = SYSTEM_FALLBACKS[font.toLowerCase()] || 'sans-serif';
-      return `<text ${id ? `id="${id}"` : ''} x="${centerX}" y="14" fill="${color}" text-anchor="middle" font-family="${font}, ${fallback}" font-weight="${weight}" font-size="${fontSize}">${text}</text>`;
+  const getPaddedCount = (num: number | string) => {
+    const txt = num.toString();
+    return minDigits > 1 ? txt.padStart(minDigits, '0') : txt;
   };
 
-  const carouselCss = isCarousel ? `
-    @keyframes carousel {
-      0%, 45% { opacity: 1; transform: translateY(0); }
-      50%, 95% { opacity: 0; transform: translateY(-5px); }
-      100% { opacity: 1; }
+  const countText1 = getPaddedCount(count);
+  const countText2 = isCycle ? getPaddedCount(secondCount || 0) : '';
+
+  const calcStateWidths = (lbl: string, val: string) => {
+    const lTextW = calculateTextWidth(lbl, leftStyle.fontFamily, leftStyle.isBold, fontSize);
+    let lContentW = lTextW;
+    if (logos?.leftStart) lContentW += (iconSize + iconPadding);
+    if (logos?.leftEnd) lContentW += (iconSize + iconPadding);
+    const lW = renderLeft ? lContentW + (paddingX * 2) : 0;
+
+    const rTextW = calculateTextWidth(val, rightStyle.fontFamily, rightStyle.isBold, fontSize);
+    let rContentW = rTextW;
+    if (logos?.rightStart) rContentW += (iconSize + iconPadding);
+    if (logos?.rightEnd) rContentW += (iconSize + iconPadding);
+    const rW = renderRight ? rContentW + (paddingX * 2) : 0;
+
+    return { labelWidth: lW, countWidth: rW, leftTextWidth: lTextW, rightTextWidth: rTextW };
+  };
+
+  const state1 = calcStateWidths(label, countText1);
+  const state2 = isCycle ? calcStateWidths(secondLabel || '', countText2) : state1;
+
+  const labelWidth = Math.max(state1.labelWidth, state2.labelWidth);
+  const countWidth = Math.max(state1.countWidth, state2.countWidth);
+  const totalWidth = labelWidth + countWidth;
+
+  const fmtColor = (c: string) => {
+    if (!c || c === 'transparent') return 'transparent';
+    return c.startsWith('#') ? c : `#${c}`;
+  };
+
+  const lBg = fmtColor(leftColor);
+  const rBg = fmtColor(rightColor);
+  const lTxt = fmtColor(leftTextColor);
+  const rTxt = fmtColor(rightTextColor);
+
+  const getTextElement = (text: string, centerX: number, styleConfig: TextStyle, color: string, className?: string) => {
+      const weight = styleConfig.isBold ? 'bold' : 'normal';
+      const style = styleConfig.isItalic ? 'italic' : 'normal';
+      let decoration = '';
+      if (styleConfig.isUnderline && styleConfig.isStrikethrough) decoration = 'underline line-through';
+      else if (styleConfig.isUnderline) decoration = 'underline';
+      else if (styleConfig.isStrikethrough) decoration = 'line-through';
+      
+      const safeFont = styleConfig.fontFamily.split(',')[0].replace(/['"]/g, '').trim();
+      const fallback = SYSTEM_FALLBACKS[safeFont.toLowerCase()] || 'sans-serif';
+      
+      return `<text x="${centerX}" y="14" fill="${color}" class="${className || ''}" text-decoration="${decoration}" text-anchor="middle" font-family="'${safeFont}', ${fallback}" font-weight="${weight}" font-style="${style}" font-size="${fontSize}">${text}</text>`;
+  };
+
+  const renderSide = (lbl: string, val: string, s: typeof state1, className: string) => {
+    let group = `<g class="${className}">`;
+    if (renderLeft) {
+        let cursorX = paddingX; 
+        if (logos?.leftStart) {
+            group += formatIcon(logos.leftStart, cursorX, logoY, lTxt);
+            cursorX += (iconSize + iconPadding);
+        }
+        group += getTextElement(lbl, cursorX + (s.leftTextWidth / 2), leftStyle, lTxt);
+        cursorX += s.leftTextWidth;
+        if (logos?.leftEnd) group += formatIcon(logos.leftEnd, cursorX + iconPadding, logoY, lTxt);
     }
-    @keyframes carouselInv {
-      0%, 45% { opacity: 0; transform: translateY(5px); }
-      50%, 95% { opacity: 1; transform: translateY(0); }
-      100% { opacity: 0; }
+    if (renderRight) {
+        let cursorX = labelWidth + paddingX; 
+        if (logos?.rightStart) {
+            group += formatIcon(logos.rightStart, cursorX, logoY, rTxt);
+            cursorX += (iconSize + iconPadding);
+        }
+        group += getTextElement(val, cursorX + (s.rightTextWidth / 2), rightStyle, rTxt);
+        cursorX += s.rightTextWidth;
+        if (logos?.rightEnd) group += formatIcon(logos.rightEnd, cursorX + iconPadding, logoY, rTxt);
     }
-    #count1 { animation: carousel 10s infinite; }
-    #count2 { animation: carouselInv 10s infinite; opacity: 0; }
+    group += `</g>`;
+    return group;
+  };
+
+  // Logic for character reveal:
+  // We reveal the left part then the right part.
+  // We approximate character count as steps for the mask.
+  const charCount1 = label.length + countText1.length;
+  const charCount2 = (secondLabel?.length || 0) + countText2.length;
+
+  const cycleStyles = isCycle ? `
+    @keyframes typing1 { 
+        0% { clip-path: inset(0 100% 0 0); opacity: 1; }
+        15% { clip-path: inset(0 0% 0 0); opacity: 1; }
+        35% { clip-path: inset(0 0% 0 0); opacity: 1; }
+        45% { clip-path: inset(0 100% 0 0); opacity: 1; }
+        50%, 100% { clip-path: inset(0 100% 0 0); opacity: 0; }
+    }
+    @keyframes typing2 { 
+        0%, 50% { clip-path: inset(0 100% 0 0); opacity: 0; }
+        55% { clip-path: inset(0 100% 0 0); opacity: 1; }
+        65% { clip-path: inset(0 0% 0 0); opacity: 1; }
+        85% { clip-path: inset(0 0% 0 0); opacity: 1; }
+        95% { clip-path: inset(0 100% 0 0); opacity: 1; }
+        100% { clip-path: inset(0 100% 0 0); opacity: 1; }
+    }
+    .state-1 { animation: typing1 ${cycleInterval}s steps(${charCount1}) infinite; }
+    .state-2 { animation: typing2 ${cycleInterval}s steps(${charCount2}) infinite; }
   ` : '';
 
-  const goldCss = style === 'gold' ? `
-    @keyframes shine { 
-        from { transform: translateX(-100%); } 
-        to { transform: translateX(100%); } 
-    }
-    .gold-shine { animation: shine 3s infinite linear; }
-  ` : '';
-
-  let rightGroup = '';
-  if (renderRight) {
-      const textCenterX = labelWidth + (countWidth / 2);
-      rightGroup += getTextProps(primaryTxt, textCenterX, rightStyle, rightTextColor, isCarousel ? 'count1' : undefined);
-      if (isCarousel) rightGroup += getTextProps(secondaryTxt, textCenterX, rightStyle, rightTextColor, 'count2');
-  }
+  const fontCss = standalone ? generateFontCss([leftStyle.fontFamily, rightStyle.fontFamily]) : '';
 
   const svg = `
     <svg width="${totalWidth}" height="${height}" xmlns="http://www.w3.org/2000/svg">
-      <style>${carouselCss}${goldCss}</style>
       <defs>
-        <linearGradient id="plastic" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stop-color="#fff" stop-opacity=".7"/>
-          <stop offset=".1" stop-color="#fff" stop-opacity=".1"/>
-          <stop offset=".9" stop-color="#000" stop-opacity=".1"/>
-          <stop offset="1" stop-color="#000" stop-opacity=".5"/>
-        </linearGradient>
-        <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0%" stop-color="#BF953F" />
-          <stop offset="25%" stop-color="#FCF6BA" />
-          <stop offset="50%" stop-color="#B38728" />
-          <stop offset="75%" stop-color="#FBF5B7" />
-          <stop offset="100%" stop-color="#AA771C" />
-        </linearGradient>
+        <style>
+          ${fontCss}
+          ${cycleStyles}
+          text { text-rendering: geometricPrecision; }
+        </style>
+        ${style === 'plastic' ? `
+        <linearGradient id="b" x2="0" y2="100%"><stop offset="0" stop-color="#bbb" stop-opacity=".1"/><stop offset="1" stop-opacity=".1"/></linearGradient>
+        <mask id="a"><rect width="${totalWidth}" height="${height}" rx="3" fill="#fff"/></mask>` : ''}
       </defs>
-      <rect width="${labelWidth}" height="${height}" fill="${leftColor || '#555'}"/>
-      <rect x="${labelWidth}" width="${countWidth}" height="${height}" fill="${style === 'gold' ? 'url(#gold)' : (rightColor || '#3db4f2')}"/>
-      ${style === 'plastic' ? `<rect width="${totalWidth}" height="${height}" fill="url(#plastic)"/>` : ''}
-      <g>${renderLeft ? getTextProps(labelText, labelWidth/2, leftStyle, leftTextColor) : ''}</g>
-      <g>${rightGroup}</g>
+      <g ${style === 'plastic' ? 'mask="url(#a)"' : ''}>
+        ${renderLeft ? `<rect width="${labelWidth}" height="${height}" fill="${lBg}"/>` : ''}
+        ${renderRight ? `<rect x="${labelWidth}" width="${countWidth}" height="${height}" fill="${rBg}"/>` : ''}
+        ${style === 'plastic' ? `<rect width="${totalWidth}" height="${height}" fill="url(#b)"/>` : ''}
+      </g>
+      ${renderSide(label, countText1, state1, isCycle ? 'state-1' : '')}
+      ${isCycle ? renderSide(secondLabel || '', countText2, state2, 'state-2') : ''}
     </svg>
   `;
 

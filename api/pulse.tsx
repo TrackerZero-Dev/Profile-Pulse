@@ -12,58 +12,185 @@ const supabase = createClient(supabaseUrl!, supabaseKey!, {
   auth: { persistSession: false }
 });
 
+const SAFE_COLUMNS = `
+  username, view_count, unique_count, label, style, display_metric, min_digits, cycle_interval,
+  left_color, right_color, color, left_text_color, right_text_color,
+  left_font_family, right_font_family,
+  left_is_bold, left_is_italic, left_is_underline, left_is_strikethrough,
+  right_is_bold, right_is_italic, right_is_underline, right_is_strikethrough,
+  render_left, render_right,
+  left_icon_start, left_icon_end, right_icon_start, right_icon_end
+`;
+
+async function hashIp(ip: string, salt: string): Promise<string> {
+  const msgUint8 = new TextEncoder().encode(ip + salt);
+  const hashBuffer = await crypto.subtle.digest('SHA-256', msgUint8);
+  const hashArray = Array.from(new Uint8Array(hashBuffer));
+  return hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
+}
+
 export default async function handler(req: Request) {
   try {
       const url = new URL(req.url);
       let user = url.searchParams.get('user');
-      user = user ? decodeURIComponent(user).replace(/\.svg$/i, '') : 'static';
 
-      const { data: pulseData } = await supabase.from('pulses').select('*').eq('username', user).single();
+      const resolveIcons = async (lStart?: string | null, lEnd?: string | null, rStart?: string | null, rEnd?: string | null) => {
+          const promises = [
+              lStart ? fetchIconSvg(lStart) : Promise.resolve(undefined),
+              lEnd ? fetchIconSvg(lEnd) : Promise.resolve(undefined),
+              rStart ? fetchIconSvg(rStart) : Promise.resolve(undefined),
+              rEnd ? fetchIconSvg(rEnd) : Promise.resolve(undefined),
+          ];
+          const [ls, le, rs, re] = await Promise.all(promises);
+          return { leftStart: ls || undefined, leftEnd: le || undefined, rightStart: rs || undefined, rightEnd: re || undefined };
+      };
 
-      if (!pulseData) return new Response('Not Found', { status: 404 });
+      const cleanFont = (f: string) => f.split(',')[0].replace(/['"]/g, '').trim();
 
-      // Privacy Logic
-      const mode = pulseData.privacy_mode || 'unique';
-      let nextViews = pulseData.view_count || 0;
-      let nextUnique = pulseData.unique_count || 0;
+      // STATIC PULSE LOGIC
+      if (!user || user === 'undefined' || user === 'static') {
+        const p = url.searchParams;
+        const parseBool = (key: string, def: boolean) => {
+            const val = p.get(key);
+            if (val === 'true' || val === '1') return true;
+            if (val === 'false' || val === '0') return false;
+            return def;
+        };
+        const parseStr = (key: string, def: string) => {
+            const val = p.get(key);
+            return val ? decodeURIComponent(val) : def;
+        };
+        const parseColor = (raw: string | null, def: string) => {
+            if (!raw) return def;
+            const val = decodeURIComponent(raw).trim();
+            return /^[0-9a-fA-F]{3,8}$/.test(val) ? `#${val}` : val;
+        };
 
-      if (mode !== 'ghost') {
-          const cookies = req.headers.get('cookie') || '';
-          const visitedKey = `pulse_v_${user}`;
-          const isReturning = cookies.includes(visitedKey);
-          
-          nextViews += 1;
-          if (!isReturning) nextUnique += 1;
+        const logos = await resolveIcons(p.get('lIconS'), p.get('lIconE'), p.get('rIconS'), p.get('rIconE'));
 
-          // Background update
-          supabase.from('pulses').update({ view_count: nextViews, unique_count: nextUnique }).eq('username', user);
+        const svgString = generateBadgeSvg({
+            label: parseStr('label', 'Pulse'),
+            count: parseStr('message', 'Badge'),
+            style: (parseStr('style', 'flat') as 'flat' | 'plastic'),
+            leftColor: parseColor(p.get('leftColor'), '#555555'),
+            rightColor: parseColor(p.get('rightColor'), '#3db4f2'),
+            leftTextColor: parseColor(p.get('leftTextColor'), '#ffffff'),
+            rightTextColor: parseColor(p.get('rightTextColor'), '#ffffff'),
+            minDigits: parseInt(p.get('minDigits') || '0'),
+            leftStyle: {
+                fontFamily: cleanFont(parseStr('leftFont', 'Verdana')),
+                isBold: parseBool('leftBold', false),
+                isItalic: parseBool('leftItalic', false),
+                isUnderline: parseBool('leftUnderline', false),
+                isStrikethrough: parseBool('leftStrike', false)
+            },
+            rightStyle: {
+                fontFamily: cleanFont(parseStr('rightFont', 'Verdana')),
+                isBold: parseBool('rightBold', true),
+                isItalic: parseBool('rightItalic', false),
+                isUnderline: parseBool('rightUnderline', false),
+                isStrikethrough: parseBool('rightStrike', false)
+            },
+            renderLeft: parseBool('renderLeft', true),
+            renderRight: parseBool('renderRight', true),
+            standalone: true,
+            logos
+        });
+
+        return new Response(svgString, {
+          status: 200,
+          headers: {
+              'Content-Type': 'image/svg+xml',
+              'Cache-Control': 'public, max-age=3600',
+              'Content-Disposition': 'inline; filename="badge.svg"'
+          }
+        });
       }
 
+      // DYNAMIC PULSE LOGIC
+      user = decodeURIComponent(user).replace(/\.svg$/i, '');
+      const { data: pulseData, error: fetchError } = await supabase.from('pulses').select(SAFE_COLUMNS).eq('username', user).single();
+
+      if (fetchError || !pulseData) {
+          return new Response('User not found', { status: 404 });
+      }
+
+      // Unique Visitor Tracking via IP Hash & DB
+      const ip = req.headers.get('x-forwarded-for')?.split(',')[0] || req.headers.get('x-real-ip') || '0.0.0.0';
+      const ipHash = await hashIp(ip, user);
+      
+      // Check if visited in last 24 hours
+      const twentyFourHoursAgo = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+      const { data: recentVisit } = await supabase
+        .from('pulse_visitors')
+        .select('id')
+        .eq('username', user)
+        .eq('ip_hash', ipHash)
+        .gt('created_at', twentyFourHoursAgo)
+        .limit(1)
+        .maybeSingle();
+
+      const isNewVisitor = !recentVisit;
+      const nextViews = (pulseData.view_count || 0) + 1;
+      const nextUnique = isNewVisitor ? (pulseData.unique_count || 0) + 1 : (pulseData.unique_count || 0);
+
+      // Async update metrics
+      const updatePromise = supabase.from('pulses').update({ 
+          view_count: nextViews, 
+          unique_count: nextUnique 
+      }).eq('username', user);
+      
+      // If new, log the visitor
+      if (isNewVisitor) {
+          await supabase.from('pulse_visitors').insert({ username: user, ip_hash: ipHash });
+      }
+      await updatePromise;
+
+      const logos = await resolveIcons(pulseData.left_icon_start, pulseData.left_icon_end, pulseData.right_icon_start, pulseData.right_icon_end);
+      const isCycle = pulseData.display_metric === 'cycle';
+
       const svgString = generateBadgeSvg({
-          label: pulseData.label ?? 'Pulse',
+          label: isCycle ? 'Views' : (pulseData.label || 'Views'),
           count: pulseData.display_metric === 'visitors' ? nextUnique : nextViews,
-          secondaryCount: nextUnique,
-          isCarousel: pulseData.display_metric === 'carousel',
           style: pulseData.style || 'flat',
-          leftColor: pulseData.left_color || '#555',
+          leftColor: pulseData.left_color || '#555555',
           rightColor: pulseData.right_color || '#3db4f2',
-          leftTextColor: pulseData.left_text_color || '#fff',
-          rightTextColor: pulseData.right_text_color || '#fff',
+          leftTextColor: pulseData.left_text_color || '#ffffff',
+          rightTextColor: pulseData.right_text_color || '#ffffff',
           minDigits: pulseData.min_digits || 0,
-          leftStyle: { fontFamily: pulseData.left_font_family || 'Verdana', isBold: !!pulseData.left_is_bold, isItalic: !!pulseData.left_is_italic, isUnderline: !!pulseData.left_is_underline, isStrikethrough: !!pulseData.left_is_strikethrough },
-          rightStyle: { fontFamily: pulseData.right_font_family || 'Verdana', isBold: pulseData.right_is_bold !== false, isItalic: !!pulseData.right_is_italic, isUnderline: !!pulseData.right_is_underline, isStrikethrough: !!pulseData.right_is_strikethrough },
+          leftStyle: {
+              fontFamily: cleanFont(pulseData.left_font_family || 'Verdana'),
+              isBold: pulseData.left_is_bold || false,
+              isItalic: pulseData.left_is_italic || false,
+              isUnderline: pulseData.left_is_underline || false,
+              isStrikethrough: pulseData.left_is_strikethrough || false
+          },
+          rightStyle: {
+              fontFamily: cleanFont(pulseData.right_font_family || 'Verdana'),
+              isBold: pulseData.right_is_bold !== false,
+              isItalic: pulseData.right_is_italic || false,
+              isUnderline: pulseData.right_is_underline || false,
+              isStrikethrough: pulseData.right_is_strikethrough || false
+          },
           renderLeft: pulseData.render_left !== false,
           renderRight: pulseData.render_right !== false,
-          standalone: true
+          standalone: true,
+          logos,
+          isCycle,
+          secondLabel: 'Visitors',
+          secondCount: nextUnique,
+          cycleInterval: pulseData.cycle_interval || 5
       });
 
       return new Response(svgString, {
-        headers: {
-            'Content-Type': 'image/svg+xml',
-            'Cache-Control': 'no-cache, no-store, must-revalidate'
-        }
+          status: 200,
+          headers: {
+              'Content-Type': 'image/svg+xml',
+              'Cache-Control': 'no-cache, no-store, must-revalidate'
+          }
       });
-  } catch (err) {
-      return new Response('Error', { status: 500 });
+
+  } catch (err: any) {
+      return new Response('Error generating pulse', { status: 500 });
   }
 }
