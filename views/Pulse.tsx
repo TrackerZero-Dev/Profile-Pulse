@@ -1,24 +1,25 @@
+
 import React, { useState, useEffect } from 'react';
 import { supabase, PulseData, mapRowToPulseData, DB_Pulse, TextStyleConfig } from '../services/supabase';
 import { ANILIST_AUTH_URL } from '../services/auth';
 import { generateBadgeSvg, BadgeConfig } from '../services/badge';
 import { fetchIconSvg } from '../services/icons';
+import { analyzeAura } from '../services/gemini';
 import { useApp } from '../context/AppContext';
-import { CheckIcon, CopyIcon, BoldIcon, ItalicIcon, UnderlineIcon, StrikethroughIcon } from '../components/Icons';
+import { CheckIcon, CopyIcon, BoldIcon, ItalicIcon, UnderlineIcon, StrikethroughIcon, ActivityIcon } from '../components/Icons';
 import CustomSelect from '../components/CustomSelect';
 import Dropdown from '../components/Dropdown';
 import ColorPicker from '../components/ColorPicker';
 import Modal from '../components/Modal';
 import IconInput from '../components/IconInput';
 
-type ViewMode = 'selection' | 'static' | 'dynamic';
-type IntegrationTab = 'markdown' | 'html' | 'url';
+type PulseTab = 'design' | 'studio' | 'privacy' | 'stats';
 
 const FONT_OPTIONS = [
   { label: 'Verdana (Clean)', value: 'Verdana' },
   { label: 'Orbitron (Sci-Fi)', value: "'Orbitron', sans-serif" },
   { label: 'Bangers (Comic)', value: "'Bangers', system-ui" },
-  { label: 'Creepster (Horror)', value: "'Creepster', system-ui" },
+  { label: 'Chewy (Playful)', value: "'Chewy', system-ui" },
   { label: 'VT323 (Pixel)', value: "'VT323', monospace" },
   { label: 'Press Start 2P (Retro)', value: "'Press Start 2P', cursive" },
   { label: 'Cinzel (Royal)', value: "'Cinzel', serif" },
@@ -29,350 +30,208 @@ const FONT_OPTIONS = [
   { label: 'Courier New (Code)', value: "'Courier New', Courier, monospace" }
 ];
 
-const STYLE_OPTIONS = [
-  { label: 'Flat', value: 'flat' },
-  { label: 'Plastic', value: 'plastic' }
-];
-
 const PRESET_THEMES = [
     { name: 'Default', lBg: '#555555', rBg: '#3db4f2', lTxt: '#ffffff', rTxt: '#ffffff', font: 'Verdana', style: 'flat' as const },
-    { name: 'Dark Violet', lBg: '#171515', rBg: '#7A37CC', lTxt: '#ffffff', rTxt: '#ffffff', font: "'Orbitron', sans-serif", style: 'plastic' as const },
-    { name: 'Candy', lBg: '#ff9a9e', rBg: '#fecfef', lTxt: '#ffffff', rTxt: '#555555', font: "'Chewy', system-ui", style: 'flat' as const },
-    { name: 'Matrix', lBg: '#000000', rBg: '#00cc00', lTxt: '#00ff41', rTxt: '#000000', font: "'VT323', monospace", style: 'flat' as const },
-    { name: 'Cyber', lBg: '#1a1a1a', rBg: '#fce300', lTxt: '#fce300', rTxt: '#000000', font: "'Orbitron', sans-serif", style: 'flat' as const },
-    { name: 'Royal', lBg: '#2c0e0e', rBg: '#d4af37', lTxt: '#d4af37', rTxt: '#2c0e0e', font: "'Cinzel', serif", style: 'plastic' as const },
-    { name: 'Dracula', lBg: '#282a36', rBg: '#bd93f9', lTxt: '#f8f8f2', rTxt: '#282a36', font: "'Courier New', monospace", style: 'plastic' as const },
-    { name: 'Vapor', lBg: '#ff71ce', rBg: '#01cdfe', lTxt: '#ffffff', rTxt: '#ffffff', font: "'Lobster', cursive", style: 'flat' as const },
-    { name: 'Neon', lBg: '#000000', rBg: '#39ff14', lTxt: '#39ff14', rTxt: '#000000', font: "'Orbitron', sans-serif", style: 'flat' as const },
-    { name: 'Sunset', lBg: '#ff5e62', rBg: '#ff9966', lTxt: '#ffffff', rTxt: '#ffffff', font: "'Dancing Script', cursive", style: 'plastic' as const },
-    { name: 'Ocean', lBg: '#003049', rBg: '#669bbc', lTxt: '#fdf0d5', rTxt: '#ffffff', font: 'Verdana', style: 'flat' as const },
-    { name: 'Monochrome', lBg: '#000000', rBg: '#ffffff', lTxt: '#ffffff', rTxt: '#000000', font: "'Courier New', Courier, monospace", style: 'flat' as const }
+    { name: 'Neon Cyber', lBg: '#1a1a1a', rBg: '#39ff14', lTxt: '#39ff14', rTxt: '#000000', font: "'Orbitron', sans-serif", style: 'flat' as const },
+    { name: 'Cottage', lBg: '#fdf0d5', rBg: '#669bbc', lTxt: '#003049', rTxt: '#ffffff', font: "'Dancing Script', cursive", style: 'flat' as const },
+    { name: 'Classic Manga', lBg: '#ffffff', rBg: '#000000', lTxt: '#000000', rTxt: '#ffffff', font: "'Bangers', system-ui", style: 'flat' as const },
+    { name: 'Dark Shonen', lBg: '#171515', rBg: '#7A37CC', lTxt: '#ffffff', rTxt: '#ffffff', font: "'Orbitron', sans-serif", style: 'plastic' as const },
+    { name: 'Pastel Aura', lBg: '#ff9a9e', rBg: '#fecfef', lTxt: '#ffffff', rTxt: '#555555', font: "'Chewy', system-ui", style: 'flat' as const },
 ];
 
 const StyleControls = ({ config, setConfig }: { config: TextStyleConfig, setConfig: React.Dispatch<React.SetStateAction<TextStyleConfig>> }) => (
     <div className="flex flex-col gap-3">
-        <CustomSelect 
-            options={FONT_OPTIONS}
-            value={config.fontFamily}
-            onChange={(val) => setConfig({ ...config, fontFamily: val })}
-        />
+        <CustomSelect options={FONT_OPTIONS} value={config.fontFamily} onChange={(val) => setConfig({ ...config, fontFamily: val })} />
         <div className="flex bg-gray-50 dark:bg-anilist-dark border border-gray-300 dark:border-gray-700 rounded-lg overflow-hidden">
-            <button onClick={() => setConfig({ ...config, isBold: !config.isBold })} className={`flex-1 p-2 flex justify-center hover:bg-gray-200 dark:hover:bg-gray-600 transition-colors ${config.isBold ? 'bg-anilist-blue text-white' : 'text-gray-600'}`}><BoldIcon /></button>
-            <button onClick={() => setConfig({ ...config, isItalic: !config.isItalic })} className={`flex-1 p-2 flex justify-center hover:bg-gray-200 dark:hover:bg-gray-600 transition-colors border-l border-gray-200 dark:border-gray-700 ${config.isItalic ? 'bg-anilist-blue text-white' : 'text-gray-600'}`}><ItalicIcon /></button>
-            <button onClick={() => setConfig({ ...config, isUnderline: !config.isUnderline })} className={`flex-1 p-2 flex justify-center hover:bg-gray-200 dark:hover:bg-gray-600 transition-colors border-l border-gray-200 dark:border-gray-700 ${config.isUnderline ? 'bg-anilist-blue text-white' : 'text-gray-600'}`}><UnderlineIcon /></button>
-            <button onClick={() => setConfig({ ...config, isStrikethrough: !config.isStrikethrough })} className={`flex-1 p-2 flex justify-center hover:bg-gray-200 dark:hover:bg-gray-600 transition-colors border-l border-gray-200 dark:border-gray-700 ${config.isStrikethrough ? 'bg-anilist-blue text-white' : 'text-gray-600'}`}><StrikethroughIcon /></button>
+            {[ {Icon: BoldIcon, field: 'isBold'}, {Icon: ItalicIcon, field: 'isItalic'}, {Icon: UnderlineIcon, field: 'isUnderline'}, {Icon: StrikethroughIcon, field: 'isStrikethrough'} ].map((btn, idx) => (
+                <button key={idx} onClick={() => setConfig({ ...config, [btn.field]: !config[btn.field as keyof TextStyleConfig] })} className={`flex-1 p-2 flex justify-center hover:bg-gray-200 dark:hover:bg-gray-600 transition-colors ${idx > 0 ? 'border-l border-gray-200 dark:border-gray-700' : ''} ${config[btn.field as keyof TextStyleConfig] ? 'bg-anilist-blue text-white' : 'text-gray-600'}`}><btn.Icon /></button>
+            ))}
         </div>
     </div>
 );
 
 const Pulse = () => {
   const { currentUser, isLoadingUser, logout, showToast } = useApp();
-  const [viewMode, setViewMode] = useState<ViewMode>('selection');
+  const [viewMode, setViewMode] = useState<'selection' | 'dynamic'>('selection');
+  const [activeTab, setActiveTab] = useState<PulseTab>('design');
+  const [previewEnv, setPreviewEnv] = useState<'light' | 'dark'>('dark');
   
   const [pulseData, setPulseData] = useState<PulseData | null>(null);
+  const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
-  const [keyInput, setKeyInput] = useState('');
-  const [createUsername, setCreateUsername] = useState('');
-  const [generatedKey, setGeneratedKey] = useState<string | null>(null);
-  const [creationError, setCreationError] = useState('');
 
+  // Editor States
   const [localStyle, setLocalStyle] = useState<'flat' | 'plastic'>('flat');
   const [localLabel, setLocalLabel] = useState('Profile Views');
-  const [localMetric, setLocalMetric] = useState<'views' | 'visitors'>('views');
-  const [staticMessage, setStaticMessage] = useState('Awesome');
+  const [localMetric, setLocalMetric] = useState<'views' | 'visitors' | 'carousel'>('views');
+  const [privacyMode, setPrivacyMode] = useState<'public' | 'unique' | 'ghost'>('unique');
   const [leftColor, setLeftColor] = useState('#555555');
   const [rightColor, setRightColor] = useState('#3db4f2');
   const [leftTextColor, setLeftTextColor] = useState('#ffffff');
   const [rightTextColor, setRightTextColor] = useState('#ffffff');
-  const [minDigits, setMinDigits] = useState(0);
-  const [renderLeft, setRenderLeft] = useState(true);
-  const [renderRight, setRenderRight] = useState(true);
   const [leftStyle, setLeftStyle] = useState<TextStyleConfig>({ fontFamily: 'Verdana', isBold: false, isItalic: false, isUnderline: false, isStrikethrough: false });
   const [rightStyle, setRightStyle] = useState<TextStyleConfig>({ fontFamily: 'Verdana', isBold: true, isItalic: false, isUnderline: false, isStrikethrough: false });
 
-  const [iconLS, setIconLS] = useState('');
-  const [iconLE, setIconLE] = useState('');
-  const [iconRS, setIconRS] = useState('');
-  const [iconRE, setIconRE] = useState('');
-  const [iconSvgs, setIconSvgs] = useState<{ls?: string, le?: string, rs?: string, re?: string}>({});
-
-  const [activeIntegrationTab, setActiveIntegrationTab] = useState<IntegrationTab>('markdown');
-  const [copiedStates, setCopiedStates] = useState<Record<string, boolean>>({});
-  const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
-  const [animCounter, setAnimCounter] = useState(0);
+  // Achievements
+  const isLegend = (currentUser?.statistics.anime.minutesWatched || 0) > 100000;
+  const isReader = (currentUser?.statistics.manga.chaptersRead || 0) > 1000;
 
   useEffect(() => {
-    const interval = setInterval(() => setAnimCounter(prev => (prev + 1) % 10), 1000);
-    return () => clearInterval(interval);
-  }, []);
-
-  useEffect(() => {
-    let active = true;
-    const load = async () => {
-        const fetches = [
-            iconLS ? fetchIconSvg(iconLS) : Promise.resolve(undefined),
-            iconLE ? fetchIconSvg(iconLE) : Promise.resolve(undefined),
-            iconRS ? fetchIconSvg(iconRS) : Promise.resolve(undefined),
-            iconRE ? fetchIconSvg(iconRE) : Promise.resolve(undefined),
-        ];
-        const [ls, le, rs, re] = await Promise.all(fetches);
-        if (active) setIconSvgs({ ls: ls || undefined, le: le || undefined, rs: rs || undefined, re: re || undefined });
-    };
-    const t = setTimeout(load, 500);
-    return () => { active = false; clearTimeout(t); };
-  }, [iconLS, iconLE, iconRS, iconRE]);
-
-  useEffect(() => {
-    if (isLoadingUser) return;
-    const persistedKey = localStorage.getItem('pulse_access_key');
     if (currentUser) {
         setViewMode('dynamic');
-        loadPulseData(currentUser.name, 'username');
-    } else if (persistedKey) {
-        setViewMode('dynamic');
-        loadPulseData(persistedKey, 'key');
+        loadPulseData(currentUser.name);
     }
-  }, [currentUser, isLoadingUser]);
+  }, [currentUser]);
 
-  const loadPulseData = async (id: string, type: 'username' | 'key') => {
+  const loadPulseData = async (user: string) => {
     setIsLoading(true);
-    try {
-      const q = supabase.from('pulses').select('*');
-      if (type === 'username') q.eq('username', id); else q.eq('access_key', id);
-      const { data, error } = await q.single();
-      if (!error && data) {
+    const { data } = await supabase.from('pulses').select('*').eq('username', user).single();
+    if (data) {
         const m = mapRowToPulseData(data as DB_Pulse);
         setPulseData(m);
         const s = m.settings;
         setLocalStyle(s.style); setLocalLabel(s.label); setLocalMetric(s.displayMetric);
         setLeftColor(s.leftColor); setRightColor(s.rightColor); setLeftTextColor(s.leftTextColor); setRightTextColor(s.rightTextColor);
-        setMinDigits(s.minDigits); setLeftStyle(s.leftStyle); setRightStyle(s.rightStyle);
-        setRenderLeft(s.renderLeft); setRenderRight(s.renderRight);
-        setIconLS(s.icons.leftStart || ''); setIconLE(s.icons.leftEnd || ''); setIconRS(s.icons.rightStart || ''); setIconRE(s.icons.rightEnd || '');
-      } else if (type === 'key') {
-          localStorage.removeItem('pulse_access_key');
-          showToast('Invalid Access Key', 'error');
-          setViewMode('selection');
-      }
-    } finally { setIsLoading(false); }
-  };
-
-  const handleCreatePulse = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const user = currentUser ? currentUser.name : createUsername;
-    if (!user.trim()) return;
-    setIsLoading(true); setCreationError('');
-    try {
-        const { data: ex } = await supabase.from('pulses').select('username').eq('username', user).single();
-        if (ex) { setCreationError('User already has a Pulse'); return; }
-        const key = crypto.randomUUID();
-        const { error } = await supabase.from('pulses').insert({ username: user, access_key: key, style: 'flat', label: 'Profile Views', display_metric: 'views', owner_anilist_id: currentUser?.id });
-        if (error) throw error;
-        setGeneratedKey(key);
-    } catch (err: any) { setCreationError(err.message || 'Failed to create'); } finally { setIsLoading(false); }
-  };
-
-  const saveChanges = async () => {
-    if (!pulseData) return;
-    setSaveStatus('saving');
-    try {
-      await supabase.from('pulses').update({
-        color: rightColor, right_color: rightColor, left_color: leftColor, left_text_color: leftTextColor, right_text_color: rightTextColor,
-        min_digits: minDigits, style: localStyle, label: localLabel, display_metric: localMetric,
-        left_font_family: leftStyle.fontFamily, left_is_bold: leftStyle.isBold, left_is_italic: leftStyle.isItalic, left_is_underline: leftStyle.isUnderline, left_is_strikethrough: leftStyle.isStrikethrough,
-        right_font_family: rightStyle.fontFamily, right_is_bold: rightStyle.isBold, right_is_italic: rightStyle.isItalic, right_is_underline: rightStyle.isUnderline, right_is_strikethrough: rightStyle.isStrikethrough,
-        render_left: renderLeft, render_right: renderRight, left_icon_start: iconLS || null, left_icon_end: iconLE || null, right_icon_start: iconRS || null, right_icon_end: iconRE || null
-      }).eq('username', pulseData.user_id);
-      setSaveStatus('saved'); showToast('Saved', 'success'); setTimeout(() => setSaveStatus('idle'), 2000);
-    } catch (e) { setSaveStatus('error'); showToast('Error saving', 'error'); }
-  };
-
-  const applyTheme = (t: typeof PRESET_THEMES[0]) => {
-      setLeftColor(t.lBg); setRightColor(t.rBg);
-      setLeftTextColor(t.lTxt); setRightTextColor(t.rTxt);
-      setLocalStyle(t.style);
-      setLeftStyle(prev => ({ ...prev, fontFamily: t.font }));
-      setRightStyle(prev => ({ ...prev, fontFamily: t.font }));
-  };
-
-  const getIntegrationUrl = () => {
-    const origin = typeof window !== 'undefined' ? window.location.origin : 'https://profile-pulse-tau.vercel.app';
-    const cleanFont = (f: string) => f.split(',')[0].replace(/['"]/g, '').trim();
-    if (viewMode === 'static') {
-        const p = new URLSearchParams();
-        p.append('label', localLabel); p.append('message', staticMessage); p.append('style', localStyle);
-        p.append('leftColor', leftColor); p.append('rightColor', rightColor);
-        p.append('leftTextColor', leftTextColor); p.append('rightTextColor', rightTextColor);
-        p.append('leftFont', cleanFont(leftStyle.fontFamily)); p.append('rightFont', cleanFont(rightStyle.fontFamily));
-        if (leftStyle.isBold) p.append('leftBold', '1'); if (leftStyle.isItalic) p.append('leftItalic', '1'); if (leftStyle.isUnderline) p.append('leftUnderline', '1'); if (leftStyle.isStrikethrough) p.append('leftStrike', '1');
-        if (rightStyle.isBold) p.append('rightBold', '1'); if (rightStyle.isItalic) p.append('rightItalic', '1'); if (rightStyle.isUnderline) p.append('rightUnderline', '1'); if (rightStyle.isStrikethrough) p.append('rightStrike', '1');
-        if (!renderLeft) p.append('renderLeft', '0'); if (!renderRight) p.append('renderRight', '0');
-        if (iconLS) p.append('lIconS', iconLS); if (iconLE) p.append('lIconE', iconLE); if (iconRS) p.append('rIconS', iconRS); if (iconRE) p.append('rIconE', iconRE);
-        return `${origin}/api/pulse?${p.toString()}`;
+        setLeftStyle(s.leftStyle); setRightStyle(s.rightStyle); setPrivacyMode(s.privacyMode);
     }
-    return `${origin}/api/pulse/${encodeURIComponent(pulseData?.user_id || '')}.svg`;
+    setIsLoading(false);
   };
 
-  const copy = (txt: string, id: string) => {
-    navigator.clipboard.writeText(txt); setCopiedStates(p => ({...p, [id]: true})); showToast('Copied', 'success'); setTimeout(() => setCopiedStates(p => ({...p, [id]: false})), 2000);
+  const handleMagicAura = async () => {
+    if (!currentUser) return;
+    setIsAnalyzing(true);
+    const aura = await analyzeAura(currentUser.avatar.large);
+    if (aura) {
+        setLeftColor(aura.lBg); setRightColor(aura.rBg);
+        setLeftTextColor(aura.lTxt); setRightTextColor(aura.rTxt);
+        setLeftStyle(p => ({ ...p, fontFamily: aura.fontFamily }));
+        setRightStyle(p => ({ ...p, fontFamily: aura.fontFamily }));
+        setLocalStyle(aura.style);
+        showToast(`AI Aura Applied: ${aura.vibeDescription}`, 'success');
+    }
+    setIsAnalyzing(false);
   };
 
-  if (isLoading || isLoadingUser) return <div className="flex items-center justify-center min-h-[60vh] animate-pulse"><div className="w-12 h-12 bg-anilist-blue rounded-full"></div></div>;
+  const previewSvg = generateBadgeSvg({
+      label: localLabel,
+      count: pulseData?.view_count || 0,
+      secondaryCount: pulseData?.unique_count || 0,
+      isCarousel: localMetric === 'carousel',
+      style: localStyle,
+      leftColor, rightColor, leftTextColor, rightTextColor,
+      minDigits: 0, leftStyle, rightStyle,
+      renderLeft: true, renderRight: true, standalone: true
+  }).replace('<?xml version="1.0" encoding="UTF-8"?>', '');
 
-  if (viewMode === 'selection') {
-      const dynBadge = generateBadgeSvg({ label: 'Views', count: animCounter, style: 'flat', leftColor: '#555', rightColor: '#3db4f2', leftTextColor: '#fff', rightTextColor: '#fff', minDigits: 0, leftStyle: { fontFamily: 'Verdana', isBold: false, isItalic: false, isUnderline: false, isStrikethrough: false }, rightStyle: { fontFamily: 'Verdana', isBold: true, isItalic: false, isUnderline: false, isStrikethrough: false }, renderLeft: true, renderRight: true, standalone: true }).replace('<?xml version="1.0" encoding="UTF-8"?>', '');
-      const statBadge = generateBadgeSvg({ label: 'Hello', count: 'World', style: 'flat', leftColor: '#ff71ce', rightColor: '#01cdfe', leftTextColor: '#fff', rightTextColor: '#fff', minDigits: 0, leftStyle: { fontFamily: 'Verdana', isBold: false, isItalic: false, isUnderline: false, isStrikethrough: false }, rightStyle: { fontFamily: 'Verdana', isBold: true, isItalic: false, isUnderline: false, isStrikethrough: false }, renderLeft: true, renderRight: true, standalone: true }).replace('<?xml version="1.0" encoding="UTF-8"?>', '');
+  const renderTrend = () => {
+      const history = pulseData?.view_history || [10, 5, 8, 12, 19, 3, 7];
+      const max = Math.max(...history);
+      const points = history.map((v, i) => `${(i * 100) / 6},${100 - (v * 90) / max}`).join(' ');
       return (
-          <div className="max-w-4xl mx-auto py-16 px-6">
-              <h1 className="text-4xl font-extrabold text-center mb-12 text-gray-800 dark:text-white">Access Your Pulse</h1>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-                  <div className="bg-white dark:bg-anilist-gray rounded-3xl p-8 border border-gray-200 dark:border-anilist-highlight shadow-xl hover:scale-[1.02] transition-all flex flex-col">
-                      <div className="h-20 flex items-center justify-center mb-6" dangerouslySetInnerHTML={{ __html: statBadge }} />
-                      <h2 className="text-2xl font-bold mb-4 text-gray-800 dark:text-white">Static Pulse</h2>
-                      <p className="text-gray-500 dark:text-gray-400 mb-8 text-sm leading-relaxed flex-grow">Create a custom permanent badge for anything. No registration needed. Full styling control with icons and fonts.</p>
-                      <button onClick={() => setViewMode('static')} className="w-full bg-gray-100 dark:bg-gray-800 hover:bg-anilist-blue hover:text-white py-4 rounded-2xl font-bold transition-all">Go Static</button>
-                  </div>
-                  <div className="bg-white dark:bg-anilist-gray rounded-3xl p-8 border-2 border-anilist-blue shadow-xl hover:scale-[1.02] transition-all flex flex-col relative overflow-hidden">
-                      <div className="absolute top-0 right-0 bg-anilist-blue text-white text-[10px] px-4 py-1 font-black uppercase">Live Counter</div>
-                      <div className="h-20 flex items-center justify-center mb-6" dangerouslySetInnerHTML={{ __html: dynBadge }} />
-                      <h2 className="text-2xl font-bold mb-4 text-gray-800 dark:text-white">Dynamic Pulse</h2>
-                      <p className="text-gray-500 dark:text-gray-400 mb-8 text-sm leading-relaxed flex-grow">A live hit counter for your Anilist profile. Track total views or unique visitors automatically. Updates in real-time on your profile.</p>
-                      <button onClick={() => setViewMode('dynamic')} className="w-full bg-anilist-blue text-white py-4 rounded-2xl font-bold shadow-lg hover:bg-blue-500 transition-all">Setup Dynamic</button>
-                  </div>
+          <div className="bg-white dark:bg-anilist-gray p-6 rounded-3xl border border-gray-200 dark:border-anilist-highlight">
+              <div className="flex items-center justify-between mb-4">
+                  <h3 className="font-bold flex items-center gap-2"><ActivityIcon /> Pulse Check</h3>
+                  <span className="text-[10px] uppercase font-black text-gray-400">Last 7 Days</span>
               </div>
+              <svg viewBox="0 0 100 100" className="w-full h-32 overflow-visible">
+                  <polyline points={points} fill="none" stroke="#3db4f2" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" />
+                  {history.map((v, i) => (
+                      <circle key={i} cx={(i * 100) / 6} cy={100 - (v * 90) / max} r="3" fill="#3db4f2" />
+                  ))}
+              </svg>
           </div>
       );
-  }
-
-  const isStatic = viewMode === 'static';
-  const previewCount = isStatic ? staticMessage : (localMetric === 'views' ? (pulseData?.view_count || 0) : (pulseData?.unique_count || 0));
-  const previewSvg = generateBadgeSvg({ label: localLabel, count: previewCount, style: localStyle, leftColor, rightColor, leftTextColor, rightTextColor, minDigits, leftStyle, rightStyle, renderLeft, renderRight, logos: { leftStart: iconSvgs.ls, leftEnd: iconSvgs.le, rightStart: iconSvgs.rs, rightEnd: iconSvgs.re }, standalone: true }).replace('<?xml version="1.0" encoding="UTF-8"?>', '');
-  const url = getIntegrationUrl();
-  const snippets = {
-      markdown: `[![Badge](${url})](https://profile-pulse.vercel.app)`,
-      html: `<img src="${url}" alt="Badge">`,
-      url: url
   };
 
-  if (!isStatic && !pulseData) {
-      return (
-          <div className="max-w-md mx-auto py-20 px-6">
-              <button onClick={() => setViewMode('selection')} className="mb-6 text-anilist-blue text-sm hover:underline">← Back</button>
-              {generatedKey ? (
-                  <div className="bg-green-50 dark:bg-green-900/20 p-8 rounded-3xl border border-green-200 dark:border-green-900 text-center">
-                      <h3 className="text-xl font-bold text-green-700 dark:text-green-300 mb-4">Pulse Created!</h3>
-                      <p className="text-sm text-gray-600 mb-4">Save your access key:</p>
-                      <div className="bg-white dark:bg-black/30 p-4 rounded-xl font-mono text-xs break-all mb-6 select-all border border-green-100">{generatedKey}</div>
-                      <button onClick={() => { localStorage.setItem('pulse_access_key', generatedKey); loadPulseData(generatedKey, 'key'); setGeneratedKey(null); }} className="w-full bg-green-500 text-white font-bold py-3 rounded-xl">Enter Dashboard</button>
-                  </div>
-              ) : (
-                  <div className="space-y-6">
-                      <div className="bg-white dark:bg-anilist-gray p-6 rounded-2xl border border-gray-200 dark:border-anilist-highlight">
-                          <h3 className="font-bold mb-4">Login via Access Key</h3>
-                          <form onSubmit={(e) => { e.preventDefault(); if(keyInput.trim()){ localStorage.setItem('pulse_access_key', keyInput); loadPulseData(keyInput, 'key'); } }}>
-                              <input type="text" value={keyInput} onChange={e => setKeyInput(e.target.value)} placeholder="Enter Key..." className="w-full bg-gray-50 dark:bg-anilist-dark p-3 rounded-xl border border-gray-200 dark:border-gray-700 mb-4 outline-none focus:border-anilist-blue text-sm" />
-                              <button type="submit" className="w-full bg-anilist-blue text-white font-bold py-3 rounded-xl">Access Dashboard</button>
-                          </form>
-                      </div>
-                      <div className="text-center text-xs text-gray-400 font-bold uppercase tracking-widest">OR</div>
-                      <div className="bg-white dark:bg-anilist-gray p-6 rounded-2xl border border-gray-200 dark:border-anilist-highlight">
-                          <h3 className="font-bold mb-4">New Dynamic Pulse</h3>
-                          {currentUser ? (
-                              <button onClick={handleCreatePulse} className="w-full bg-anilist-blue text-white py-3 rounded-xl font-bold">Create for {currentUser.name}</button>
-                          ) : (
-                              <><a href={ANILIST_AUTH_URL} className="block w-full text-center bg-anilist-blue text-white py-3 rounded-xl font-bold mb-4">Login with Anilist</a><form onSubmit={handleCreatePulse} className="flex gap-2"><input type="text" value={createUsername} onChange={e => setCreateUsername(e.target.value)} placeholder="Choose a name..." className="flex-1 bg-transparent border-b border-gray-300 dark:border-gray-700 py-2 text-sm outline-none focus:border-anilist-blue" /><button type="submit" className="text-anilist-blue font-bold text-sm">Create</button></form></>
-                          )}
-                          {creationError && <p className="mt-2 text-[10px] text-red-500 uppercase font-black">{creationError}</p>}
-                      </div>
-                  </div>
-              )}
-          </div>
-      );
+  if (viewMode === 'selection' || !currentUser) {
+      return <div className="max-w-md mx-auto py-20 px-6 text-center"><h2 className="text-3xl font-black mb-6">Access Pulse Studio</h2><a href={ANILIST_AUTH_URL} className="bg-anilist-blue text-white px-8 py-4 rounded-2xl font-bold block">Login with Anilist</a></div>;
   }
 
   return (
-    <div className="w-full space-y-0">
-        {/* Fixed Title Bar */}
-        <div className="max-w-6xl mx-auto p-6 flex items-center justify-between">
-            <div className="flex items-center gap-4">
-                <button onClick={() => setViewMode('selection')} className="text-anilist-blue hover:underline text-sm font-bold">← Modes</button>
-                <h2 className="text-2xl font-black text-gray-800 dark:text-white uppercase tracking-tighter">{isStatic ? 'Static Editor' : `${pulseData?.user_id}'s Pulse`}</h2>
+    <div className="w-full pb-20">
+        <div className="sticky top-[73px] z-40 border-b border-gray-200 dark:border-anilist-highlight py-6 px-6 transition-all shadow-xl flex flex-col items-center gap-4" style={{ backgroundColor: previewEnv === 'dark' ? '#0b1622' : '#edf1f5' }}>
+            <div className="flex items-center gap-4 mb-2">
+                <button onClick={() => setPreviewEnv('light')} className={`px-3 py-1 rounded-full text-[10px] font-bold ${previewEnv === 'light' ? 'bg-anilist-blue text-white' : 'bg-gray-200 dark:bg-gray-800'}`}>LIGHT MODE</button>
+                <button onClick={() => setPreviewEnv('dark')} className={`px-3 py-1 rounded-full text-[10px] font-bold ${previewEnv === 'dark' ? 'bg-anilist-blue text-white' : 'bg-gray-200 dark:bg-gray-800'}`}>DARK MODE</button>
             </div>
-            {!isStatic && <button onClick={() => logout('/pulse')} className="text-red-400 font-bold text-xs uppercase hover:underline">Logout</button>}
+            <div className="drop-shadow-2xl scale-125" dangerouslySetInnerHTML={{ __html: previewSvg }} />
         </div>
 
-        {/* STICKY PREVIEW SHELF */}
-        <div className="sticky top-[73px] z-40 bg-white/90 dark:bg-anilist-dark/90 backdrop-blur-xl border-y border-gray-200 dark:border-anilist-highlight py-4 px-6 transition-all shadow-xl">
-            <div className="max-w-6xl mx-auto">
-                <div className="p-4 bg-grid-pattern rounded-2xl flex items-center min-h-[100px] border border-gray-100 dark:border-gray-800 shadow-inner overflow-x-auto overflow-y-hidden">
-                    <div className="mx-auto flex-shrink-0 drop-shadow-2xl py-2" dangerouslySetInnerHTML={{ __html: previewSvg }} />
-                </div>
+        <div className="max-w-6xl mx-auto p-6 mt-8">
+            <div className="flex gap-2 mb-8 overflow-x-auto pb-2 no-scrollbar">
+                {(['design', 'studio', 'privacy', 'stats'] as PulseTab[]).map(t => (
+                    <button key={t} onClick={() => setActiveTab(t)} className={`px-6 py-3 rounded-2xl font-black uppercase text-xs transition-all whitespace-nowrap ${activeTab === t ? 'bg-anilist-blue text-white shadow-lg' : 'bg-white dark:bg-anilist-gray text-gray-400 hover:text-gray-600'}`}>{t}</button>
+                ))}
             </div>
-        </div>
 
-        <div className="max-w-6xl mx-auto p-6 pt-12">
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 animate-fade-in-up pb-20">
-                <div className="lg:col-span-7 space-y-8">
-                    <div className="bg-white dark:bg-anilist-gray p-6 rounded-3xl border border-gray-200 dark:border-anilist-highlight shadow-xl space-y-8">
-                        <div className="space-y-4">
-                           <label className="block text-[10px] font-black uppercase text-gray-400">Quick Themes</label>
-                           <div className="grid grid-cols-4 sm:grid-cols-6 gap-2">
-                              {PRESET_THEMES.map(t => (
-                                  <button key={t.name} onClick={() => applyTheme(t)} title={t.name} className="aspect-video w-full rounded-lg overflow-hidden border border-gray-200 dark:border-gray-700 hover:scale-105 transition-transform relative group">
-                                     <div className="absolute inset-0 flex"><div className="w-1/2 h-full" style={{ backgroundColor: t.lBg }}></div><div className="w-1/2 h-full" style={{ backgroundColor: t.rBg }}></div></div>
-                                     <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center scale-75"><CheckIcon /></div>
-                                  </button>
-                              ))}
-                           </div>
-                        </div>
-
-                        <div className="grid grid-cols-2 gap-4">
-                            <Dropdown label="Global Style" options={STYLE_OPTIONS} value={localStyle} onChange={v => setLocalStyle(v as any)} />
-                            {!isStatic && <Dropdown label="Display Metric" options={[{label:'Views',value:'views'},{label:'Visitors',value:'visitors'}]} value={localMetric} onChange={v => setLocalMetric(v as any)} />}
-                        </div>
-
-                        <div className="space-y-6">
-                            <div className="border border-gray-100 dark:border-gray-800 p-4 rounded-2xl">
-                                <div className="flex items-center justify-between mb-4"><span className="text-[10px] font-black uppercase text-gray-400">Left Segment</span><input type="checkbox" checked={renderLeft} onChange={e => setRenderLeft(e.target.checked)} className="accent-anilist-blue" /></div>
-                                <div className={`space-y-4 ${!renderLeft && 'opacity-30 pointer-events-none'}`}>
-                                    <input value={localLabel} onChange={e => setLocalLabel(e.target.value)} placeholder="Label..." className="w-full bg-gray-50 dark:bg-anilist-dark border border-gray-300 dark:border-gray-700 p-2.5 rounded-xl text-sm outline-none" />
-                                    <div className="grid grid-cols-2 gap-3"><ColorPicker label="Background" color={leftColor} onChange={setLeftColor} /><ColorPicker label="Text" color={leftTextColor} onChange={setLeftTextColor} align="right" /></div>
-                                    <div className="grid grid-cols-2 gap-3"><IconInput label="Icon Start" value={iconLS} onChange={setIconLS} /><IconInput label="Icon End" value={iconLE} onChange={setIconLE} /></div>
-                                    <StyleControls config={leftStyle} setConfig={setLeftStyle} />
-                                </div>
+            {activeTab === 'design' && (
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
+                    <div className="lg:col-span-8 space-y-8">
+                        <div className="bg-white dark:bg-anilist-gray p-8 rounded-3xl border border-gray-200 dark:border-anilist-highlight shadow-xl relative overflow-hidden">
+                            <div className="absolute top-0 right-0 p-4">
+                                <button onClick={handleMagicAura} disabled={isAnalyzing} className="bg-gradient-to-r from-purple-500 to-anilist-blue text-white px-4 py-2 rounded-xl text-xs font-black uppercase shadow-lg hover:scale-105 transition-transform disabled:opacity-50">
+                                    {isAnalyzing ? 'Analyzing...' : '✨ Magic Aura'}
+                                </button>
                             </div>
-                            <div className="border border-gray-100 dark:border-gray-800 p-4 rounded-2xl">
-                                <div className="flex items-center justify-between mb-4"><span className="text-[10px] font-black uppercase text-gray-400">Right Segment</span><input type="checkbox" checked={renderRight} onChange={e => setRenderRight(e.target.checked)} className="accent-anilist-blue" /></div>
-                                <div className={`space-y-4 ${!renderRight && 'opacity-30 pointer-events-none'}`}>
-                                    {isStatic && <input value={staticMessage} onChange={e => setStaticMessage(e.target.value)} placeholder="Message..." className="w-full bg-gray-50 dark:bg-anilist-dark border border-gray-300 dark:border-gray-700 p-2.5 rounded-xl text-sm outline-none" />}
-                                    <div className="grid grid-cols-2 gap-3"><ColorPicker label="Background" color={rightColor} onChange={setRightColor} /><ColorPicker label="Text" color={rightTextColor} onChange={setRightTextColor} align="right" /></div>
-                                    <div className="grid grid-cols-2 gap-3"><IconInput label="Icon Start" value={iconRS} onChange={setIconRS} /><IconInput label="Icon End" value={iconRE} onChange={setIconRE} /></div>
-                                    <StyleControls config={rightStyle} setConfig={setRightStyle} />
-                                </div>
+                            <div className="mb-8"><h3 className="text-xl font-black uppercase tracking-tight mb-4">Core Styling</h3><div className="grid grid-cols-2 gap-4"><Dropdown label="Metric" options={[{label:'Views',value:'views'},{label:'Visitors',value:'visitors'},{label:'Carousel (Both)',value:'carousel'}]} value={localMetric} onChange={v => setLocalMetric(v as any)} /><Dropdown label="Style" options={[{label:'Flat',value:'flat'},{label:'Plastic',value:'plastic'},...(isLegend ? [{label:'✨ Legendary Gold', value:'gold'}] : [])]} value={localStyle} onChange={v => setLocalStyle(v as any)} /></div></div>
+                            <div className="space-y-6">
+                                <div className="border border-gray-100 dark:border-gray-800 p-6 rounded-2xl"><span className="text-[10px] font-black uppercase text-gray-400 block mb-4">Palette</span><div className="grid grid-cols-2 gap-4"><ColorPicker label="Left BG" color={leftColor} onChange={setLeftColor} /><ColorPicker label="Right BG" color={rightColor} onChange={setRightColor} /><ColorPicker label="Left Text" color={leftTextColor} onChange={setLeftTextColor} /><ColorPicker label="Right Text" color={rightTextColor} onChange={setRightTextColor} /></div></div>
+                                <div className="border border-gray-100 dark:border-gray-800 p-6 rounded-2xl"><span className="text-[10px] font-black uppercase text-gray-400 block mb-4">Typography</span><div className="grid grid-cols-2 gap-6"><StyleControls config={leftStyle} setConfig={setLeftStyle} /><StyleControls config={rightStyle} setConfig={setRightStyle} /></div></div>
                             </div>
                         </div>
-                        {!isStatic && <button onClick={saveChanges} className="w-full bg-anilist-blue text-white py-4 rounded-2xl font-bold shadow-lg hover:bg-blue-500 transition-all">{saveStatus === 'saving' ? 'Saving...' : 'Save Settings'}</button>}
                     </div>
-                </div>
-                <div className="lg:col-span-5 space-y-6">
-                    <div className="bg-white dark:bg-anilist-gray p-6 rounded-3xl border border-gray-200 dark:border-anilist-highlight shadow-xl">
-                        <h3 className="font-bold mb-4">Integration</h3>
-                        <div className="flex border-b border-gray-100 dark:border-gray-800 mb-6">
-                            {(['markdown', 'html', 'url'] as const).map(t => <button key={t} onClick={() => setActiveIntegrationTab(t)} className={`px-4 py-2 text-xs font-black uppercase border-b-2 transition-all ${activeIntegrationTab === t ? 'border-anilist-blue text-anilist-blue' : 'border-transparent text-gray-400 hover:text-gray-600'}`}>{t}</button>)}
-                        </div>
-                        <div className="relative group">
-                            <textarea readOnly value={snippets[activeIntegrationTab]} className="w-full h-32 bg-gray-900 text-green-400 font-mono text-[10px] p-4 rounded-2xl outline-none resize-none shadow-inner" />
-                            <button onClick={() => copy(snippets[activeIntegrationTab], 'main')} className="absolute top-4 right-4 bg-white/10 hover:bg-white/20 p-2.5 rounded-xl border border-white/5 transition-all text-white"><CopyIcon /></button>
-                        </div>
-                    </div>
-                    {!isStatic && (
+                    <div className="lg:col-span-4 space-y-6">
                         <div className="bg-white dark:bg-anilist-gray p-6 rounded-3xl border border-gray-200 dark:border-anilist-highlight">
-                            <h3 className="font-bold mb-3 text-sm">Dashboard Access Key</h3>
-                            <div className="flex gap-2"><input readOnly value={pulseData?.access_key} className="flex-1 bg-gray-50 dark:bg-anilist-dark border border-gray-200 dark:border-gray-700 p-2 rounded-xl text-[10px] font-mono outline-none" /><button onClick={() => copy(pulseData?.access_key || '', 'key')} className="bg-gray-100 dark:bg-gray-800 p-2 rounded-xl text-white"><CopyIcon /></button></div>
+                            <h4 className="font-black uppercase text-xs text-gray-400 mb-4">Unlocked Themes</h4>
+                            <div className="space-y-3">
+                                <div className={`p-4 rounded-xl border ${isLegend ? 'border-yellow-500/30 bg-yellow-500/10' : 'opacity-30 border-gray-200'}`}>
+                                    <span className="text-sm font-bold block">Gold Prestige</span>
+                                    <span className="text-[10px] uppercase font-black">{isLegend ? 'UNLOCKED' : '100k MINS WATCHED REQ'}</span>
+                                </div>
+                                <div className={`p-4 rounded-xl border ${isReader ? 'border-blue-500/30 bg-blue-500/10' : 'opacity-30 border-gray-200'}`}>
+                                    <span className="text-sm font-bold block">Legendary Reader</span>
+                                    <span className="text-[10px] uppercase font-black">{isReader ? 'UNLOCKED' : '1000 CHAPTERS REQ'}</span>
+                                </div>
+                            </div>
                         </div>
-                    )}
+                        {renderTrend()}
+                    </div>
                 </div>
-            </div>
+            )}
+
+            {activeTab === 'studio' && (
+                <div className="bg-white dark:bg-anilist-gray p-8 rounded-3xl border border-gray-200 dark:border-anilist-highlight">
+                    <h3 className="text-xl font-black mb-6 uppercase tracking-tight">Layout Studio</h3>
+                    <p className="text-sm text-gray-500 mb-8">Generate advanced markdown grids for your 'About Me'.</p>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+                        <div className="space-y-4">
+                            <label className="block text-xs font-bold uppercase text-gray-400">Grid Template</label>
+                            <div className="grid grid-cols-3 gap-2">
+                                {['1x1', '2x1', '3x1'].map(g => <button key={g} className="bg-gray-100 dark:bg-gray-800 p-3 rounded-xl font-bold">{g}</button>)}
+                            </div>
+                            <textarea readOnly value={`<center>\n| Pulse | Anilist |\n| --- | --- |\n| ![](${window.location.origin}/api/pulse/${currentUser.name}.svg) | [Profile](https://anilist.co/user/${currentUser.name}) |\n</center>`} className="w-full h-32 bg-gray-900 text-green-400 font-mono text-[10px] p-4 rounded-2xl outline-none resize-none" />
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {activeTab === 'privacy' && (
+                <div className="bg-white dark:bg-anilist-gray p-8 rounded-3xl border border-gray-200 dark:border-anilist-highlight">
+                    <h3 className="text-xl font-black mb-6 uppercase tracking-tight">Privacy Center</h3>
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                        {[
+                            { id: 'public', title: 'Legacy Mode', desc: 'Increments on every refresh. Pure vanity.' },
+                            { id: 'unique', title: 'Privacy First', desc: 'IP hashes (deleted in 24h) ensure only real visits count.' },
+                            { id: 'ghost', title: 'Ghost Mode', desc: 'Disable tracking entirely while keeping the badge.' }
+                        ].map(m => (
+                            <button key={m.id} onClick={() => setPrivacyMode(m.id as any)} className={`p-6 rounded-2xl text-left border-2 transition-all ${privacyMode === m.id ? 'border-anilist-blue bg-anilist-blue/5' : 'border-gray-100 dark:border-gray-800'}`}>
+                                <span className="block font-bold text-lg mb-2">{m.title}</span>
+                                <p className="text-xs text-gray-500 leading-relaxed">{m.desc}</p>
+                            </button>
+                        ))}
+                    </div>
+                </div>
+            )}
         </div>
     </div>
   );

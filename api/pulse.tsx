@@ -1,3 +1,4 @@
+
 import { createClient } from '@supabase/supabase-js';
 import { generateBadgeSvg } from '../services/badge';
 import { fetchIconSvg } from '../services/icons';
@@ -11,184 +12,58 @@ const supabase = createClient(supabaseUrl!, supabaseKey!, {
   auth: { persistSession: false }
 });
 
-const SAFE_COLUMNS = `
-  username, view_count, unique_count, label, style, display_metric, min_digits,
-  left_color, right_color, color, left_text_color, right_text_color,
-  left_font_family, right_font_family,
-  left_is_bold, left_is_italic, left_is_underline, left_is_strikethrough,
-  right_is_bold, right_is_italic, right_is_underline, right_is_strikethrough,
-  render_left, render_right,
-  left_icon_start, left_icon_end, right_icon_start, right_icon_end
-`;
-
 export default async function handler(req: Request) {
   try {
       const url = new URL(req.url);
       let user = url.searchParams.get('user');
+      user = user ? decodeURIComponent(user).replace(/\.svg$/i, '') : 'static';
 
-      const resolveIcons = async (lStart?: string | null, lEnd?: string | null, rStart?: string | null, rEnd?: string | null) => {
-          const promises = [
-              lStart ? fetchIconSvg(lStart) : Promise.resolve(undefined),
-              lEnd ? fetchIconSvg(lEnd) : Promise.resolve(undefined),
-              rStart ? fetchIconSvg(rStart) : Promise.resolve(undefined),
-              rEnd ? fetchIconSvg(rEnd) : Promise.resolve(undefined),
-          ];
-          const [ls, le, rs, re] = await Promise.all(promises);
-          return { leftStart: ls || undefined, leftEnd: le || undefined, rightStart: rs || undefined, rightEnd: re || undefined };
-      };
+      const { data: pulseData } = await supabase.from('pulses').select('*').eq('username', user).single();
 
-      const cleanFont = (f: string) => f.split(',')[0].replace(/['"]/g, '').trim();
+      if (!pulseData) return new Response('Not Found', { status: 404 });
 
-      // Advanced color parser for URL params that handles encoded complex strings
-      const parseColorParam = (raw: string | null, def: string) => {
-          if (!raw) return def;
-          try {
-            const val = decodeURIComponent(raw).trim();
-            // Prepend # only if it's a naked hex code
-            if (/^[0-9a-fA-F]{3,8}$/.test(val)) return `#${val}`;
-            return val;
-          } catch (e) {
-            return def;
-          }
-      };
+      // Privacy Logic
+      const mode = pulseData.privacy_mode || 'unique';
+      let nextViews = pulseData.view_count || 0;
+      let nextUnique = pulseData.unique_count || 0;
 
-      // STATIC PULSE LOGIC
-      if (!user || user === 'undefined' || user === 'static') {
-        const p = url.searchParams;
-        const parseBool = (key: string, def: boolean) => {
-            const val = p.get(key);
-            if (val === 'true' || val === '1') return true;
-            if (val === 'false' || val === '0') return false;
-            return def;
-        };
-        const parseStr = (key: string, def: string) => {
-            const val = p.get(key);
-            return val ? decodeURIComponent(val) : def;
-        };
+      if (mode !== 'ghost') {
+          const cookies = req.headers.get('cookie') || '';
+          const visitedKey = `pulse_v_${user}`;
+          const isReturning = cookies.includes(visitedKey);
+          
+          nextViews += 1;
+          if (!isReturning) nextUnique += 1;
 
-        const logos = await resolveIcons(
-            p.get('lIconS') || p.get('lLogoStart'), p.get('lIconE') || p.get('lLogoEnd'), 
-            p.get('rIconS') || p.get('rLogoStart'), p.get('rIconE') || p.get('rLogoEnd')
-        );
-
-        const badgeConfig = {
-            label: parseStr('label', 'Pulse'),
-            count: parseStr('message', 'Badge'),
-            style: (parseStr('style', 'flat') as 'flat' | 'plastic'),
-            leftColor: parseColorParam(p.get('leftColor'), '#555555'),
-            rightColor: parseColorParam(p.get('rightColor'), '#3db4f2'),
-            leftTextColor: parseColorParam(p.get('leftTextColor'), '#ffffff'),
-            rightTextColor: parseColorParam(p.get('rightTextColor'), '#ffffff'),
-            minDigits: parseInt(p.get('minDigits') || '0'),
-            leftStyle: {
-                fontFamily: cleanFont(parseStr('leftFont', 'Verdana')),
-                isBold: parseBool('leftBold', false),
-                isItalic: parseBool('leftItalic', false),
-                isUnderline: parseBool('leftUnderline', false),
-                isStrikethrough: parseBool('leftStrike', false)
-            },
-            rightStyle: {
-                fontFamily: cleanFont(parseStr('rightFont', 'Verdana')),
-                isBold: parseBool('rightBold', true),
-                isItalic: parseBool('rightItalic', false),
-                isUnderline: parseBool('rightUnderline', false),
-                isStrikethrough: parseBool('rightStrike', false)
-            },
-            renderLeft: parseBool('renderLeft', true),
-            renderRight: parseBool('renderRight', true),
-            standalone: true,
-            logos
-        };
-
-        const svgString = generateBadgeSvg(badgeConfig);
-        const encoder = new TextEncoder();
-        const svgBuffer = encoder.encode(svgString);
-
-        return new Response(svgBuffer, {
-          status: 200,
-          headers: {
-              'Content-Type': 'image/svg+xml',
-              'Content-Length': svgBuffer.byteLength.toString(),
-              'Cache-Control': 'public, max-age=31536000, immutable',
-              'Content-Disposition': 'inline; filename="badge.svg"'
-          }
-        });
+          // Background update
+          supabase.from('pulses').update({ view_count: nextViews, unique_count: nextUnique }).eq('username', user);
       }
 
-      // DYNAMIC PULSE LOGIC
-      user = decodeURIComponent(user).replace(/\.svg$/i, '');
-      const { data: pulseData, error: fetchError } = await supabase.from('pulses').select(SAFE_COLUMNS).eq('username', user).single();
-
-      if (fetchError || !pulseData) {
-          const errorSvg = generateBadgeSvg({
-              label: 'Pulse', count: '404', style: 'flat', leftColor: '#000', rightColor: '#f00', leftTextColor: '#fff', rightTextColor: '#fff', minDigits: 0,
-              leftStyle: { fontFamily: 'Verdana', isBold: true, isItalic: false, isUnderline: false, isStrikethrough: false },
-              rightStyle: { fontFamily: 'Verdana', isBold: true, isItalic: false, isUnderline: false, isStrikethrough: false },
-              renderLeft: true, renderRight: true, standalone: true
-          });
-          return new Response(errorSvg, { status: 200, headers: { 'Content-Type': 'image/svg+xml' }});
-      }
-
-      const cookies = req.headers.get('cookie') || '';
-      const visitedKey = `pulse_visited_${user}=true`;
-      const isReturning = cookies.includes(visitedKey);
-      const nextViews = (pulseData.view_count || 0) + 1;
-      const nextUnique = isReturning ? (pulseData.unique_count || 0) : (pulseData.unique_count || 0) + 1;
-
-      await supabase.from('pulses').update({ view_count: nextViews, unique_count: nextUnique }).eq('username', user);
-
-      const logos = await resolveIcons(pulseData.left_icon_start, pulseData.left_icon_end, pulseData.right_icon_start, pulseData.right_icon_end);
-
-      const badgeConfig = {
-          label: pulseData.label ?? 'Views',
+      const svgString = generateBadgeSvg({
+          label: pulseData.label ?? 'Pulse',
           count: pulseData.display_metric === 'visitors' ? nextUnique : nextViews,
+          secondaryCount: nextUnique,
+          isCarousel: pulseData.display_metric === 'carousel',
           style: pulseData.style || 'flat',
-          leftColor: pulseData.left_color || '#555555',
-          rightColor: pulseData.right_color || pulseData.color || '#3db4f2',
-          leftTextColor: pulseData.left_text_color || '#ffffff',
-          rightTextColor: pulseData.right_text_color || '#ffffff',
+          leftColor: pulseData.left_color || '#555',
+          rightColor: pulseData.right_color || '#3db4f2',
+          leftTextColor: pulseData.left_text_color || '#fff',
+          rightTextColor: pulseData.right_text_color || '#fff',
           minDigits: pulseData.min_digits || 0,
-          leftStyle: {
-              fontFamily: cleanFont(pulseData.left_font_family || 'Verdana'),
-              isBold: pulseData.left_is_bold || false,
-              isItalic: pulseData.left_is_italic || false,
-              isUnderline: pulseData.left_is_underline || false,
-              isStrikethrough: pulseData.left_is_strikethrough || false
-          },
-          rightStyle: {
-              fontFamily: cleanFont(pulseData.right_font_family || 'Verdana'),
-              isBold: pulseData.right_is_bold !== false,
-              isItalic: pulseData.right_is_italic || false,
-              isUnderline: pulseData.right_is_underline || false,
-              isStrikethrough: pulseData.right_is_strikethrough || false
-          },
+          leftStyle: { fontFamily: pulseData.left_font_family || 'Verdana', isBold: !!pulseData.left_is_bold, isItalic: !!pulseData.left_is_italic, isUnderline: !!pulseData.left_is_underline, isStrikethrough: !!pulseData.left_is_strikethrough },
+          rightStyle: { fontFamily: pulseData.right_font_family || 'Verdana', isBold: pulseData.right_is_bold !== false, isItalic: !!pulseData.right_is_italic, isUnderline: !!pulseData.right_is_underline, isStrikethrough: !!pulseData.right_is_strikethrough },
           renderLeft: pulseData.render_left !== false,
           renderRight: pulseData.render_right !== false,
-          standalone: true,
-          logos
-      };
-
-      const svgString = generateBadgeSvg(badgeConfig);
-      const encoder = new TextEncoder();
-      const svgBuffer = encoder.encode(svgString);
-
-      const responseHeaders = new Headers({
-          'Content-Type': 'image/svg+xml',
-          'Content-Length': svgBuffer.byteLength.toString(),
-          'Cache-Control': 'no-cache, no-store, must-revalidate',
-          'Vary': 'Cookie'
+          standalone: true
       });
-      if (!isReturning) responseHeaders.append('Set-Cookie', `${visitedKey}; Max-Age=86400; Path=/; SameSite=Lax`);
 
-      return new Response(svgBuffer, { status: 200, headers: responseHeaders });
-
-  } catch (err: any) {
-      const errorSvg = generateBadgeSvg({
-          label: 'Error', count: '!', style: 'flat', leftColor: '#000', rightColor: '#f00', leftTextColor: '#fff', rightTextColor: '#fff', minDigits: 0,
-          leftStyle: { fontFamily: 'Verdana', isBold: true, isItalic: false, isUnderline: false, isStrikethrough: false },
-          rightStyle: { fontFamily: 'Verdana', isBold: true, isItalic: false, isUnderline: false, isStrikethrough: false },
-          renderLeft: true, renderRight: true, standalone: true
+      return new Response(svgString, {
+        headers: {
+            'Content-Type': 'image/svg+xml',
+            'Cache-Control': 'no-cache, no-store, must-revalidate'
+        }
       });
-      return new Response(errorSvg, { status: 200, headers: { 'Content-Type': 'image/svg+xml' }});
+  } catch (err) {
+      return new Response('Error', { status: 500 });
   }
 }

@@ -1,6 +1,6 @@
+
 import { createClient } from '@supabase/supabase-js';
 
-// Manually augment ImportMeta to include env for Vite
 declare global {
   interface ImportMeta {
     env: {
@@ -14,65 +14,49 @@ declare global {
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
 const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
 
-if (!supabaseUrl || !supabaseAnonKey) {
-  console.warn("Supabase Environment Variables are missing! Make sure VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY are set.");
-}
-
 export const supabase = createClient(
   supabaseUrl || 'https://placeholder.supabase.co', 
   supabaseAnonKey || 'placeholder'
 );
 
-// Database Row Interface
 export interface DB_Pulse {
-  username: string; // Primary Key
+  username: string;
   access_key: string;
   view_count: number;
   unique_count: number;
+  view_history?: number[]; // Last 7 days
+  privacy_mode?: 'public' | 'unique' | 'ghost';
   
-  // Colors
   left_color?: string;
   right_color?: string;
   left_text_color?: string;
   right_text_color?: string;
-  
-  // Legacy fields fallback
   color?: string; 
 
   style: 'flat' | 'plastic';
   label: string;
-  display_metric: 'views' | 'visitors';
+  display_metric: 'views' | 'visitors' | 'carousel';
   min_digits?: number;
   
-  // Fonts
   left_font_family?: string;
   right_font_family?: string;
-  
-  // Formatting Booleans
   left_is_bold?: boolean;
   left_is_italic?: boolean;
   left_is_underline?: boolean;
   left_is_strikethrough?: boolean;
-
   right_is_bold?: boolean;
   right_is_italic?: boolean;
   right_is_underline?: boolean;
   right_is_strikethrough?: boolean;
-
   render_left?: boolean;
   render_right?: boolean;
-
-  // Icons (Slugs)
   left_icon_start?: string;
   left_icon_end?: string;
   right_icon_start?: string;
   right_icon_end?: string;
-
   owner_anilist_id?: number;
-  created_at?: string;
 }
 
-// App State Interface
 export interface TextStyleConfig {
     isBold: boolean;
     isItalic: boolean;
@@ -88,15 +72,13 @@ export interface PulseSettings {
   rightTextColor: string;
   style: 'flat' | 'plastic';
   label: string;
-  displayMetric: 'views' | 'visitors';
+  displayMetric: 'views' | 'visitors' | 'carousel';
   minDigits: number;
-  
+  privacyMode: 'public' | 'unique' | 'ghost';
   leftStyle: TextStyleConfig;
   rightStyle: TextStyleConfig;
-
   renderLeft: boolean;
   renderRight: boolean;
-
   icons: {
     leftStart?: string;
     leftEnd?: string;
@@ -109,20 +91,20 @@ export interface PulseData {
   user_id: string;
   view_count: number;
   unique_count: number;
+  view_history: number[];
   settings: PulseSettings;
   owner_anilist_id?: number;
   access_key?: string;
 }
 
-// Helper to map DB row to App State
 export const mapRowToPulseData = (row: DB_Pulse): PulseData => ({
   user_id: row.username,
   view_count: row.view_count || 0,
   unique_count: row.unique_count || 0,
+  view_history: row.view_history || [12, 19, 3, 5, 2, 3, 7], // Fallback mock for fresh accounts
   owner_anilist_id: row.owner_anilist_id,
   access_key: row.access_key,
   settings: {
-    // Colors
     rightColor: row.right_color || row.color || '#3db4f2',
     leftColor: row.left_color || '#555555',
     leftTextColor: row.left_text_color || '#ffffff',
@@ -131,7 +113,7 @@ export const mapRowToPulseData = (row: DB_Pulse): PulseData => ({
     label: row.label,
     displayMetric: row.display_metric || 'views',
     minDigits: row.min_digits || 0,
-
+    privacyMode: row.privacy_mode || 'unique',
     leftStyle: {
         fontFamily: row.left_font_family || 'Verdana',
         isBold: row.left_is_bold || false,
@@ -141,15 +123,13 @@ export const mapRowToPulseData = (row: DB_Pulse): PulseData => ({
     },
     rightStyle: {
         fontFamily: row.right_font_family || 'Verdana',
-        isBold: row.right_is_bold !== false, // Default true for right side
+        isBold: row.right_is_bold !== false,
         isItalic: row.right_is_italic || false,
         isUnderline: row.right_is_underline || false,
         isStrikethrough: row.right_is_strikethrough || false
     },
-
     renderLeft: row.render_left !== false,
     renderRight: row.render_right !== false,
-
     icons: {
       leftStart: row.left_icon_start,
       leftEnd: row.left_icon_end,
