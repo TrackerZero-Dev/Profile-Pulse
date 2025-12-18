@@ -201,7 +201,6 @@ const Pulse = () => {
     if (viewMode === 'static') {
         const p = new URLSearchParams();
         p.append('label', localLabel); p.append('message', staticMessage); p.append('style', localStyle);
-        // We use encodeURIComponent because some colors contain characters that break URLs
         p.append('leftColor', leftColor); p.append('rightColor', rightColor);
         p.append('leftTextColor', leftTextColor); p.append('rightTextColor', rightTextColor);
         p.append('leftFont', cleanFont(leftStyle.fontFamily)); p.append('rightFont', cleanFont(rightStyle.fontFamily));
@@ -292,8 +291,9 @@ const Pulse = () => {
   }
 
   return (
-    <div className="max-w-6xl mx-auto p-6 space-y-8 animate-fade-in-up pb-20">
-        <div className="flex items-center justify-between">
+    <div className="w-full space-y-0">
+        {/* Fixed Title Bar */}
+        <div className="max-w-6xl mx-auto p-6 flex items-center justify-between">
             <div className="flex items-center gap-4">
                 <button onClick={() => setViewMode('selection')} className="text-anilist-blue hover:underline text-sm font-bold">← Modes</button>
                 <h2 className="text-2xl font-black text-gray-800 dark:text-white uppercase tracking-tighter">{isStatic ? 'Static Editor' : `${pulseData?.user_id}'s Pulse`}</h2>
@@ -301,69 +301,77 @@ const Pulse = () => {
             {!isStatic && <button onClick={() => logout('/pulse')} className="text-red-400 font-bold text-xs uppercase hover:underline">Logout</button>}
         </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
-            <div className="lg:col-span-7 bg-white dark:bg-anilist-gray p-6 rounded-3xl border border-gray-200 dark:border-anilist-highlight shadow-xl space-y-8">
-                {/* Preview with responsive scaling and scroll */}
-                <div className="p-8 bg-grid-pattern rounded-2xl flex items-center justify-center min-h-[140px] border border-gray-100 dark:border-gray-800 shadow-inner overflow-x-auto">
-                    <div className="flex-shrink-0 scale-100 drop-shadow-xl p-4" dangerouslySetInnerHTML={{ __html: previewSvg }} />
+        {/* STICKY PREVIEW SHELF */}
+        <div className="sticky top-[73px] z-40 bg-white/90 dark:bg-anilist-dark/90 backdrop-blur-xl border-y border-gray-200 dark:border-anilist-highlight py-4 px-6 transition-all shadow-xl">
+            <div className="max-w-6xl mx-auto">
+                <div className="p-4 bg-grid-pattern rounded-2xl flex items-center min-h-[100px] border border-gray-100 dark:border-gray-800 shadow-inner overflow-x-auto overflow-y-hidden">
+                    <div className="mx-auto flex-shrink-0 drop-shadow-2xl py-2" dangerouslySetInnerHTML={{ __html: previewSvg }} />
                 </div>
-
-                <div className="space-y-4">
-                   <label className="block text-[10px] font-black uppercase text-gray-400">Quick Themes</label>
-                   <div className="grid grid-cols-4 sm:grid-cols-6 gap-2">
-                      {PRESET_THEMES.map(t => (
-                          <button key={t.name} onClick={() => applyTheme(t)} title={t.name} className="aspect-video w-full rounded-lg overflow-hidden border border-gray-200 dark:border-gray-700 hover:scale-105 transition-transform relative group">
-                             <div className="absolute inset-0 flex"><div className="w-1/2 h-full" style={{ backgroundColor: t.lBg }}></div><div className="w-1/2 h-full" style={{ backgroundColor: t.rBg }}></div></div>
-                             <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center scale-75"><CheckIcon /></div>
-                          </button>
-                      ))}
-                   </div>
-                </div>
-
-                <div className="grid grid-cols-2 gap-4">
-                    <Dropdown label="Global Style" options={STYLE_OPTIONS} value={localStyle} onChange={v => setLocalStyle(v as any)} />
-                    {!isStatic && <Dropdown label="Display Metric" options={[{label:'Views',value:'views'},{label:'Visitors',value:'visitors'}]} value={localMetric} onChange={v => setLocalMetric(v as any)} />}
-                </div>
-
-                <div className="space-y-6">
-                    <div className="border border-gray-100 dark:border-gray-800 p-4 rounded-2xl">
-                        <div className="flex items-center justify-between mb-4"><span className="text-[10px] font-black uppercase text-gray-400">Left Segment</span><input type="checkbox" checked={renderLeft} onChange={e => setRenderLeft(e.target.checked)} className="accent-anilist-blue" /></div>
-                        <div className={`space-y-4 ${!renderLeft && 'opacity-30 pointer-events-none'}`}>
-                            <input value={localLabel} onChange={e => setLocalLabel(e.target.value)} placeholder="Label..." className="w-full bg-gray-50 dark:bg-anilist-dark border border-gray-300 dark:border-gray-700 p-2.5 rounded-xl text-sm outline-none" />
-                            <div className="grid grid-cols-2 gap-3"><ColorPicker label="Background" color={leftColor} onChange={setLeftColor} /><ColorPicker label="Text" color={leftTextColor} onChange={setLeftTextColor} align="right" /></div>
-                            <div className="grid grid-cols-2 gap-3"><IconInput label="Icon Start" value={iconLS} onChange={setIconLS} /><IconInput label="Icon End" value={iconLE} onChange={setIconLE} /></div>
-                            <StyleControls config={leftStyle} setConfig={setLeftStyle} />
-                        </div>
-                    </div>
-                    <div className="border border-gray-100 dark:border-gray-800 p-4 rounded-2xl">
-                        <div className="flex items-center justify-between mb-4"><span className="text-[10px] font-black uppercase text-gray-400">Right Segment</span><input type="checkbox" checked={renderRight} onChange={e => setRenderRight(e.target.checked)} className="accent-anilist-blue" /></div>
-                        <div className={`space-y-4 ${!renderRight && 'opacity-30 pointer-events-none'}`}>
-                            {isStatic && <input value={staticMessage} onChange={e => setStaticMessage(e.target.value)} placeholder="Message..." className="w-full bg-gray-50 dark:bg-anilist-dark border border-gray-300 dark:border-gray-700 p-2.5 rounded-xl text-sm outline-none" />}
-                            <div className="grid grid-cols-2 gap-3"><ColorPicker label="Background" color={rightColor} onChange={setRightColor} /><ColorPicker label="Text" color={rightTextColor} onChange={setRightTextColor} align="right" /></div>
-                            <div className="grid grid-cols-2 gap-3"><IconInput label="Icon Start" value={iconRS} onChange={setIconRS} /><IconInput label="Icon End" value={iconRE} onChange={setIconRE} /></div>
-                            <StyleControls config={rightStyle} setConfig={setRightStyle} />
-                        </div>
-                    </div>
-                </div>
-                {!isStatic && <button onClick={saveChanges} className="w-full bg-anilist-blue text-white py-4 rounded-2xl font-bold shadow-lg hover:bg-blue-500 transition-all">{saveStatus === 'saving' ? 'Saving...' : 'Save Settings'}</button>}
             </div>
-            <div className="lg:col-span-5 space-y-6">
-                <div className="bg-white dark:bg-anilist-gray p-6 rounded-3xl border border-gray-200 dark:border-anilist-highlight shadow-xl">
-                    <h3 className="font-bold mb-4">Integration</h3>
-                    <div className="flex border-b border-gray-100 dark:border-gray-800 mb-6">
-                        {(['markdown', 'html', 'url'] as const).map(t => <button key={t} onClick={() => setActiveIntegrationTab(t)} className={`px-4 py-2 text-xs font-black uppercase border-b-2 transition-all ${activeIntegrationTab === t ? 'border-anilist-blue text-anilist-blue' : 'border-transparent text-gray-400 hover:text-gray-600'}`}>{t}</button>)}
-                    </div>
-                    <div className="relative group">
-                        <textarea readOnly value={snippets[activeIntegrationTab]} className="w-full h-32 bg-gray-900 text-green-400 font-mono text-[10px] p-4 rounded-2xl outline-none resize-none shadow-inner" />
-                        <button onClick={() => copy(snippets[activeIntegrationTab], 'main')} className="absolute top-4 right-4 bg-white/10 hover:bg-white/20 p-2.5 rounded-xl border border-white/5 transition-all text-white"><CopyIcon /></button>
+        </div>
+
+        <div className="max-w-6xl mx-auto p-6 pt-12">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 animate-fade-in-up pb-20">
+                <div className="lg:col-span-7 space-y-8">
+                    <div className="bg-white dark:bg-anilist-gray p-6 rounded-3xl border border-gray-200 dark:border-anilist-highlight shadow-xl space-y-8">
+                        <div className="space-y-4">
+                           <label className="block text-[10px] font-black uppercase text-gray-400">Quick Themes</label>
+                           <div className="grid grid-cols-4 sm:grid-cols-6 gap-2">
+                              {PRESET_THEMES.map(t => (
+                                  <button key={t.name} onClick={() => applyTheme(t)} title={t.name} className="aspect-video w-full rounded-lg overflow-hidden border border-gray-200 dark:border-gray-700 hover:scale-105 transition-transform relative group">
+                                     <div className="absolute inset-0 flex"><div className="w-1/2 h-full" style={{ backgroundColor: t.lBg }}></div><div className="w-1/2 h-full" style={{ backgroundColor: t.rBg }}></div></div>
+                                     <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center scale-75"><CheckIcon /></div>
+                                  </button>
+                              ))}
+                           </div>
+                        </div>
+
+                        <div className="grid grid-cols-2 gap-4">
+                            <Dropdown label="Global Style" options={STYLE_OPTIONS} value={localStyle} onChange={v => setLocalStyle(v as any)} />
+                            {!isStatic && <Dropdown label="Display Metric" options={[{label:'Views',value:'views'},{label:'Visitors',value:'visitors'}]} value={localMetric} onChange={v => setLocalMetric(v as any)} />}
+                        </div>
+
+                        <div className="space-y-6">
+                            <div className="border border-gray-100 dark:border-gray-800 p-4 rounded-2xl">
+                                <div className="flex items-center justify-between mb-4"><span className="text-[10px] font-black uppercase text-gray-400">Left Segment</span><input type="checkbox" checked={renderLeft} onChange={e => setRenderLeft(e.target.checked)} className="accent-anilist-blue" /></div>
+                                <div className={`space-y-4 ${!renderLeft && 'opacity-30 pointer-events-none'}`}>
+                                    <input value={localLabel} onChange={e => setLocalLabel(e.target.value)} placeholder="Label..." className="w-full bg-gray-50 dark:bg-anilist-dark border border-gray-300 dark:border-gray-700 p-2.5 rounded-xl text-sm outline-none" />
+                                    <div className="grid grid-cols-2 gap-3"><ColorPicker label="Background" color={leftColor} onChange={setLeftColor} /><ColorPicker label="Text" color={leftTextColor} onChange={setLeftTextColor} align="right" /></div>
+                                    <div className="grid grid-cols-2 gap-3"><IconInput label="Icon Start" value={iconLS} onChange={setIconLS} /><IconInput label="Icon End" value={iconLE} onChange={setIconLE} /></div>
+                                    <StyleControls config={leftStyle} setConfig={setLeftStyle} />
+                                </div>
+                            </div>
+                            <div className="border border-gray-100 dark:border-gray-800 p-4 rounded-2xl">
+                                <div className="flex items-center justify-between mb-4"><span className="text-[10px] font-black uppercase text-gray-400">Right Segment</span><input type="checkbox" checked={renderRight} onChange={e => setRenderRight(e.target.checked)} className="accent-anilist-blue" /></div>
+                                <div className={`space-y-4 ${!renderRight && 'opacity-30 pointer-events-none'}`}>
+                                    {isStatic && <input value={staticMessage} onChange={e => setStaticMessage(e.target.value)} placeholder="Message..." className="w-full bg-gray-50 dark:bg-anilist-dark border border-gray-300 dark:border-gray-700 p-2.5 rounded-xl text-sm outline-none" />}
+                                    <div className="grid grid-cols-2 gap-3"><ColorPicker label="Background" color={rightColor} onChange={setRightColor} /><ColorPicker label="Text" color={rightTextColor} onChange={setRightTextColor} align="right" /></div>
+                                    <div className="grid grid-cols-2 gap-3"><IconInput label="Icon Start" value={iconRS} onChange={setIconRS} /><IconInput label="Icon End" value={iconRE} onChange={setIconRE} /></div>
+                                    <StyleControls config={rightStyle} setConfig={setRightStyle} />
+                                </div>
+                            </div>
+                        </div>
+                        {!isStatic && <button onClick={saveChanges} className="w-full bg-anilist-blue text-white py-4 rounded-2xl font-bold shadow-lg hover:bg-blue-500 transition-all">{saveStatus === 'saving' ? 'Saving...' : 'Save Settings'}</button>}
                     </div>
                 </div>
-                {!isStatic && (
-                    <div className="bg-white dark:bg-anilist-gray p-6 rounded-3xl border border-gray-200 dark:border-anilist-highlight">
-                        <h3 className="font-bold mb-3 text-sm">Dashboard Access Key</h3>
-                        <div className="flex gap-2"><input readOnly value={pulseData?.access_key} className="flex-1 bg-gray-50 dark:bg-anilist-dark border border-gray-200 dark:border-gray-700 p-2 rounded-xl text-[10px] font-mono outline-none" /><button onClick={() => copy(pulseData?.access_key || '', 'key')} className="bg-gray-100 dark:bg-gray-800 p-2 rounded-xl text-white"><CopyIcon /></button></div>
+                <div className="lg:col-span-5 space-y-6">
+                    <div className="bg-white dark:bg-anilist-gray p-6 rounded-3xl border border-gray-200 dark:border-anilist-highlight shadow-xl">
+                        <h3 className="font-bold mb-4">Integration</h3>
+                        <div className="flex border-b border-gray-100 dark:border-gray-800 mb-6">
+                            {(['markdown', 'html', 'url'] as const).map(t => <button key={t} onClick={() => setActiveIntegrationTab(t)} className={`px-4 py-2 text-xs font-black uppercase border-b-2 transition-all ${activeIntegrationTab === t ? 'border-anilist-blue text-anilist-blue' : 'border-transparent text-gray-400 hover:text-gray-600'}`}>{t}</button>)}
+                        </div>
+                        <div className="relative group">
+                            <textarea readOnly value={snippets[activeIntegrationTab]} className="w-full h-32 bg-gray-900 text-green-400 font-mono text-[10px] p-4 rounded-2xl outline-none resize-none shadow-inner" />
+                            <button onClick={() => copy(snippets[activeIntegrationTab], 'main')} className="absolute top-4 right-4 bg-white/10 hover:bg-white/20 p-2.5 rounded-xl border border-white/5 transition-all text-white"><CopyIcon /></button>
+                        </div>
                     </div>
-                )}
+                    {!isStatic && (
+                        <div className="bg-white dark:bg-anilist-gray p-6 rounded-3xl border border-gray-200 dark:border-anilist-highlight">
+                            <h3 className="font-bold mb-3 text-sm">Dashboard Access Key</h3>
+                            <div className="flex gap-2"><input readOnly value={pulseData?.access_key} className="flex-1 bg-gray-50 dark:bg-anilist-dark border border-gray-200 dark:border-gray-700 p-2 rounded-xl text-[10px] font-mono outline-none" /><button onClick={() => copy(pulseData?.access_key || '', 'key')} className="bg-gray-100 dark:bg-gray-800 p-2 rounded-xl text-white"><CopyIcon /></button></div>
+                        </div>
+                    )}
+                </div>
             </div>
         </div>
     </div>
