@@ -39,6 +39,19 @@ export default async function handler(req: Request) {
 
       const cleanFont = (f: string) => f.split(',')[0].replace(/['"]/g, '').trim();
 
+      // Advanced color parser for URL params that handles encoded complex strings
+      const parseColorParam = (raw: string | null, def: string) => {
+          if (!raw) return def;
+          try {
+            const val = decodeURIComponent(raw).trim();
+            // Prepend # only if it's a naked hex code
+            if (/^[0-9a-fA-F]{3,8}$/.test(val)) return `#${val}`;
+            return val;
+          } catch (e) {
+            return def;
+          }
+      };
+
       // STATIC PULSE LOGIC
       if (!user || user === 'undefined' || user === 'static') {
         const p = url.searchParams;
@@ -48,11 +61,9 @@ export default async function handler(req: Request) {
             if (val === 'false' || val === '0') return false;
             return def;
         };
-        const parseStr = (key: string, def: string) => p.get(key) || def;
-        const parseHex = (key: string, def: string) => {
+        const parseStr = (key: string, def: string) => {
             const val = p.get(key);
-            if (!val) return def;
-            return val.startsWith('#') ? val : `#${val}`;
+            return val ? decodeURIComponent(val) : def;
         };
 
         const logos = await resolveIcons(
@@ -64,10 +75,10 @@ export default async function handler(req: Request) {
             label: parseStr('label', 'Pulse'),
             count: parseStr('message', 'Badge'),
             style: (parseStr('style', 'flat') as 'flat' | 'plastic'),
-            leftColor: parseHex('leftColor', '#555555'),
-            rightColor: parseHex('rightColor', '#3db4f2'),
-            leftTextColor: parseHex('leftTextColor', '#ffffff'),
-            rightTextColor: parseHex('rightTextColor', '#ffffff'),
+            leftColor: parseColorParam(p.get('leftColor'), '#555555'),
+            rightColor: parseColorParam(p.get('rightColor'), '#3db4f2'),
+            leftTextColor: parseColorParam(p.get('leftTextColor'), '#ffffff'),
+            rightTextColor: parseColorParam(p.get('rightTextColor'), '#ffffff'),
             minDigits: parseInt(p.get('minDigits') || '0'),
             leftStyle: {
                 fontFamily: cleanFont(parseStr('leftFont', 'Verdana')),
@@ -105,7 +116,7 @@ export default async function handler(req: Request) {
       }
 
       // DYNAMIC PULSE LOGIC
-      user = user.replace(/\.svg$/i, '');
+      user = decodeURIComponent(user).replace(/\.svg$/i, '');
       const { data: pulseData, error: fetchError } = await supabase.from('pulses').select(SAFE_COLUMNS).eq('username', user).single();
 
       if (fetchError || !pulseData) {
