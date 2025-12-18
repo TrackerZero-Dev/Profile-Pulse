@@ -5,15 +5,21 @@ import { fetchIconSvg } from '../services/icons';
 
 export const config = { runtime: 'edge' };
 
+// Prioritize the Service Role Key for backend operations
 const supabaseUrl = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
-const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.VITE_SUPABASE_ANON_KEY || process.env.SUPABASE_ANON_KEY;
+const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY;
 
+if (!supabaseUrl || !supabaseKey) {
+    console.error("Missing Supabase configuration in environment variables.");
+}
+
+// Create a high-privilege client that bypasses RLS
 const supabase = createClient(supabaseUrl!, supabaseKey!, {
   auth: { persistSession: false }
 });
 
 const SAFE_COLUMNS = `
-  username, view_count, unique_count, label, style, display_metric, min_digits, cycle_interval,
+  username, view_count, unique_count, label, style, display_metric, animation_type, min_digits, cycle_interval,
   left_color, right_color, color, left_text_color, right_text_color,
   left_font_family, right_font_family,
   left_is_bold, left_is_italic, left_is_underline, left_is_strikethrough,
@@ -115,36 +121,35 @@ export default async function handler(req: Request) {
           return new Response('User not found', { status: 404 });
       }
 
-      // Unique Visitor Tracking via IP Hash & DB
+      // 1. Get Visitor IP
       const ip = req.headers.get('x-forwarded-for')?.split(',')[0] || req.headers.get('x-real-ip') || '0.0.0.0';
       const ipHash = await hashIp(ip, user);
       
-      // Check if visited in last 24 hours
+      // 2. Check for unique visit in last 24 hours
       const twentyFourHoursAgo = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
-      const { data: recentVisit } = await supabase
+      const { data: existingVisit } = await supabase
         .from('pulse_visitors')
         .select('id')
         .eq('username', user)
         .eq('ip_hash', ipHash)
         .gt('created_at', twentyFourHoursAgo)
-        .limit(1)
         .maybeSingle();
 
-      const isNewVisitor = !recentVisit;
+      const isNewUnique = !existingVisit;
       const nextViews = (pulseData.view_count || 0) + 1;
-      const nextUnique = isNewVisitor ? (pulseData.unique_count || 0) + 1 : (pulseData.unique_count || 0);
+      const nextUnique = isNewUnique ? (pulseData.unique_count || 0) + 1 : (pulseData.unique_count || 0);
 
-      // Async update metrics
-      const updatePromise = supabase.from('pulses').update({ 
-          view_count: nextViews, 
-          unique_count: nextUnique 
-      }).eq('username', user);
-      
-      // If new, log the visitor
-      if (isNewVisitor) {
-          await supabase.from('pulse_visitors').insert({ username: user, ip_hash: ipHash });
+      // 3. Update Counts and Log Visitor if new
+      const updatePayload: any = { view_count: nextViews };
+      if (isNewUnique) {
+          updatePayload.unique_count = nextUnique;
+          // Log the visit for 24h tracking
+          await supabase.from('pulse_visitors').insert({ 
+              username: user, 
+              ip_hash: ipHash 
+          });
       }
-      await updatePromise;
+      await supabase.from('pulses').update(updatePayload).eq('username', user);
 
       const logos = await resolveIcons(pulseData.left_icon_start, pulseData.left_icon_end, pulseData.right_icon_start, pulseData.right_icon_end);
       const isCycle = pulseData.display_metric === 'cycle';
@@ -177,6 +182,7 @@ export default async function handler(req: Request) {
           standalone: true,
           logos,
           isCycle,
+          animationType: pulseData.animation_type || 'typing',
           secondLabel: 'Visitors',
           secondCount: nextUnique,
           cycleInterval: pulseData.cycle_interval || 5

@@ -43,6 +43,7 @@ export interface DB_Pulse {
   style: 'flat' | 'plastic';
   label: string;
   display_metric: 'views' | 'visitors' | 'cycle';
+  animation_type?: 'typing' | 'terminal' | 'fade' | 'slide' | 'zoom';
   min_digits?: number;
   cycle_interval?: number;
   
@@ -91,6 +92,7 @@ export interface PulseSettings {
   style: 'flat' | 'plastic';
   label: string;
   displayMetric: 'views' | 'visitors' | 'cycle';
+  animationType: 'typing' | 'terminal' | 'fade' | 'slide' | 'zoom';
   minDigits: number;
   cycleInterval: number;
   
@@ -133,6 +135,7 @@ export const mapRowToPulseData = (row: DB_Pulse): PulseData => ({
     style: row.style,
     label: row.label,
     displayMetric: row.display_metric || 'views',
+    animationType: row.animation_type || 'typing',
     minDigits: row.min_digits || 0,
     cycleInterval: row.cycle_interval || 5,
 
@@ -147,8 +150,8 @@ export const mapRowToPulseData = (row: DB_Pulse): PulseData => ({
         fontFamily: row.right_font_family || 'Verdana',
         isBold: row.right_is_bold !== false, // Default true for right side
         isItalic: row.right_is_italic || false,
-        isUnderline: row.right_is_underline || false,
-        isStrikethrough: row.right_is_strikethrough || false
+        isUnderline: row.left_is_underline || false,
+        isStrikethrough: row.left_is_strikethrough || false
     },
 
     renderLeft: row.render_left !== false,

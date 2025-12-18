@@ -30,6 +30,7 @@ export interface BadgeConfig {
 
   // Cycle Props
   isCycle?: boolean;
+  animationType?: 'typing' | 'terminal' | 'fade' | 'slide' | 'zoom';
   secondLabel?: string;
   secondCount?: number | string;
   cycleInterval?: number;
@@ -151,7 +152,7 @@ export const generateBadgeSvg = (config: BadgeConfig): string => {
     leftStyle, rightStyle,
     renderLeft, renderRight,
     standalone,
-    isCycle, secondLabel, secondCount, cycleInterval = 5,
+    isCycle, animationType = 'typing', secondLabel, secondCount, cycleInterval = 5,
     logos
   } = config;
   
@@ -243,41 +244,95 @@ export const generateBadgeSvg = (config: BadgeConfig): string => {
     return group;
   };
 
-  // Logic for character reveal:
-  // We reveal the left part then the right part.
-  // We approximate character count as steps for the mask.
-  const charCount1 = label.length + countText1.length;
-  const charCount2 = (secondLabel?.length || 0) + countText2.length;
+  // Character reveal logic using discrete steps for typing effect
+  const charCount1 = (label.length + countText1.length) || 1;
+  const charCount2 = ((secondLabel?.length || 0) + countText2.length) || 1;
 
-  const cycleStyles = isCycle ? `
-    @keyframes typing1 { 
-        0% { clip-path: inset(0 100% 0 0); opacity: 1; }
-        15% { clip-path: inset(0 0% 0 0); opacity: 1; }
-        35% { clip-path: inset(0 0% 0 0); opacity: 1; }
-        45% { clip-path: inset(0 100% 0 0); opacity: 1; }
-        50%, 100% { clip-path: inset(0 100% 0 0); opacity: 0; }
-    }
-    @keyframes typing2 { 
-        0%, 50% { clip-path: inset(0 100% 0 0); opacity: 0; }
-        55% { clip-path: inset(0 100% 0 0); opacity: 1; }
-        65% { clip-path: inset(0 0% 0 0); opacity: 1; }
-        85% { clip-path: inset(0 0% 0 0); opacity: 1; }
-        95% { clip-path: inset(0 100% 0 0); opacity: 1; }
-        100% { clip-path: inset(0 100% 0 0); opacity: 1; }
-    }
-    .state-1 { animation: typing1 ${cycleInterval}s steps(${charCount1}) infinite; }
-    .state-2 { animation: typing2 ${cycleInterval}s steps(${charCount2}) infinite; }
-  ` : '';
+  let cycleStyles = '';
+  if (isCycle) {
+      if (animationType === 'typing') {
+          cycleStyles = `
+            @keyframes typing1 { 
+                0% { clip-path: inset(0 100% 0 0); opacity: 1; }
+                15% { clip-path: inset(0 0% 0 0); opacity: 1; }
+                35% { clip-path: inset(0 0% 0 0); opacity: 1; }
+                45% { clip-path: inset(0 100% 0 0); opacity: 1; }
+                50%, 100% { clip-path: inset(0 100% 0 0); opacity: 0; }
+            }
+            @keyframes typing2 { 
+                0%, 50% { clip-path: inset(0 100% 0 0); opacity: 0; }
+                55% { clip-path: inset(0 100% 0 0); opacity: 1; }
+                65% { clip-path: inset(0 0% 0 0); opacity: 1; }
+                85% { clip-path: inset(0 0% 0 0); opacity: 1; }
+                95% { clip-path: inset(0 100% 0 0); opacity: 1; }
+                100% { clip-path: inset(0 100% 0 0); opacity: 1; }
+            }
+            .state-1 { animation: typing1 ${cycleInterval}s steps(${charCount1}) infinite; }
+            .state-2 { animation: typing2 ${cycleInterval}s steps(${charCount2}) infinite; }
+          `;
+      } else if (animationType === 'terminal') {
+          // Terminal uses underscore logic via mask or pseudo-content?
+          // Simplest CSS approach for SVG: animate clip-path with a 'block' element or just use typing with a specific blink
+          cycleStyles = `
+            @keyframes term1 {
+                0% { clip-path: inset(0 100% 0 0); opacity: 1; }
+                5%, 15%, 25% { opacity: 0.8; }
+                10%, 20%, 30% { opacity: 1; }
+                35% { clip-path: inset(0 0% 0 0); opacity: 1; }
+                40% { clip-path: inset(0 100% 0 0); opacity: 1; }
+                50%, 100% { clip-path: inset(0 100% 0 0); opacity: 0; }
+            }
+            @keyframes term2 {
+                0%, 50% { clip-path: inset(0 100% 0 0); opacity: 0; }
+                55% { clip-path: inset(0 100% 0 0); opacity: 1; }
+                60%, 70%, 80% { opacity: 0.8; }
+                65%, 75%, 85% { opacity: 1; }
+                90% { clip-path: inset(0 0% 0 0); opacity: 1; }
+                95% { clip-path: inset(0 100% 0 0); opacity: 1; }
+                100% { clip-path: inset(0 100% 0 0); opacity: 1; }
+            }
+            @keyframes underscore { 
+                0%, 50%, 100% { opacity: 0; }
+                5%, 45%, 55%, 95% { opacity: 1; }
+            }
+            .state-1 { animation: term1 ${cycleInterval}s steps(${charCount1}) infinite; }
+            .state-2 { animation: term2 ${cycleInterval}s steps(${charCount2}) infinite; }
+            .cursor { animation: underscore ${cycleInterval}s infinite; }
+          `;
+      } else if (animationType === 'fade') {
+          cycleStyles = `
+            @keyframes fade1 { 0%, 40% { opacity: 1; } 50%, 100% { opacity: 0; } }
+            @keyframes fade2 { 0%, 50% { opacity: 0; } 60%, 90% { opacity: 1; } 100% { opacity: 0; } }
+            .state-1 { animation: fade1 ${cycleInterval}s infinite; }
+            .state-2 { animation: fade2 ${cycleInterval}s infinite; }
+          `;
+      } else if (animationType === 'slide') {
+          cycleStyles = `
+            @keyframes slide1 { 0% { transform: translateY(0); opacity: 1; } 45% { transform: translateY(-20px); opacity: 0; } 50%, 100% { transform: translateY(20px); opacity: 0; } }
+            @keyframes slide2 { 0%, 50% { transform: translateY(20px); opacity: 0; } 55% { transform: translateY(20px); opacity: 0; } 60% { transform: translateY(0); opacity: 1; } 95% { transform: translateY(0); opacity: 1; } 100% { transform: translateY(-20px); opacity: 0; } }
+            .state-1 { animation: slide1 ${cycleInterval}s infinite cubic-bezier(0.4, 0, 0.2, 1); }
+            .state-2 { animation: slide2 ${cycleInterval}s infinite cubic-bezier(0.4, 0, 0.2, 1); }
+          `;
+      } else if (animationType === 'zoom') {
+          cycleStyles = `
+            @keyframes zoom1 { 0% { transform: scale(1); opacity: 1; } 40% { transform: scale(1.2); opacity: 0; } 50%, 100% { transform: scale(0.8); opacity: 0; } }
+            @keyframes zoom2 { 0%, 50% { transform: scale(0.8); opacity: 0; } 60% { transform: scale(1); opacity: 1; } 90% { transform: scale(1); opacity: 1; } 100% { transform: scale(1.2); opacity: 0; } }
+            .state-1 { animation: zoom1 ${cycleInterval}s infinite; transform-origin: center; }
+            .state-2 { animation: zoom2 ${cycleInterval}s infinite; transform-origin: center; }
+          `;
+      }
+  }
 
   const fontCss = standalone ? generateFontCss([leftStyle.fontFamily, rightStyle.fontFamily]) : '';
 
   const svg = `
-    <svg width="${totalWidth}" height="${height}" xmlns="http://www.w3.org/2000/svg">
+    <svg width="${totalWidth}" height="${height}" viewBox="0 0 ${totalWidth} ${height}" xmlns="http://www.w3.org/2000/svg">
       <defs>
         <style>
           ${fontCss}
           ${cycleStyles}
           text { text-rendering: geometricPrecision; }
+          g { transform-box: fill-box; }
         </style>
         ${style === 'plastic' ? `
         <linearGradient id="b" x2="0" y2="100%"><stop offset="0" stop-color="#bbb" stop-opacity=".1"/><stop offset="1" stop-opacity=".1"/></linearGradient>
@@ -290,6 +345,7 @@ export const generateBadgeSvg = (config: BadgeConfig): string => {
       </g>
       ${renderSide(label, countText1, state1, isCycle ? 'state-1' : '')}
       ${isCycle ? renderSide(secondLabel || '', countText2, state2, 'state-2') : ''}
+      ${isCycle && animationType === 'terminal' ? `<text x="${totalWidth - 5}" y="14" fill="${rTxt}" class="cursor" font-family="monospace" font-size="12">_</text>` : ''}
     </svg>
   `;
 

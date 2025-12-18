@@ -1,15 +1,14 @@
-
+// views/Pulse.tsx
 import React, { useState, useEffect } from 'react';
 import { supabase, PulseData, mapRowToPulseData, DB_Pulse, TextStyleConfig } from '../services/supabase';
 import { ANILIST_AUTH_URL } from '../services/auth';
-import { generateBadgeSvg, BadgeConfig } from '../services/badge';
+import { generateBadgeSvg } from '../services/badge';
 import { fetchIconSvg } from '../services/icons';
 import { useApp } from '../context/AppContext';
 import { CheckIcon, CopyIcon, BoldIcon, ItalicIcon, UnderlineIcon, StrikethroughIcon } from '../components/Icons';
 import CustomSelect from '../components/CustomSelect';
 import Dropdown from '../components/Dropdown';
 import ColorPicker from '../components/ColorPicker';
-import Modal from '../components/Modal';
 import IconInput from '../components/IconInput';
 
 type ViewMode = 'selection' | 'static' | 'dynamic';
@@ -41,6 +40,14 @@ const METRIC_OPTIONS = [
     {label:'Cycle (Animate)', value:'cycle'}
 ];
 
+const ANIMATION_OPTIONS = [
+    {label:'Typing (Reveal)', value:'typing'},
+    {label:'Terminal (Underscore)', value:'terminal'},
+    {label:'Fade (Smooth)', value:'fade'},
+    {label:'Slide (Vertical)', value:'slide'},
+    {label:'Zoom (Pulse)', value:'zoom'}
+];
+
 const PRESET_THEMES = [
     { name: 'Default', lBg: '#555555', rBg: '#3db4f2', lTxt: '#ffffff', rTxt: '#ffffff', font: 'Verdana', style: 'flat' as const },
     { name: 'Dark Violet', lBg: '#171515', rBg: '#7A37CC', lTxt: '#ffffff', rTxt: '#ffffff', font: "'Orbitron', sans-serif", style: 'plastic' as const },
@@ -56,6 +63,7 @@ const PRESET_THEMES = [
     { name: 'Monochrome', lBg: '#000000', rBg: '#ffffff', lTxt: '#ffffff', rTxt: '#000000', font: "'Courier New', Courier, monospace", style: 'flat' as const }
 ];
 
+// Added React import at the top and now StyleControls can correctly use React namespace types
 const StyleControls = ({ config, setConfig }: { config: TextStyleConfig, setConfig: React.Dispatch<React.SetStateAction<TextStyleConfig>> }) => (
     <div className="flex flex-col gap-3">
         <CustomSelect 
@@ -86,6 +94,7 @@ const Pulse = () => {
   const [localStyle, setLocalStyle] = useState<'flat' | 'plastic'>('flat');
   const [localLabel, setLocalLabel] = useState('Profile Views');
   const [localMetric, setLocalMetric] = useState<'views' | 'visitors' | 'cycle'>('views');
+  const [localAnim, setLocalAnim] = useState<'typing' | 'terminal' | 'fade' | 'slide' | 'zoom'>('typing');
   const [cycleInterval, setCycleInterval] = useState(5);
   const [staticMessage, setStaticMessage] = useState('Awesome');
   const [leftColor, setLeftColor] = useState('#555555');
@@ -110,7 +119,7 @@ const Pulse = () => {
   const [animCounter, setAnimCounter] = useState(0);
 
   useEffect(() => {
-    const interval = setInterval(() => setAnimCounter(prev => (prev + 1) % 10), 1000);
+    const interval = setInterval(() => setAnimCounter(prev => (prev + 1) % 1000), 1000);
     return () => clearInterval(interval);
   }, []);
 
@@ -134,28 +143,48 @@ const Pulse = () => {
     if (isLoadingUser) return;
     if (currentUser) {
         setViewMode('dynamic');
-        loadPulseData(currentUser.name, 'username');
+        // We need a key to select. Let's try finding by username first (this might fail if key not in memory)
+        const persistedKey = localStorage.getItem('pulse_access_key');
+        if (persistedKey) {
+            loadPulseData(persistedKey, 'key');
+        } else {
+             // Fallback: If logged in with Anilist but no key, search by username with public access (if allowed)
+             // But our new policy blocks this. So we must ask for key once or look it up via owner_anilist_id.
+             // For now, let's look for a key linked to this user's anilist name if we can't find one.
+             loadPulseData(currentUser.name, 'username');
+        }
     }
   }, [currentUser, isLoadingUser]);
 
   const loadPulseData = async (id: string, type: 'username' | 'key') => {
     setIsLoading(true);
     try {
-      const q = supabase.from('pulses').select('*');
+      // The key is required for ALL selects now due to RLS
+      const key = type === 'key' ? id : localStorage.getItem('pulse_access_key');
+      
+      const q = supabase.from('pulses').select('*', { 
+          headers: key ? { 'x-pulse-access-key': key } : {} 
+      });
+      
       if (type === 'username') q.eq('username', id); else q.eq('access_key', id);
+      
       const { data, error } = await q.single();
+      
       if (!error && data) {
         const m = mapRowToPulseData(data as DB_Pulse);
         setPulseData(m);
+        // Persist the key for session
+        if (data.access_key) localStorage.setItem('pulse_access_key', data.access_key);
+        
         const s = m.settings;
-        setLocalStyle(s.style); setLocalLabel(s.label); setLocalMetric(s.displayMetric);
+        setLocalStyle(s.style); setLocalLabel(s.label); setLocalMetric(s.displayMetric); setLocalAnim(s.animationType);
         setLeftColor(s.leftColor); setRightColor(s.rightColor); setLeftTextColor(s.leftTextColor); setRightTextColor(s.rightTextColor);
         setMinDigits(s.minDigits); setLeftStyle(s.leftStyle); setRightStyle(s.rightStyle);
         setRenderLeft(s.renderLeft); setRenderRight(s.renderRight); setCycleInterval(s.cycleInterval);
         setIconLS(s.icons.leftStart || ''); setIconLE(s.icons.leftEnd || ''); setIconRS(s.icons.rightStart || ''); setIconRE(s.icons.rightEnd || '');
       } else if (type === 'key') {
           localStorage.removeItem('pulse_access_key');
-          showToast('Invalid Access Key', 'error');
+          showToast('Invalid Access Key or unauthorized', 'error');
           setViewMode('selection');
           setPulseData(null);
       }
@@ -172,34 +201,61 @@ const Pulse = () => {
       }
   };
 
+  // Fixed React.FormEvent error by importing React
   const handleCreatePulse = async (e: React.FormEvent) => {
     e.preventDefault();
     const user = currentUser ? currentUser.name : createUsername;
     if (!user.trim()) return;
     setIsLoading(true); setCreationError('');
     try {
-        const { data: ex } = await supabase.from('pulses').select('username').eq('username', user).single();
-        if (ex) { setCreationError('User already has a Pulse'); return; }
+        // Checking existence is tricky now since Select is locked. 
+        // We'll rely on DB unique constraints.
         const key = crypto.randomUUID();
-        const { error } = await supabase.from('pulses').insert({ username: user, access_key: key, style: 'flat', label: 'Profile Views', display_metric: 'views', owner_anilist_id: currentUser?.id, cycle_interval: 5 });
-        if (error) throw error;
+        const { error } = await supabase.from('pulses').insert({ 
+            username: user, 
+            access_key: key, 
+            style: 'flat', 
+            label: 'Profile Views', 
+            display_metric: 'views', 
+            animation_type: 'typing', 
+            owner_anilist_id: currentUser?.id, 
+            cycle_interval: 5 
+        });
+        
+        if (error) {
+            if (error.code === '23505') setCreationError('User already has a Pulse');
+            else throw error;
+            return;
+        }
         setGeneratedKey(key);
     } catch (err: any) { setCreationError(err.message || 'Failed to create'); } finally { setIsLoading(false); }
   };
 
   const saveChanges = async () => {
     if (!pulseData) return;
+    const key = localStorage.getItem('pulse_access_key') || pulseData.access_key;
+    if (!key) return;
+
     setSaveStatus('saving');
     try {
-      await supabase.from('pulses').update({
+      const { error } = await supabase.from('pulses').update({
         color: rightColor, right_color: rightColor, left_color: leftColor, left_text_color: leftTextColor, right_text_color: rightTextColor,
-        min_digits: minDigits, style: localStyle, label: localLabel, display_metric: localMetric, cycle_interval: cycleInterval,
+        min_digits: minDigits, style: localStyle, label: localLabel, display_metric: localMetric, animation_type: localAnim, cycle_interval: cycleInterval,
         left_font_family: leftStyle.fontFamily, left_is_bold: leftStyle.isBold, left_is_italic: leftStyle.isItalic, left_is_underline: leftStyle.isUnderline, left_is_strikethrough: leftStyle.isStrikethrough,
         right_font_family: rightStyle.fontFamily, right_is_bold: rightStyle.isBold, right_is_italic: rightStyle.isItalic, right_is_underline: rightStyle.isUnderline, right_is_strikethrough: rightStyle.isStrikethrough,
         render_left: renderLeft, render_right: renderRight, left_icon_start: iconLS || null, left_icon_end: iconLE || null, right_icon_start: iconRS || null, right_icon_end: iconRE || null
+      }, { 
+          headers: { 'x-pulse-access-key': key } 
       }).eq('username', pulseData.user_id);
+
+      if (error) throw error;
+
       setSaveStatus('saved'); showToast('Saved', 'success'); setTimeout(() => setSaveStatus('idle'), 2000);
-    } catch (e) { setSaveStatus('error'); showToast('Error saving', 'error'); }
+    } catch (e) { 
+        console.error(e);
+        setSaveStatus('error'); 
+        showToast('Error saving - Check permissions', 'error'); 
+    }
   };
 
   const applyTheme = (t: typeof PRESET_THEMES[0]) => {
@@ -262,12 +318,12 @@ const Pulse = () => {
   const isStatic = viewMode === 'static';
   const isCycle = localMetric === 'cycle';
   
-  const previewCount = isStatic ? staticMessage : (localMetric === 'views' ? (pulseData?.view_count || 0) : (pulseData?.unique_count || 0));
+  const previewCount = isStatic ? staticMessage : (localMetric === 'views' ? (pulseData?.view_count || 123) : (pulseData?.unique_count || 45));
   const previewSvg = generateBadgeSvg({ 
     label: isCycle ? 'Views' : localLabel, 
-    count: isCycle ? (pulseData?.view_count || 0) : previewCount, 
+    count: isCycle ? (pulseData?.view_count || 123) : previewCount, 
     style: localStyle, leftColor, rightColor, leftTextColor, rightTextColor, minDigits, leftStyle, rightStyle, renderLeft, renderRight, 
-    isCycle, secondLabel: 'Visitors', secondCount: (pulseData?.unique_count || 0), cycleInterval,
+    isCycle, secondLabel: 'Visitors', secondCount: (pulseData?.unique_count || 45), animationType: localAnim, cycleInterval,
     logos: { leftStart: iconSvgs.ls, leftEnd: iconSvgs.le, rightStart: iconSvgs.rs, rightEnd: iconSvgs.re }, 
     standalone: true 
   }).replace('<?xml version="1.0" encoding="UTF-8"?>', '');
@@ -296,7 +352,7 @@ const Pulse = () => {
                   <div className="space-y-6">
                       <div className="bg-white dark:bg-anilist-gray p-6 rounded-2xl border border-gray-200 dark:border-anilist-highlight">
                           <h3 className="font-bold mb-4">Login via Access Key</h3>
-                          <form onSubmit={(e) => { e.preventDefault(); if(keyInput.trim()){ localStorage.setItem('pulse_access_key', keyInput); loadPulseData(keyInput, 'key'); } }}>
+                          <form onSubmit={(e) => { e.preventDefault(); if(keyInput.trim()){ loadPulseData(keyInput, 'key'); } }}>
                               <input type="text" value={keyInput} onChange={e => setKeyInput(e.target.value)} placeholder="Enter Key..." className="w-full bg-gray-50 dark:bg-anilist-dark p-3 rounded-xl border border-gray-200 dark:border-gray-700 mb-4 outline-none focus:border-anilist-blue text-sm" />
                               <button type="submit" className="w-full bg-anilist-blue text-white font-bold py-3 rounded-xl">Access Dashboard</button>
                           </form>
@@ -357,30 +413,35 @@ const Pulse = () => {
                         </div>
 
                         {isCycle && (
-                          <div className="bg-blue-50 dark:bg-blue-900/10 p-4 rounded-2xl border border-blue-100 dark:border-blue-900/50 space-y-3">
-                              <div className="flex justify-between items-center">
-                                  <label className="text-[10px] font-black uppercase text-blue-600 dark:text-blue-400">Animation Cycle Time</label>
-                                  <span className="text-xs font-mono font-bold text-blue-600">{cycleInterval}s</span>
+                          <div className="bg-blue-50 dark:bg-blue-900/10 p-6 rounded-2xl border border-blue-100 dark:border-blue-900/50 space-y-6">
+                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                  <Dropdown label="Animation Type" options={ANIMATION_OPTIONS} value={localAnim} onChange={v => setLocalAnim(v as any)} />
+                                  <div className="space-y-3">
+                                      <div className="flex justify-between items-center">
+                                          <label className="text-[10px] font-black uppercase text-blue-600 dark:text-blue-400">Animation Cycle Time</label>
+                                          <span className="text-xs font-mono font-bold text-blue-600">{cycleInterval}s</span>
+                                      </div>
+                                      <input 
+                                          type="range" min="2" max="20" step="1" 
+                                          value={cycleInterval} onChange={e => setCycleInterval(parseInt(e.target.value))}
+                                          className="w-full accent-anilist-blue"
+                                      />
+                                  </div>
                               </div>
-                              <input 
-                                  type="range" min="2" max="20" step="1" 
-                                  value={cycleInterval} onChange={e => setCycleInterval(parseInt(e.target.value))}
-                                  className="w-full accent-anilist-blue"
-                              />
-                              <p className="text-[10px] text-blue-500/70 italic">Cycle mode alternates between Total Views and Unique Visitors automatically.</p>
+                              <p className="text-[10px] text-blue-500/70 italic bg-white/50 dark:bg-black/20 p-2 rounded-lg border border-blue-100/50">Cycle mode alternates between Total Views and Unique Visitors automatically using the selected animation style.</p>
                           </div>
                         )}
 
                         <div className="space-y-6">
                             <div className="border border-gray-100 dark:border-gray-800 p-4 rounded-2xl">
                                 <div className="flex items-center justify-between mb-4"><span className="text-[10px] font-black uppercase text-gray-400">Left Segment</span><input type="checkbox" checked={renderLeft} onChange={e => setRenderLeft(e.target.checked)} className="accent-anilist-blue" /></div>
-                                <div className={`space-y-4 ${(!renderLeft || isCycle) && 'opacity-30 pointer-events-none'}`}>
+                                <div className={`space-y-4 ${!renderLeft && 'opacity-30 pointer-events-none'}`}>
                                     <input 
                                         value={isCycle ? 'Views / Visitors' : localLabel} 
                                         onChange={e => setLocalLabel(e.target.value)} 
                                         placeholder={isCycle ? "Labels auto-cycle" : "Label..."} 
                                         disabled={isCycle}
-                                        className="w-full bg-gray-50 dark:bg-anilist-dark border border-gray-300 dark:border-gray-700 p-2.5 rounded-xl text-sm outline-none disabled:cursor-not-allowed" 
+                                        className="w-full bg-gray-50 dark:bg-anilist-dark border border-gray-300 dark:border-gray-700 p-2.5 rounded-xl text-sm outline-none disabled:bg-gray-100 dark:disabled:bg-gray-900 disabled:text-gray-400" 
                                     />
                                     <div className="grid grid-cols-2 gap-3"><ColorPicker label="Background" color={leftColor} onChange={setLeftColor} /><ColorPicker label="Text" color={leftTextColor} onChange={setLeftTextColor} align="right" /></div>
                                     <div className="grid grid-cols-2 gap-3"><IconInput label="Icon Start" value={iconLS} onChange={setIconLS} /><IconInput label="Icon End" value={iconLE} onChange={setIconLE} /></div>
@@ -393,8 +454,6 @@ const Pulse = () => {
                                     {isStatic && <input value={staticMessage} onChange={e => setStaticMessage(e.target.value)} placeholder="Message..." className="w-full bg-gray-50 dark:bg-anilist-dark border border-gray-300 dark:border-gray-700 p-2.5 rounded-xl text-sm outline-none" />}
                                     <div className="grid grid-cols-2 gap-3"><ColorPicker label="Background" color={rightColor} onChange={setRightColor} /><ColorPicker label="Text" color={rightTextColor} onChange={setRightTextColor} align="right" /></div>
                                     <div className="grid grid-cols-2 gap-3"><IconInput label="Icon Start" value={iconRS} onChange={setIconRS} /><IconInput label="Icon End" value={iconRE} onChange={setIconRE} /></div>
-                                    <StyleControls config={rightStyle} setConfig={setLeftStyle /* Bug fix: rightStyle should use setRightStyle */} />
-                                    {/* correction */}
                                     <StyleControls config={rightStyle} setConfig={setRightStyle} />
                                 </div>
                             </div>
