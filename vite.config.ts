@@ -10,6 +10,9 @@ export default defineConfig({
       input: {
         main: resolve('index.html'),
         pulse: resolve('pulse.html'),
+        google_verification: resolve('google47cca274eccd6cc8.html'),
+        robots: resolve('robots.txt'),
+        sitemap: resolve('sitemap.xml'),
       },
     },
   },

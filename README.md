@@ -32,11 +32,15 @@ Create custom achievement badges that update dynamically.
 
 - **Frontend:** React, Vite, Tailwind CSS
 - **Backend:** Vercel Serverless Functions
-- **Data:** Upstash Redis (Ephemeral caching)
+- **Data:** Supabase (PostgreSQL + Edge Functions)
 - **API:** Anilist GraphQL API
+
+## 🌐 Project Link
+
+Visit us at [https://profilepulse-ani.vercel.app/](https://profilepulse-ani.vercel.app/)
 
 ## 🔒 Privacy Policy
 
 Profile Pulse is built on the principle of minimal data retention.
-1.  **No Auth:** We never ask for your Anilist credentials.
-2.  **Ephemeral Logs:** Visitor data used for "Unique View" calculation is stored with a 24-hour expiration (TTL). Once the time is up, the data vanishes from our database.
+1.  **No Auth Required:** We never ask for your Anilist credentials for core tools.
+2.  **Ephemeral Logs:** Visitor data used for "Unique View" calculation is handled via secure hashing.

@@ -257,7 +257,7 @@ const Pulse = () => {
   };
 
   const getIntegrationUrl = () => {
-    const origin = typeof window !== 'undefined' ? window.location.origin : 'https://profile-pulse-tau.vercel.app';
+    const origin = typeof window !== 'undefined' ? window.location.origin : 'https://profilepulse-ani.vercel.app';
     const cleanFont = (f: string) => f.split(',')[0].replace(/['"]/g, '').trim();
     if (viewMode === 'static') {
         const p = new URLSearchParams();
@@ -335,7 +335,7 @@ const Pulse = () => {
 
   const url = getIntegrationUrl();
   const snippets = {
-      markdown: `[![Badge](${url})](https://profile-pulse.vercel.app)`,
+      markdown: `[![Badge](${url})](https://profilepulse-ani.vercel.app)`,
       html: `<img src="${url}" alt="Badge">`,
       url: url
   };
