@@ -347,7 +347,7 @@ const Home = () => {
                         <svg width="28" height="28" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M2 12H5L8 19L12 5L15 12H18M22 12H20" stroke="white" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" /></svg>
                       </div>
                     </div>
-                    <h4 className="text-2xl font-black text-gray-800 dark:text-white mb-2">{t('pulseTitle')}</h4>
+                    <h4 className="text-2xl font-black text-gray-800 dark:text-white mb-2">{t('dynamicPulse')}</h4>
                     <span className="text-[10px] font-black text-green-500 bg-green-50 dark:bg-green-900/20 px-2 py-0.5 rounded-full mb-4 inline-block">● {t('hitCounter')}</span>
                     <p className="text-sm text-gray-500 dark:text-gray-400 leading-relaxed group-hover:text-gray-600 dark:group-hover:text-gray-300 transition-colors">
                       {currentUser?.id === displayedUser.id ? t('pulseDescUser') : t('pulseDescGuest').replace('{name}', displayedUser.name)}

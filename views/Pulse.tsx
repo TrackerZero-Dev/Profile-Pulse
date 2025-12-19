@@ -1,11 +1,11 @@
 // views/Pulse.tsx
 import React, { useState, useEffect } from 'react';
 import { supabase, PulseData, mapRowToPulseData, DB_Pulse, TextStyleConfig } from '../services/supabase';
-import { ANILIST_AUTH_URL, IS_LOGIN_ENABLED } from '../services/auth';
+import { IS_LOGIN_ENABLED } from '../services/auth';
 import { generateBadgeSvg } from '../services/badge';
 import { fetchIconSvg } from '../services/icons';
 import { useApp } from '../context/AppContext';
-import { CheckIcon, CopyIcon, BoldIcon, ItalicIcon, UnderlineIcon, StrikethroughIcon } from '../components/Icons';
+import { CheckIcon, CopyIcon, BoldIcon, ItalicIcon, UnderlineIcon, StrikethroughIcon, ActivityIcon } from '../components/Icons';
 import CustomSelect from '../components/CustomSelect';
 import Dropdown from '../components/Dropdown';
 import ColorPicker from '../components/ColorPicker';
@@ -84,26 +84,40 @@ const Pulse = () => {
   const [createUsername, setCreateUsername] = useState('');
   const [generatedKey, setGeneratedKey] = useState<string | null>(null);
   const [creationError, setCreationError] = useState('');
+  
+  // Settings Shared
   const [localStyle, setLocalStyle] = useState<'flat' | 'plastic'>('flat');
   const [localLabel, setLocalLabel] = useState('Profile Views');
-  const [localMetric, setLocalMetric] = useState<'views' | 'visitors' | 'cycle'>('views');
-  const [localAnim, setLocalAnim] = useState<'typing' | 'terminal' | 'fade' | 'slide' | 'zoom'>('typing');
-  const [cycleInterval, setCycleInterval] = useState(5);
-  const [staticMessage, setStaticMessage] = useState('Awesome');
   const [leftColor, setLeftColor] = useState('#555555');
   const [rightColor, setRightColor] = useState('#3db4f2');
   const [leftTextColor, setLeftTextColor] = useState('#ffffff');
   const [rightTextColor, setRightTextColor] = useState('#ffffff');
-  const [minDigits, setMinDigits] = useState(0);
   const [renderLeft, setRenderLeft] = useState(true);
   const [renderRight, setRenderRight] = useState(true);
+  const [minDigits, setMinDigits] = useState(0);
   const [leftStyle, setLeftStyle] = useState<TextStyleConfig>({ fontFamily: 'Verdana', isBold: false, isItalic: false, isUnderline: false, isStrikethrough: false });
   const [rightStyle, setRightStyle] = useState<TextStyleConfig>({ fontFamily: 'Verdana', isBold: true, isItalic: false, isUnderline: false, isStrikethrough: false });
+  
+  // Animation specific
+  const [localAnim, setLocalAnim] = useState<'typing' | 'terminal' | 'fade' | 'slide' | 'zoom'>('typing');
+  const [cycleInterval, setCycleInterval] = useState(5);
+  
+  // Dynamic specific
+  const [localMetric, setLocalMetric] = useState<'views' | 'visitors' | 'cycle'>('views');
+  
+  // Static specific
+  const [staticMessage, setStaticMessage] = useState('Awesome');
+  const [enableStaticAnim, setEnableStaticAnim] = useState(false);
+  const [staticLabel2, setStaticLabel2] = useState('Static');
+  const [staticMessage2, setStaticMessage2] = useState('Badge');
+
+  // Icons
   const [iconLS, setIconLS] = useState('');
   const [iconLE, setIconLE] = useState('');
   const [iconRS, setIconRS] = useState('');
   const [iconRE, setIconRE] = useState('');
   const [iconSvgs, setIconSvgs] = useState<{ls?: string, le?: string, rs?: string, re?: string}>({});
+  
   const [activeIntegrationTab, setActiveIntegrationTab] = useState<IntegrationTab>('markdown');
   const [copiedStates, setCopiedStates] = useState<Record<string, boolean>>({});
   const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
@@ -117,12 +131,17 @@ const Pulse = () => {
   useEffect(() => {
     let active = true;
     const load = async () => {
-        const fetches = [ iconLS ? fetchIconSvg(iconLS) : Promise.resolve(undefined), iconLE ? fetchIconSvg(iconLE) : Promise.resolve(undefined), iconRS ? fetchIconSvg(iconRS) : Promise.resolve(undefined), iconRE ? fetchIconSvg(iconRE) : Promise.resolve(undefined) ];
+        const fetches = [ 
+            iconLS ? fetchIconSvg(iconLS) : Promise.resolve(undefined), 
+            iconLE ? fetchIconSvg(iconLE) : Promise.resolve(undefined), 
+            iconRS ? fetchIconSvg(iconRS) : Promise.resolve(undefined), 
+            iconRE ? fetchIconSvg(iconRE) : Promise.resolve(undefined) 
+        ];
         const [ls, le, rs, re] = await Promise.all(fetches);
         if (active) setIconSvgs({ ls: ls || undefined, le: le || undefined, rs: rs || undefined, re: re || undefined });
     };
-    const t = setTimeout(load, 500);
-    return () => { active = false; clearTimeout(t); };
+    const timeoutId = setTimeout(load, 500);
+    return () => { active = false; clearTimeout(timeoutId); };
   }, [iconLS, iconLE, iconRS, iconRE]);
 
   useEffect(() => {
@@ -211,12 +230,19 @@ const Pulse = () => {
     if (viewMode === 'static') {
         const p = new URLSearchParams();
         p.append('label', localLabel); p.append('message', staticMessage); p.append('style', localStyle);
-        p.append('leftColor', leftColor); p.append('rightColor', rightColor); p.append('leftTextColor', leftTextColor); p.append('rightTextColor', rightTextColor);
+        p.append('leftColor', leftColor.replace('#', '')); p.append('rightColor', rightColor.replace('#', '')); p.append('leftTextColor', leftTextColor.replace('#', '')); p.append('rightTextColor', rightTextColor.replace('#', ''));
         p.append('leftFont', cleanFont(leftStyle.fontFamily)); p.append('rightFont', cleanFont(rightStyle.fontFamily));
         if (leftStyle.isBold) p.append('leftBold', '1'); if (leftStyle.isItalic) p.append('leftItalic', '1');
         if (rightStyle.isBold) p.append('rightBold', '1'); if (rightStyle.isItalic) p.append('rightItalic', '1');
         if (!renderLeft) p.append('renderLeft', '0'); if (!renderRight) p.append('renderRight', '0');
         if (iconLS) p.append('lIconS', iconLS); if (iconLE) p.append('lIconE', iconLE); if (iconRS) p.append('rIconS', iconRS); if (iconRE) p.append('rIconE', iconRE);
+        if (enableStaticAnim) {
+            p.append('isCycle', '1');
+            p.append('label2', staticLabel2);
+            p.append('message2', staticMessage2);
+            p.append('anim', localAnim);
+            p.append('cycleInterval', cycleInterval.toString());
+        }
         return `${origin}/api/pulse?${p.toString()}`;
     }
     return `${origin}/api/pulse/${encodeURIComponent(pulseData?.user_id || '')}.svg`;
@@ -254,15 +280,35 @@ const Pulse = () => {
   }
 
   const isStatic = viewMode === 'static';
-  const isCycle = localMetric === 'cycle';
+  const isDynamic = viewMode === 'dynamic';
+  const isCycle = isDynamic ? (localMetric === 'cycle') : enableStaticAnim;
+  
+  const previewLabel = isCycle ? (isStatic ? localLabel : 'Views') : localLabel;
   const previewCount = isStatic ? staticMessage : (localMetric === 'views' ? (pulseData?.view_count || 123) : (pulseData?.unique_count || 45));
-  const previewSvg = generateBadgeSvg({ label: isCycle ? 'Views' : localLabel, count: isCycle ? (pulseData?.view_count || 123) : previewCount, style: localStyle, leftColor, rightColor, leftTextColor, rightTextColor, minDigits, leftStyle, rightStyle, renderLeft, renderRight, isCycle, secondLabel: 'Visitors', secondCount: (pulseData?.unique_count || 45), animationType: localAnim, cycleInterval, logos: { leftStart: iconSvgs.ls, leftEnd: iconSvgs.le, rightStart: iconSvgs.rs, rightEnd: iconSvgs.re }, standalone: true }).replace('<?xml version="1.0" encoding="UTF-8"?>', '');
+  
+  const previewLabel2 = isStatic ? staticLabel2 : 'Visitors';
+  const previewCount2 = isStatic ? staticMessage2 : (pulseData?.unique_count || 45);
+
+  const previewSvg = generateBadgeSvg({ 
+    label: previewLabel, 
+    count: previewCount, 
+    style: localStyle, 
+    leftColor, rightColor, leftTextColor, rightTextColor, minDigits, leftStyle, rightStyle, renderLeft, renderRight, 
+    isCycle, 
+    secondLabel: previewLabel2, 
+    secondCount: previewCount2, 
+    animationType: localAnim, 
+    cycleInterval, 
+    logos: { leftStart: iconSvgs.ls, leftEnd: iconSvgs.le, rightStart: iconSvgs.rs, rightEnd: iconSvgs.re }, 
+    standalone: false // Important for inline rendering with animations
+  });
+
   const url = getIntegrationUrl();
   const snippets = { markdown: `[![Badge](${url})](https://profilepulse-ani.vercel.app)`, html: `<img src="${url}" alt="Badge">`, url: url };
 
   if (isLoading) return <div className="flex items-center justify-center min-h-[60vh] animate-pulse"><div className="w-12 h-12 bg-anilist-blue rounded-full"></div></div>;
 
-  if (!isStatic && !pulseData) {
+  if (isDynamic && !pulseData) {
       return (
           <div className="max-w-md mx-auto py-20 px-6">
               <button onClick={() => setViewMode('selection')} className="mb-6 text-anilist-blue text-sm font-bold">← Back</button>
@@ -282,7 +328,7 @@ const Pulse = () => {
                           </form>
                       </div>
                       <div className="bg-white dark:bg-anilist-gray p-6 rounded-2xl border border-gray-200 dark:border-anilist-highlight">
-                          <h3 className="font-bold mb-4">New Dynamic Pulse</h3>
+                          <h3 className="font-bold mb-4">New {t('dynamicPulse')}</h3>
                           {IS_LOGIN_ENABLED && currentUser ? ( 
                             <button onClick={handleCreatePulse} className="w-full bg-anilist-blue text-white py-3 rounded-xl font-bold">Create for {currentUser.name}</button> 
                           ) : ( 
@@ -305,11 +351,15 @@ const Pulse = () => {
     <div className="w-full space-y-0">
         <div className="max-w-6xl mx-auto p-6 flex items-center justify-between">
             <div className="flex items-center gap-4">
-                <button onClick={() => setViewMode('selection')} className="text-anilist-blue hover:underline text-sm font-bold">← Modes</button>
-                <h2 className="text-2xl font-black text-gray-800 dark:text-white uppercase tracking-tighter">{isStatic ? t('staticEditor') : `${pulseData?.user_id}'s Pulse`}</h2>
+                <button onClick={() => setViewMode('selection')} className="text-anilist-blue hover:underline text-sm font-bold">← Tools</button>
+                <div className="flex items-center gap-2">
+                    <span className="w-2 h-2 rounded-full bg-anilist-blue"></span>
+                    <h2 className="text-2xl font-black text-gray-800 dark:text-white uppercase tracking-tighter">{isStatic ? t('staticPulse') : `${pulseData?.user_id}'s ${t('dynamicPulse')}`}</h2>
+                </div>
             </div>
-            {!isStatic && <button onClick={() => { if(IS_LOGIN_ENABLED) logout('/pulse'); else { localStorage.removeItem('pulse_access_key'); window.location.reload(); } }} className="text-red-400 font-bold text-xs uppercase hover:underline">{t('logout')}</button>}
+            {isDynamic && <button onClick={() => { if(IS_LOGIN_ENABLED) logout('/pulse'); else { localStorage.removeItem('pulse_access_key'); window.location.reload(); } }} className="text-red-400 font-bold text-xs uppercase hover:underline">{t('logout')}</button>}
         </div>
+
         <div className="sticky top-[73px] z-40 bg-white/90 dark:bg-anilist-dark/90 backdrop-blur-xl border-y border-gray-200 dark:border-anilist-highlight py-4 px-6 shadow-xl">
             <div className="max-w-6xl mx-auto">
                 <div className="p-4 bg-grid-pattern rounded-2xl flex items-center min-h-[100px] border border-gray-100 dark:border-gray-800 shadow-inner overflow-x-auto overflow-y-hidden">
@@ -317,10 +367,13 @@ const Pulse = () => {
                 </div>
             </div>
         </div>
+
         <div className="max-w-6xl mx-auto p-6 pt-12">
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 animate-fade-in-up pb-20">
                 <div className="lg:col-span-7 space-y-8">
-                    <div className="bg-white dark:bg-anilist-gray p-6 rounded-3xl border border-gray-200 dark:border-anilist-highlight shadow-xl space-y-8">
+                    {/* Theme Presets */}
+                    <div className="bg-white dark:bg-anilist-gray p-6 rounded-3xl border border-gray-200 dark:border-anilist-highlight shadow-xl">
+                        <h4 className="text-[10px] font-black uppercase text-gray-400 mb-4 tracking-widest">Theme Presets</h4>
                         <div className="grid grid-cols-4 sm:grid-cols-6 gap-2">
                            {PRESET_THEMES.map(t => (
                                <button key={t.name} onClick={() => applyTheme(t)} title={t.name} className="aspect-video w-full rounded-lg overflow-hidden border border-gray-200 dark:border-gray-700 hover:scale-105 transition-transform relative group">
@@ -329,41 +382,176 @@ const Pulse = () => {
                                </button>
                            ))}
                         </div>
+                    </div>
+
+                    {/* Global Configuration */}
+                    <div className="bg-white dark:bg-anilist-gray p-6 rounded-3xl border border-gray-200 dark:border-anilist-highlight shadow-xl space-y-8">
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                             <Dropdown label="Global Style" options={STYLE_OPTIONS} value={localStyle} onChange={v => setLocalStyle(v as any)} />
-                            {!isStatic && <Dropdown label="Display Metric" options={METRIC_OPTIONS} value={localMetric} onChange={v => setLocalMetric(v as any)} />}
+                            {isDynamic && <Dropdown label="Display Metric" options={METRIC_OPTIONS} value={localMetric} onChange={v => setLocalMetric(v as any)} />}
                         </div>
+
+                        {/* Icon Settings */}
+                        <div className="bg-gray-50 dark:bg-black/5 p-5 rounded-2xl border border-gray-100 dark:border-gray-800 space-y-6">
+                            <h4 className="text-[10px] font-black uppercase text-anilist-blue border-b border-gray-100 dark:border-gray-800 pb-2">Logo & Icons (Simple Icons)</h4>
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                                <div className="space-y-4">
+                                    <IconInput label="Left Start Icon" value={iconLS} onChange={setIconLS} />
+                                    <IconInput label="Left End Icon" value={iconLE} onChange={setIconLE} />
+                                </div>
+                                <div className="space-y-4">
+                                    <IconInput label="Right Start Icon" value={iconRS} onChange={setIconRS} />
+                                    <IconInput label="Right End Icon" value={iconRE} onChange={setIconRE} />
+                                </div>
+                            </div>
+                        </div>
+
+                        {/* Segments Configuration */}
                         <div className="space-y-6">
-                            <div className="border border-gray-100 dark:border-gray-800 p-4 rounded-2xl">
-                                <div className="flex items-center justify-between mb-4"><span className="text-[10px] font-black uppercase text-gray-400">Left Segment</span><input type="checkbox" checked={renderLeft} onChange={e => setRenderLeft(e.target.checked)} className="accent-anilist-blue" /></div>
-                                <div className={`space-y-4 ${!renderLeft && 'opacity-30 pointer-events-none'}`}>
-                                    <input value={isCycle ? 'Views / Visitors' : localLabel} onChange={e => setLocalLabel(e.target.value)} disabled={isCycle} className="w-full bg-gray-50 dark:bg-anilist-dark border border-gray-300 dark:border-gray-700 p-2.5 rounded-xl text-sm outline-none" />
-                                    <div className="grid grid-cols-2 gap-3"><ColorPicker label="Background" color={leftColor} onChange={setLeftColor} /><ColorPicker label="Text" color={leftTextColor} onChange={setLeftTextColor} align="right" /></div>
-                                    <StyleControls config={leftStyle} setConfig={setLeftStyle} />
+                            {/* State 1 */}
+                            <div className="border border-gray-100 dark:border-gray-800 p-5 rounded-2xl space-y-6 bg-gray-50/30 dark:bg-black/5">
+                                <div className="flex items-center justify-between border-b border-gray-100 dark:border-gray-800 pb-2">
+                                    <span className="text-[10px] font-black uppercase text-anilist-blue">
+                                        {isCycle ? 'State 1 (Start)' : 'Main Configuration'}
+                                    </span>
+                                    <div className="flex items-center gap-4">
+                                        <div className="flex items-center gap-2">
+                                            <span className="text-[9px] font-bold text-gray-400">Left</span>
+                                            <input type="checkbox" checked={renderLeft} onChange={e => setRenderLeft(e.target.checked)} className="accent-anilist-blue" />
+                                        </div>
+                                        <div className="flex items-center gap-2">
+                                            <span className="text-[9px] font-bold text-gray-400">Right</span>
+                                            <input type="checkbox" checked={renderRight} onChange={e => setRenderRight(e.target.checked)} className="accent-anilist-blue" />
+                                        </div>
+                                    </div>
+                                </div>
+                                
+                                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                                    <div className={`space-y-4 ${!renderLeft && 'opacity-30 pointer-events-none'}`}>
+                                        <label className="block text-[10px] font-black uppercase text-gray-400 mb-1">Left Label</label>
+                                        <input value={isDynamic && isCycle ? 'Views' : localLabel} onChange={e => setLocalLabel(e.target.value)} disabled={isDynamic && isCycle} className="w-full bg-gray-50 dark:bg-anilist-dark border border-gray-300 dark:border-gray-700 p-2.5 rounded-xl text-sm outline-none focus:border-anilist-blue" />
+                                        <div className="grid grid-cols-2 gap-3"><ColorPicker label="Background" color={leftColor} onChange={setLeftColor} /><ColorPicker label="Text" color={leftTextColor} onChange={setLeftTextColor} align="right" /></div>
+                                        <StyleControls config={leftStyle} setConfig={setLeftStyle} />
+                                    </div>
+                                    <div className={`space-y-4 ${!renderRight && 'opacity-30 pointer-events-none'}`}>
+                                        <label className="block text-[10px] font-black uppercase text-gray-400 mb-1">Right Message</label>
+                                        {isStatic ? (
+                                            <input value={staticMessage} onChange={e => setStaticMessage(e.target.value)} className="w-full bg-gray-50 dark:bg-anilist-dark border border-gray-300 dark:border-gray-700 p-2.5 rounded-xl text-sm outline-none focus:border-anilist-blue" />
+                                        ) : (
+                                            <div className="w-full bg-gray-100 dark:bg-anilist-dark/50 p-2.5 rounded-xl text-xs font-mono text-gray-500 border border-gray-200 dark:border-gray-800">
+                                                {localMetric === 'visitors' || (isCycle && Math.floor(animCounter / cycleInterval) % 2 !== 0) ? '{Unique Count}' : '{Total Views}'}
+                                            </div>
+                                        )}
+                                        <div className="grid grid-cols-2 gap-3"><ColorPicker label="Background" color={rightColor} onChange={setRightColor} /><ColorPicker label="Text" color={rightTextColor} onChange={setRightTextColor} align="right" /></div>
+                                        <StyleControls config={rightStyle} setConfig={setRightStyle} />
+                                    </div>
                                 </div>
                             </div>
-                            <div className="border border-gray-100 dark:border-gray-800 p-4 rounded-2xl">
-                                <div className="flex items-center justify-between mb-4"><span className="text-[10px] font-black uppercase text-gray-400">Right Segment</span><input type="checkbox" checked={renderRight} onChange={e => setRenderRight(e.target.checked)} className="accent-anilist-blue" /></div>
-                                <div className={`space-y-4 ${!renderRight && 'opacity-30 pointer-events-none'}`}>
-                                    {isStatic && <input value={staticMessage} onChange={e => setStaticMessage(e.target.value)} className="w-full bg-gray-50 dark:bg-anilist-dark border border-gray-300 dark:border-gray-700 p-2.5 rounded-xl text-sm outline-none" />}
-                                    <div className="grid grid-cols-2 gap-3"><ColorPicker label="Background" color={rightColor} onChange={setRightColor} /><ColorPicker label="Text" color={rightTextColor} onChange={setRightTextColor} align="right" /></div>
-                                    <StyleControls config={rightStyle} setConfig={setRightStyle} />
+
+                            {/* Static Animation Toggle */}
+                            {isStatic && (
+                                <div className="flex items-center justify-between p-4 bg-anilist-blue/5 rounded-2xl border border-anilist-blue/20">
+                                    <div className="flex items-center gap-3">
+                                        <div className="text-anilist-blue"><ActivityIcon /></div>
+                                        <div>
+                                            <p className="text-sm font-bold text-gray-800 dark:text-white">Enable Animation</p>
+                                            <p className="text-[10px] text-gray-500">Alternates between two badge states</p>
+                                        </div>
+                                    </div>
+                                    <input type="checkbox" checked={enableStaticAnim} onChange={e => setEnableStaticAnim(e.target.checked)} className="w-6 h-6 accent-anilist-blue" />
                                 </div>
-                            </div>
+                            )}
+
+                            {/* State 2 Configuration (For Cycle/Animated Mode) */}
+                            {isCycle && (
+                                <div className="border-2 border-dashed border-anilist-blue/30 p-5 rounded-2xl space-y-6 bg-anilist-blue/5 animate-fade-in">
+                                    <div className="flex items-center justify-between border-b border-anilist-blue/20 pb-2">
+                                        <span className="text-[10px] font-black uppercase text-anilist-blue">
+                                            {isStatic ? 'State 2 (Alternating)' : 'State 2 (Visitors)'}
+                                        </span>
+                                    </div>
+                                    
+                                    {isStatic ? (
+                                        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                                            <div className="space-y-2">
+                                                <label className="block text-[10px] font-black uppercase text-gray-400">Left Label 2</label>
+                                                <input value={staticLabel2} onChange={e => setStaticLabel2(e.target.value)} className="w-full bg-gray-50 dark:bg-anilist-dark border border-gray-300 dark:border-gray-700 p-2.5 rounded-xl text-sm outline-none" />
+                                            </div>
+                                            <div className="space-y-2">
+                                                <label className="block text-[10px] font-black uppercase text-gray-400">Right Message 2</label>
+                                                <input value={staticMessage2} onChange={e => setStaticMessage2(e.target.value)} className="w-full bg-gray-50 dark:bg-anilist-dark border border-gray-300 dark:border-gray-700 p-2.5 rounded-xl text-sm outline-none" />
+                                            </div>
+                                        </div>
+                                    ) : (
+                                        <div className="text-xs text-gray-500">
+                                            In Cycle mode, the Hit Counter automatically alternates between <span className="text-anilist-blue font-bold">Views</span> and <span className="text-anilist-blue font-bold">Visitors</span>.
+                                        </div>
+                                    )}
+
+                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6 pt-4 border-t border-anilist-blue/10">
+                                        <Dropdown label="Animation Type" options={ANIMATION_OPTIONS} value={localAnim} onChange={v => setLocalAnim(v as any)} />
+                                        <div className="space-y-2">
+                                            <div className="flex justify-between items-center">
+                                                <label className="block text-[10px] font-black uppercase text-gray-400">Cycle Duration (s)</label>
+                                                <span className="text-xs font-black text-anilist-blue">{cycleInterval}s</span>
+                                            </div>
+                                            <input type="range" min="2" max="20" value={cycleInterval} onChange={e => setCycleInterval(parseInt(e.target.value))} className="w-full h-1.5 accent-anilist-blue bg-gray-200 dark:bg-gray-700 rounded-full appearance-none cursor-pointer" />
+                                        </div>
+                                    </div>
+                                </div>
+                            )}
                         </div>
-                        {!isStatic && <button onClick={saveChanges} className="w-full bg-anilist-blue text-white py-4 rounded-2xl font-bold shadow-lg hover:bg-blue-500 transition-all">{saveStatus === 'saving' ? t('saving') : t('saveSettings')}</button>}
+
+                        {isDynamic && (
+                            <button onClick={saveChanges} className="w-full bg-anilist-blue text-white py-4 rounded-2xl font-bold shadow-lg hover:bg-blue-500 transition-all flex items-center justify-center gap-2">
+                                {saveStatus === 'saving' ? (
+                                    <>
+                                        <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin"></div>
+                                        {t('saving')}
+                                    </>
+                                ) : t('saveSettings')}
+                            </button>
+                        )}
                     </div>
                 </div>
+
+                {/* Snippets Column */}
                 <div className="lg:col-span-5 space-y-6">
                     <div className="bg-white dark:bg-anilist-gray p-6 rounded-3xl border border-gray-200 dark:border-anilist-highlight shadow-xl">
+                        <div className="flex items-center gap-3 mb-6">
+                            <div className="w-8 h-8 rounded-lg bg-green-500/10 text-green-500 flex items-center justify-center">
+                                <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="16 18 22 12 16 6"></polyline><polyline points="8 6 2 12 8 18"></polyline></svg>
+                            </div>
+                            <h4 className="font-bold text-gray-800 dark:text-white uppercase text-sm tracking-tight">Integration Snippet</h4>
+                        </div>
                         <div className="flex border-b border-gray-100 dark:border-gray-800 mb-6">
                             {(['markdown', 'html', 'url'] as const).map(t => <button key={t} onClick={() => setActiveIntegrationTab(t)} className={`px-4 py-2 text-xs font-black uppercase border-b-2 transition-all ${activeIntegrationTab === t ? 'border-anilist-blue text-anilist-blue' : 'border-transparent text-gray-400'}`}>{t}</button>)}
                         </div>
                         <div className="relative group">
-                            <textarea readOnly value={snippets[activeIntegrationTab]} className="w-full h-32 bg-gray-900 text-green-400 font-mono text-[10px] p-4 rounded-2xl outline-none resize-none shadow-inner" />
-                            <button onClick={() => copy(snippets[activeIntegrationTab], 'main')} className="absolute top-4 right-4 bg-white/10 hover:bg-white/20 p-2.5 rounded-xl text-white"><CopyIcon /></button>
+                            <textarea readOnly value={snippets[activeIntegrationTab]} className="w-full h-32 bg-gray-900 text-green-400 font-mono text-[10px] p-4 rounded-2xl outline-none resize-none shadow-inner border border-white/5" />
+                            <button onClick={() => copy(snippets[activeIntegrationTab], 'main')} className="absolute top-4 right-4 bg-white/10 hover:bg-white/20 p-2.5 rounded-xl text-white transition-colors"><CopyIcon /></button>
                         </div>
+                        <p className="mt-4 text-[10px] text-gray-400 text-center leading-relaxed">
+                            {isDynamic ? "Changes update instantly in your profile bio after saving." : "Copy the link above and paste it into your Anilist 'About Me' section."}
+                        </p>
                     </div>
+                    
+                    {/* Live Statistics (Dynamic only) */}
+                    {isDynamic && pulseData && (
+                        <div className="bg-white dark:bg-anilist-gray p-6 rounded-3xl border border-gray-200 dark:border-anilist-highlight shadow-xl">
+                            <h4 className="text-[10px] font-black uppercase text-gray-400 mb-4 tracking-widest">Global Analytics</h4>
+                            <div className="grid grid-cols-2 gap-4">
+                                <div className="bg-gray-50 dark:bg-black/20 p-4 rounded-2xl border border-gray-100 dark:border-white/5">
+                                    <span className="block text-[9px] font-black text-gray-400 uppercase mb-1">Total Views</span>
+                                    <span className="text-2xl font-black text-gray-800 dark:text-white tracking-tighter">{pulseData.view_count.toLocaleString()}</span>
+                                </div>
+                                <div className="bg-gray-50 dark:bg-black/20 p-4 rounded-2xl border border-gray-100 dark:border-white/5">
+                                    <span className="block text-[9px] font-black text-gray-400 uppercase mb-1">Unique Hits</span>
+                                    <span className="text-2xl font-black text-gray-800 dark:text-white tracking-tighter">{pulseData.unique_count.toLocaleString()}</span>
+                                </div>
+                            </div>
+                        </div>
+                    )}
                 </div>
             </div>
         </div>

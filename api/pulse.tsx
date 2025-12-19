@@ -5,15 +5,9 @@ import { fetchIconSvg } from '../services/icons';
 
 export const config = { runtime: 'edge' };
 
-// Prioritize the Service Role Key for backend operations
 const supabaseUrl = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
 const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY;
 
-if (!supabaseUrl || !supabaseKey) {
-    console.error("Missing Supabase configuration in environment variables.");
-}
-
-// Create a high-privilege client that bypasses RLS
 const supabase = createClient(supabaseUrl!, supabaseKey!, {
   auth: { persistSession: false }
 });
@@ -54,11 +48,9 @@ export default async function handler(req: Request) {
       const cleanFont = (f: string) => f.split(',')[0].replace(/['"]/g, '').trim();
 
       // STATIC PULSE LOGIC
-      // If no user is provided, or user is 'static', treat it as a customizable static badge
       if (!user || user === 'undefined' || user === 'static') {
         const p = url.searchParams;
         
-        // If it's a completely bare request (no params at all), return a "System Healthy" badge
         if (p.entries().next().done && (!user || user === 'undefined')) {
             const svg = generateBadgeSvg({
                 label: 'Profile Pulse', count: 'Online', style: 'flat',
@@ -114,7 +106,12 @@ export default async function handler(req: Request) {
             renderLeft: parseBool('renderLeft', true),
             renderRight: parseBool('renderRight', true),
             standalone: true,
-            logos
+            logos,
+            isCycle: parseBool('isCycle', false),
+            secondLabel: parseStr('label2', 'Static'),
+            secondCount: parseStr('message2', 'Badge'),
+            animationType: (parseStr('anim', 'typing') as any),
+            cycleInterval: parseInt(p.get('cycleInterval') || '5')
         });
 
         return new Response(svgString, {
@@ -135,11 +132,9 @@ export default async function handler(req: Request) {
           return new Response('User not found', { status: 404 });
       }
 
-      // 1. Get Visitor IP
       const ip = req.headers.get('x-forwarded-for')?.split(',')[0] || req.headers.get('x-real-ip') || '0.0.0.0';
       const ipHash = await hashIp(ip, user);
       
-      // 2. Check for unique visit in last 24 hours
       const twentyFourHoursAgo = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
       const { data: existingVisit } = await supabase
         .from('pulse_visitors')
@@ -153,7 +148,6 @@ export default async function handler(req: Request) {
       const nextViews = (pulseData.view_count || 0) + 1;
       const nextUnique = isNewUnique ? (pulseData.unique_count || 0) + 1 : (pulseData.unique_count || 0);
 
-      // 3. Update Counts and Log Visitor if new
       const updatePayload: any = { view_count: nextViews };
       if (isNewUnique) {
           updatePayload.unique_count = nextUnique;
