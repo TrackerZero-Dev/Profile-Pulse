@@ -1,14 +1,16 @@
 import React from 'react';
 import { useApp } from '../context/AppContext';
 import { TrashIcon, SunIcon, MoonIcon, MinusIcon, PlusIcon } from '../components/Icons';
+import { dbService } from '../services/db';
 
 const Settings = () => {
   const { theme, toggleTheme, zoom, setZoom, t, showToast, logout } = useApp();
 
-  const handleClearData = () => {
+  const handleClearData = async () => {
     if (confirm(t('clearDataDesc'))) {
         localStorage.clear();
         sessionStorage.clear();
+        await dbService.clearAll();
         showToast('Application reset. Reloading...', 'success');
         setTimeout(() => {
             window.location.href = '/';

@@ -3,6 +3,7 @@ import { AnilistUser } from '../services/anilist';
 import { getAuthTokenFromUrl, clearAuthHash, fetchAuthenticatedUser } from '../services/auth';
 import { translations, Language } from '../services/translations';
 import { CheckIcon, CloseIcon } from '../components/Icons';
+import { dbService } from '../services/db';
 
 interface Toast {
   id: string;
@@ -32,14 +33,8 @@ const AppContext = createContext<AppContextType | undefined>(undefined);
 
 export const AppProvider = ({ children }: { children?: ReactNode }) => {
   const [theme, setTheme] = useState<'dark' | 'light'>('dark');
-  const [zoom, setZoom] = useState<number>(() => {
-    const saved = localStorage.getItem('app_zoom');
-    return saved ? parseInt(saved, 10) : 85;
-  });
-  const [language, setLanguageState] = useState<Language>(() => {
-    const saved = localStorage.getItem('app_lang');
-    return (saved as Language) || 'en';
-  });
+  const [zoom, setZoom] = useState<number>(85);
+  const [language, setLanguageState] = useState<Language>('en');
   const [currentPage, setCurrentPage] = useState<Page>(() => {
       const path = window.location.pathname;
       if (path === '/pulse') return 'pulse';
@@ -52,10 +47,19 @@ export const AppProvider = ({ children }: { children?: ReactNode }) => {
   const [isLoadingUser, setIsLoadingUser] = useState(true);
   const [toasts, setToasts] = useState<Toast[]>([]);
 
-  // Theme Logic
+  // Initialize from DB
   useEffect(() => {
-    const savedTheme = localStorage.getItem('theme') as 'dark' | 'light';
-    if (savedTheme) setTheme(savedTheme);
+    const initData = async () => {
+      const savedTheme = await dbService.getSetting<'dark' | 'light'>('theme');
+      if (savedTheme) setTheme(savedTheme);
+
+      const savedZoom = await dbService.getSetting<number>('app_zoom');
+      if (savedZoom) setZoom(savedZoom);
+
+      const savedLang = await dbService.getSetting<Language>('app_lang');
+      if (savedLang) setLanguageState(savedLang);
+    };
+    initData();
   }, []);
 
   useEffect(() => {
@@ -64,25 +68,23 @@ export const AppProvider = ({ children }: { children?: ReactNode }) => {
     } else {
       document.documentElement.classList.remove('dark');
     }
-    localStorage.setItem('theme', theme);
+    dbService.setSetting('theme', theme);
   }, [theme]);
 
-  // Zoom Logic
   useEffect(() => {
-    localStorage.setItem('app_zoom', zoom.toString());
+    dbService.setSetting('app_zoom', zoom);
     document.documentElement.style.fontSize = `${zoom}%`;
   }, [zoom]);
 
-  // Language & RTL Logic
   useEffect(() => {
     const isRtl = language === 'ar';
     document.documentElement.dir = isRtl ? 'rtl' : 'ltr';
     document.documentElement.lang = language;
+    dbService.setSetting('app_lang', language);
   }, [language]);
 
   const setLanguage = (lang: Language) => {
     setLanguageState(lang);
-    localStorage.setItem('app_lang', lang);
   };
 
   const t = (key: keyof typeof translations.en): string => {

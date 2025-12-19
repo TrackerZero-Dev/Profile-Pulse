@@ -5,7 +5,8 @@ import { IS_LOGIN_ENABLED } from '../services/auth';
 import { generateBadgeSvg } from '../services/badge';
 import { fetchIconSvg } from '../services/icons';
 import { useApp } from '../context/AppContext';
-import { CheckIcon, CopyIcon, BoldIcon, ItalicIcon, UnderlineIcon, StrikethroughIcon, ActivityIcon } from '../components/Icons';
+import { dbService, SavedBadge } from '../services/db';
+import { CheckIcon, CopyIcon, BoldIcon, ItalicIcon, UnderlineIcon, StrikethroughIcon, ActivityIcon, TrashIcon } from '../components/Icons';
 import CustomSelect from '../components/CustomSelect';
 import Dropdown from '../components/Dropdown';
 import ColorPicker from '../components/ColorPicker';
@@ -35,7 +36,7 @@ const STYLE_OPTIONS = [
 ];
 
 const METRIC_OPTIONS = [
-    {label:'Views', value:'visitors'},
+    {label:'Views', value:'views'},
     {label:'Visitors', value:'visitors'},
     {label:'Cycle (Animate)', value:'cycle'}
 ];
@@ -123,10 +124,54 @@ const Pulse = () => {
   const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   const [animCounter, setAnimCounter] = useState(0);
 
+  // Saved Badges List
+  const [savedDrafts, setSavedDrafts] = useState<SavedBadge[]>([]);
+
   useEffect(() => {
     const interval = setInterval(() => setAnimCounter(prev => (prev + 1) % 1000), 1000);
     return () => clearInterval(interval);
   }, []);
+
+  useEffect(() => {
+    loadSavedDrafts();
+  }, []);
+
+  const loadSavedDrafts = async () => {
+      const drafts = await dbService.getAllBadges();
+      setSavedDrafts(drafts.sort((a,b) => b.updatedAt - a.updatedAt));
+  };
+
+  const handleSaveBadge = async () => {
+      const config = {
+          localStyle, localLabel, leftColor, rightColor, leftTextColor, rightTextColor, renderLeft, renderRight, minDigits, leftStyle, rightStyle,
+          localAnim, cycleInterval, localMetric, staticMessage, enableStaticAnim, staticLabel2, staticMessage2, iconLS, iconLE, iconRS, iconRE, viewMode
+      };
+      const id = isStatic ? `static_${Date.now()}` : `dynamic_${pulseData?.user_id}`;
+      const name = isStatic ? `${localLabel} : ${staticMessage}` : `${pulseData?.user_id}'s Pulse`;
+      
+      await dbService.saveBadge({ id, name, config, updatedAt: Date.now() });
+      showToast('Badge saved to drafts', 'success');
+      loadSavedDrafts();
+  };
+
+  const loadBadgeConfig = (saved: SavedBadge) => {
+      const c = saved.config;
+      setLocalStyle(c.localStyle); setLocalLabel(c.localLabel); setLeftColor(c.leftColor); setRightColor(c.rightColor);
+      setLeftTextColor(c.leftTextColor); setRightTextColor(c.rightTextColor); setRenderLeft(c.renderLeft); setRenderRight(c.renderRight);
+      setMinDigits(c.minDigits); setLeftStyle(c.leftStyle); setRightStyle(c.rightStyle); setLocalAnim(c.localAnim);
+      setCycleInterval(c.cycleInterval); setLocalMetric(c.localMetric); setStaticMessage(c.staticMessage);
+      setEnableStaticAnim(c.enableStaticAnim); setStaticLabel2(c.staticLabel2); setStaticMessage2(c.staticMessage2);
+      setIconLS(c.iconLS); setIconLE(c.iconLE); setIconRS(c.iconRS); setIconRE(c.iconRE);
+      showToast('Config loaded', 'info');
+  };
+
+  const deleteBadgeDraft = async (id: string, e: React.MouseEvent) => {
+      e.stopPropagation();
+      if (confirm('Delete this badge draft?')) {
+          await dbService.deleteBadge(id);
+          loadSavedDrafts();
+      }
+  };
 
   useEffect(() => {
     let active = true;
@@ -357,7 +402,10 @@ const Pulse = () => {
                     <h2 className="text-2xl font-black text-gray-800 dark:text-white uppercase tracking-tighter">{isStatic ? t('staticPulse') : `${pulseData?.user_id}'s ${t('dynamicPulse')}`}</h2>
                 </div>
             </div>
-            {isDynamic && <button onClick={() => { if(IS_LOGIN_ENABLED) logout('/pulse'); else { localStorage.removeItem('pulse_access_key'); window.location.reload(); } }} className="text-red-400 font-bold text-xs uppercase hover:underline">{t('logout')}</button>}
+            <div className="flex items-center gap-4">
+                <button onClick={handleSaveBadge} className="bg-white/50 dark:bg-anilist-gray border border-gray-200 dark:border-anilist-highlight px-4 py-2 rounded-xl text-xs font-bold text-anilist-blue hover:bg-anilist-blue hover:text-white transition-all shadow-sm">Save to Drafts</button>
+                {isDynamic && <button onClick={() => { if(IS_LOGIN_ENABLED) logout('/pulse'); else { localStorage.removeItem('pulse_access_key'); window.location.reload(); } }} className="text-red-400 font-bold text-xs uppercase hover:underline">{t('logout')}</button>}
+            </div>
         </div>
 
         <div className="sticky top-[73px] z-40 bg-white/90 dark:bg-anilist-dark/90 backdrop-blur-xl border-y border-gray-200 dark:border-anilist-highlight py-4 px-6 shadow-xl">
@@ -543,13 +591,13 @@ const Pulse = () => {
                             {(['markdown', 'html', 'url'] as const).map(t => <button key={t} onClick={() => setActiveIntegrationTab(t)} className={`px-4 py-2 text-xs font-black uppercase border-b-2 transition-all ${activeIntegrationTab === t ? 'border-anilist-blue text-anilist-blue' : 'border-transparent text-gray-400'}`}>{t}</button>)}
                         </div>
                         <div className="relative group">
-                            <textarea readOnly value={snippets[activeIntegrationTab]} className="w-full h-32 bg-gray-900 text-green-400 font-mono text-[10px] p-4 rounded-2xl outline-none resize-none shadow-inner border border-white/5" />
+                            <textarea readOnly value={snippets[activeIntegrationTab]} className="w-full h-32 bg-gray-100 dark:bg-gray-900 text-green-700 dark:text-green-400 font-mono text-[10px] p-4 rounded-2xl outline-none resize-none shadow-inner border border-gray-200 dark:border-white/5 transition-colors duration-300" />
                             <button 
                                 onClick={() => copy(snippets[activeIntegrationTab], 'main')} 
                                 className={`absolute top-4 right-4 p-2.5 rounded-xl transition-all duration-300 flex items-center justify-center shadow-md
                                     ${copiedStates['main'] 
                                         ? 'bg-green-500 text-white scale-110' 
-                                        : 'bg-white/10 hover:bg-white/20 dark:bg-white/5 dark:hover:bg-white/10 text-white'}
+                                        : 'bg-white/10 hover:bg-white/20 dark:bg-white/5 dark:hover:bg-white/10 text-gray-400 dark:text-white'}
                                 `}
                             >
                                 {copiedStates['main'] ? (
@@ -563,6 +611,24 @@ const Pulse = () => {
                             {isDynamic ? "Changes update instantly in your profile bio after saving." : "Copy the link above and paste it into your Anilist 'About Me' section."}
                         </p>
                     </div>
+
+                    {/* Saved Drafts List */}
+                    {savedDrafts.length > 0 && (
+                        <div className="bg-white dark:bg-anilist-gray p-6 rounded-3xl border border-gray-200 dark:border-anilist-highlight shadow-xl">
+                            <h4 className="text-[10px] font-black uppercase text-gray-400 mb-4 tracking-widest">Saved Badge Drafts</h4>
+                            <div className="space-y-2 max-h-60 overflow-y-auto no-scrollbar">
+                                {savedDrafts.map(draft => (
+                                    <div key={draft.id} onClick={() => loadBadgeConfig(draft)} className="flex items-center justify-between p-3 bg-gray-50 dark:bg-black/20 border border-gray-100 dark:border-white/5 rounded-xl cursor-pointer hover:border-anilist-blue group transition-all">
+                                        <div className="flex-1 min-w-0">
+                                            <p className="text-xs font-bold text-gray-700 dark:text-gray-200 truncate">{draft.name}</p>
+                                            <p className="text-[9px] text-gray-400">{new Date(draft.updatedAt).toLocaleDateString()}</p>
+                                        </div>
+                                        <button onClick={(e) => deleteBadgeDraft(draft.id, e)} className="p-2 text-gray-300 hover:text-red-500 opacity-0 group-hover:opacity-100 transition-opacity"><TrashIcon size={14}/></button>
+                                    </div>
+                                ))}
+                            </div>
+                        </div>
+                    )}
                     
                     {/* Live Statistics (Dynamic only) */}
                     {isDynamic && pulseData && (
