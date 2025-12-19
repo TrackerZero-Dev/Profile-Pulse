@@ -1,20 +1,36 @@
-
 import React from 'react';
 import { createRoot } from 'react-dom/client';
-import { AppProvider } from './context/AppContext';
+import { AppProvider, useApp } from './context/AppContext';
 import Layout from './components/Layout';
 import Pulse from './views/Pulse';
+import Privacy from './views/Privacy';
+import Terms from './views/Terms';
+
+const AppContent = () => {
+  const { currentPage } = useApp();
+
+  const renderView = () => {
+    switch (currentPage) {
+      case 'privacy': return <Privacy />;
+      case 'terms': return <Terms />;
+      default: return <Pulse />;
+    }
+  };
+
+  return (
+    <Layout activePage="pulse">
+      {renderView()}
+    </Layout>
+  );
+};
 
 const App = () => {
   return (
     <AppProvider>
-      <Layout activePage="pulse">
-        <Pulse />
-      </Layout>
+      <AppContent />
     </AppProvider>
   );
 };
 
 const root = createRoot(document.getElementById('root')!);
 root.render(<App />);
-    

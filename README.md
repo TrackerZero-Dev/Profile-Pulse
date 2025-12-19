@@ -1,6 +1,6 @@
 # Profile Pulse
 
-**Profile Pulse** is a privacy-first, open-source toolkit designed to supercharge your Anilist profile. No logins, no passwords, no tracking—just powerful tools to make your profile stand out.
+**Profile Pulse** is a privacy-first, free-to-use toolkit designed to supercharge your Anilist profile. No logins, no passwords, no tracking—just powerful tools to make your profile stand out.
 
 ## 🚀 Features
 

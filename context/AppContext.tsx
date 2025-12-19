@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
 import { AnilistUser } from '../services/anilist';
 import { getAuthTokenFromUrl, clearAuthHash, fetchAuthenticatedUser } from '../services/auth';
+import { translations, Language } from '../services/translations';
 import { CheckIcon, CloseIcon } from '../components/Icons';
 
 interface Toast {
@@ -9,30 +10,45 @@ interface Toast {
   type: 'success' | 'error' | 'info';
 }
 
+type Page = 'home' | 'pulse' | 'privacy' | 'terms';
+
 interface AppContextType {
   theme: 'light' | 'dark';
   toggleTheme: () => void;
+  zoom: number;
+  setZoom: (value: number) => void;
+  language: Language;
+  setLanguage: (lang: Language) => void;
+  t: (key: keyof typeof translations.en) => string;
   currentUser: AnilistUser | null;
   isLoadingUser: boolean;
   logout: (redirectUrl?: string) => void;
   showToast: (message: string, type?: 'success' | 'error' | 'info') => void;
+  currentPage: Page;
+  setCurrentPage: (page: Page) => void;
 }
 
 const AppContext = createContext<AppContextType | undefined>(undefined);
 
 export const AppProvider = ({ children }: { children?: ReactNode }) => {
   const [theme, setTheme] = useState<'dark' | 'light'>('dark');
+  const [zoom, setZoom] = useState<number>(() => {
+    const saved = localStorage.getItem('app_zoom');
+    return saved ? parseInt(saved, 10) : 85;
+  });
+  const [language, setLanguageState] = useState<Language>(() => {
+    const saved = localStorage.getItem('app_lang');
+    return (saved as Language) || 'en';
+  });
+  const [currentPage, setCurrentPage] = useState<Page>('home');
   const [currentUser, setCurrentUser] = useState<AnilistUser | null>(null);
   const [isLoadingUser, setIsLoadingUser] = useState(true);
   const [toasts, setToasts] = useState<Toast[]>([]);
 
   // Theme Logic
   useEffect(() => {
-    // Check local storage or system preference
     const savedTheme = localStorage.getItem('theme') as 'dark' | 'light';
-    if (savedTheme) {
-      setTheme(savedTheme);
-    }
+    if (savedTheme) setTheme(savedTheme);
   }, []);
 
   useEffect(() => {
@@ -44,14 +60,28 @@ export const AppProvider = ({ children }: { children?: ReactNode }) => {
     localStorage.setItem('theme', theme);
   }, [theme]);
 
+  // Zoom Logic
+  useEffect(() => {
+    localStorage.setItem('app_zoom', zoom.toString());
+    document.documentElement.style.fontSize = `${zoom}%`;
+  }, [zoom]);
+
+  // Language Logic
+  const setLanguage = (lang: Language) => {
+    setLanguageState(lang);
+    localStorage.setItem('app_lang', lang);
+  };
+
+  const t = (key: keyof typeof translations.en): string => {
+    return translations[language][key] || translations.en[key] || key;
+  };
+
   const toggleTheme = () => setTheme(prev => prev === 'dark' ? 'light' : 'dark');
 
   // Auth Logic
   useEffect(() => {
     const initAuth = async () => {
       let token = localStorage.getItem('anilist_token');
-      
-      // Check URL for callback
       const urlToken = getAuthTokenFromUrl();
       if (urlToken) {
         token = urlToken;
@@ -64,19 +94,17 @@ export const AppProvider = ({ children }: { children?: ReactNode }) => {
         if (user) {
           setCurrentUser(user as unknown as AnilistUser);
         } else {
-          // Token invalid
           localStorage.removeItem('anilist_token');
         }
       }
       setIsLoadingUser(false);
     };
-
     initAuth();
   }, []);
 
   const logout = (redirectUrl: string = '/') => {
     localStorage.removeItem('anilist_token');
-    localStorage.removeItem('pulse_access_key'); // Clear anonymous session as well
+    localStorage.removeItem('pulse_access_key');
     setCurrentUser(null);
     window.location.href = redirectUrl;
   };
@@ -92,9 +120,14 @@ export const AppProvider = ({ children }: { children?: ReactNode }) => {
   };
 
   return (
-    <AppContext.Provider value={{ theme, toggleTheme, currentUser, isLoadingUser, logout, showToast }}>
+    <AppContext.Provider value={{ 
+      theme, toggleTheme, 
+      zoom, setZoom, 
+      language, setLanguage, t,
+      currentUser, isLoadingUser, logout, showToast,
+      currentPage, setCurrentPage
+    }}>
       {children}
-      {/* Toast Container */}
       <div className="fixed bottom-4 right-4 z-[100] flex flex-col gap-2 pointer-events-none">
         {toasts.map(toast => (
           <div 
@@ -120,8 +153,6 @@ export const AppProvider = ({ children }: { children?: ReactNode }) => {
 
 export const useApp = () => {
   const context = useContext(AppContext);
-  if (context === undefined) {
-    throw new Error('useApp must be used within an AppProvider');
-  }
+  if (context === undefined) throw new Error('useApp must be used within an AppProvider');
   return context;
 };

@@ -1,4 +1,6 @@
 const ANILIST_API_URL = 'https://graphql.anilist.co';
+const CACHE_KEY_PREFIX = 'anilist_user_cache_';
+const CACHE_EXPIRY = 1000 * 60 * 10; // 10 minutes
 
 export interface AnilistUser {
   id: number;
@@ -14,12 +16,20 @@ export interface AnilistUser {
       count: number;
       minutesWatched: number;
       episodesWatched: number;
-    };
+      genres: Array<{ genre: string; count: number; minutesWatched: number }>;
+      studios: Array<{ studio: { name: string }; count: number; minutesWatched: number }>;
+    } | null;
     manga: {
       count: number;
       chaptersRead: number;
       volumesRead: number;
-    };
+      genres: Array<{ genre: string; count: number }>;
+    } | null;
+  };
+  favourites: {
+    anime: { nodes: Array<{ id: number; title: { english: string; romaji: string }; coverImage: { medium: string } }> };
+    manga: { nodes: Array<{ id: number; title: { english: string; romaji: string }; coverImage: { medium: string } }> };
+    characters: { nodes: Array<{ id: number; name: { full: string }; image: { medium: string } }> };
   };
 }
 
@@ -42,16 +52,53 @@ query ($name: String) {
     }
     bannerImage
     siteUrl
+    favourites {
+      anime (page: 1, perPage: 6) {
+        nodes {
+          id
+          title { english romaji }
+          coverImage { medium }
+        }
+      }
+      manga (page: 1, perPage: 6) {
+        nodes {
+          id
+          title { english romaji }
+          coverImage { medium }
+        }
+      }
+      characters (page: 1, perPage: 6) {
+        nodes {
+          id
+          name { full }
+          image { medium }
+        }
+      }
+    }
     statistics {
       anime {
         count
         minutesWatched
         episodesWatched
+        genres (limit: 5, sort: COUNT_DESC) {
+          genre
+          count
+          minutesWatched
+        }
+        studios (limit: 5, sort: COUNT_DESC) {
+          studio { name }
+          count
+          minutesWatched
+        }
       }
       manga {
         count
         chaptersRead
         volumesRead
+        genres (limit: 5, sort: COUNT_DESC) {
+          genre
+          count
+        }
       }
     }
   }
@@ -73,6 +120,16 @@ query ($search: String) {
 `;
 
 export const fetchAnilistUser = async (username: string): Promise<AnilistUser | null> => {
+  const cacheKey = `${CACHE_KEY_PREFIX}${username.toLowerCase()}`;
+  const cached = sessionStorage.getItem(cacheKey);
+  
+  if (cached) {
+    const { data, timestamp } = JSON.parse(cached);
+    if (Date.now() - timestamp < CACHE_EXPIRY) {
+      return data;
+    }
+  }
+
   try {
     const response = await fetch(ANILIST_API_URL, {
       method: 'POST',
@@ -98,7 +155,12 @@ export const fetchAnilistUser = async (username: string): Promise<AnilistUser | 
       return null;
     }
 
-    return data.data.User;
+    const user = data.data.User;
+    if (user) {
+      sessionStorage.setItem(cacheKey, JSON.stringify({ data: user, timestamp: Date.now() }));
+    }
+
+    return user;
   } catch (error) {
     console.error("Failed to fetch user:", error);
     throw error;

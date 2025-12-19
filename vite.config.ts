@@ -15,6 +15,8 @@ export default defineConfig({
       input: {
         main: resolve('index.html'),
         pulse: resolve('pulse.html'),
+        privacy: resolve('privacy.html'),
+        terms: resolve('terms.html'),
       },
     },
   },
