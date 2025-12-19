@@ -1,4 +1,3 @@
-
 // services/badge.ts
 import { FONT_DATA, FONT_DATA_BOLD } from './fontData';
 
@@ -254,71 +253,75 @@ export const generateBadgeSvg = (config: BadgeConfig): string => {
           cycleStyles = `
             @keyframes typing1 { 
                 0% { clip-path: inset(0 100% 0 0); opacity: 1; }
-                15% { clip-path: inset(0 0% 0 0); opacity: 1; }
-                35% { clip-path: inset(0 0% 0 0); opacity: 1; }
-                45% { clip-path: inset(0 100% 0 0); opacity: 1; }
-                50%, 100% { clip-path: inset(0 100% 0 0); opacity: 0; }
+                15%, 35% { clip-path: inset(0 0% 0 0); opacity: 1; }
+                45%, 50% { clip-path: inset(0 100% 0 0); opacity: 1; }
+                51%, 100% { opacity: 0; }
             }
             @keyframes typing2 { 
-                0%, 50% { clip-path: inset(0 100% 0 0); opacity: 0; }
-                55% { clip-path: inset(0 100% 0 0); opacity: 1; }
-                65% { clip-path: inset(0 0% 0 0); opacity: 1; }
-                85% { clip-path: inset(0 0% 0 0); opacity: 1; }
-                95% { clip-path: inset(0 100% 0 0); opacity: 1; }
-                100% { clip-path: inset(0 100% 0 0); opacity: 1; }
+                0%, 50% { opacity: 0; clip-path: inset(0 100% 0 0); }
+                55% { opacity: 1; clip-path: inset(0 100% 0 0); }
+                65%, 85% { opacity: 1; clip-path: inset(0 0% 0 0); }
+                95%, 100% { opacity: 1; clip-path: inset(0 100% 0 0); }
             }
             .state-1 { animation: typing1 ${cycleInterval}s steps(${charCount1}) infinite; }
             .state-2 { animation: typing2 ${cycleInterval}s steps(${charCount2}) infinite; }
           `;
       } else if (animationType === 'terminal') {
-          // Terminal uses underscore logic via mask or pseudo-content?
-          // Simplest CSS approach for SVG: animate clip-path with a 'block' element or just use typing with a specific blink
           cycleStyles = `
             @keyframes term1 {
                 0% { clip-path: inset(0 100% 0 0); opacity: 1; }
-                5%, 15%, 25% { opacity: 0.8; }
+                5%, 15%, 25% { opacity: 0.7; }
                 10%, 20%, 30% { opacity: 1; }
                 35% { clip-path: inset(0 0% 0 0); opacity: 1; }
-                40% { clip-path: inset(0 100% 0 0); opacity: 1; }
-                50%, 100% { clip-path: inset(0 100% 0 0); opacity: 0; }
+                45% { clip-path: inset(0 100% 0 0); opacity: 1; }
+                50%, 100% { opacity: 0; }
             }
             @keyframes term2 {
-                0%, 50% { clip-path: inset(0 100% 0 0); opacity: 0; }
-                55% { clip-path: inset(0 100% 0 0); opacity: 1; }
-                60%, 70%, 80% { opacity: 0.8; }
+                0%, 50% { opacity: 0; clip-path: inset(0 100% 0 0); }
+                55% { opacity: 1; clip-path: inset(0 100% 0 0); }
+                60%, 70%, 80% { opacity: 0.7; }
                 65%, 75%, 85% { opacity: 1; }
                 90% { clip-path: inset(0 0% 0 0); opacity: 1; }
                 95% { clip-path: inset(0 100% 0 0); opacity: 1; }
-                100% { clip-path: inset(0 100% 0 0); opacity: 1; }
+                100% { opacity: 1; }
             }
             @keyframes underscore { 
-                0%, 50%, 100% { opacity: 0; }
+                0%, 48%, 52%, 100% { opacity: 0; }
                 5%, 45%, 55%, 95% { opacity: 1; }
             }
             .state-1 { animation: term1 ${cycleInterval}s steps(${charCount1}) infinite; }
             .state-2 { animation: term2 ${cycleInterval}s steps(${charCount2}) infinite; }
-            .cursor { animation: underscore ${cycleInterval}s infinite; }
+            .cursor { animation: underscore ${cycleInterval}s step-end infinite; }
           `;
       } else if (animationType === 'fade') {
           cycleStyles = `
             @keyframes fade1 { 0%, 40% { opacity: 1; } 50%, 100% { opacity: 0; } }
             @keyframes fade2 { 0%, 50% { opacity: 0; } 60%, 90% { opacity: 1; } 100% { opacity: 0; } }
-            .state-1 { animation: fade1 ${cycleInterval}s infinite; }
-            .state-2 { animation: fade2 ${cycleInterval}s infinite; }
+            .state-1 { animation: fade1 ${cycleInterval}s cubic-bezier(0.4, 0, 0.2, 1) infinite; }
+            .state-2 { animation: fade2 ${cycleInterval}s cubic-bezier(0.4, 0, 0.2, 1) infinite; }
           `;
       } else if (animationType === 'slide') {
           cycleStyles = `
-            @keyframes slide1 { 0% { transform: translateY(0); opacity: 1; } 45% { transform: translateY(-20px); opacity: 0; } 50%, 100% { transform: translateY(20px); opacity: 0; } }
-            @keyframes slide2 { 0%, 50% { transform: translateY(20px); opacity: 0; } 55% { transform: translateY(20px); opacity: 0; } 60% { transform: translateY(0); opacity: 1; } 95% { transform: translateY(0); opacity: 1; } 100% { transform: translateY(-20px); opacity: 0; } }
-            .state-1 { animation: slide1 ${cycleInterval}s infinite cubic-bezier(0.4, 0, 0.2, 1); }
-            .state-2 { animation: slide2 ${cycleInterval}s infinite cubic-bezier(0.4, 0, 0.2, 1); }
+            @keyframes slide1 { 
+              0% { transform: translateY(0); opacity: 1; } 
+              45% { transform: translateY(-10px); opacity: 0; } 
+              50%, 100% { transform: translateY(10px); opacity: 0; } 
+            }
+            @keyframes slide2 { 
+              0%, 50% { transform: translateY(10px); opacity: 0; } 
+              60% { transform: translateY(0); opacity: 1; } 
+              95% { transform: translateY(0); opacity: 1; } 
+              100% { transform: translateY(-10px); opacity: 0; } 
+            }
+            .state-1 { animation: slide1 ${cycleInterval}s cubic-bezier(0.34, 1.56, 0.64, 1) infinite; }
+            .state-2 { animation: slide2 ${cycleInterval}s cubic-bezier(0.34, 1.56, 0.64, 1) infinite; }
           `;
       } else if (animationType === 'zoom') {
           cycleStyles = `
-            @keyframes zoom1 { 0% { transform: scale(1); opacity: 1; } 40% { transform: scale(1.2); opacity: 0; } 50%, 100% { transform: scale(0.8); opacity: 0; } }
-            @keyframes zoom2 { 0%, 50% { transform: scale(0.8); opacity: 0; } 60% { transform: scale(1); opacity: 1; } 90% { transform: scale(1); opacity: 1; } 100% { transform: scale(1.2); opacity: 0; } }
-            .state-1 { animation: zoom1 ${cycleInterval}s infinite; transform-origin: center; }
-            .state-2 { animation: zoom2 ${cycleInterval}s infinite; transform-origin: center; }
+            @keyframes zoom1 { 0% { transform: scale(1); opacity: 1; } 40% { transform: scale(0.9); opacity: 0; } 50%, 100% { transform: scale(1.1); opacity: 0; } }
+            @keyframes zoom2 { 0%, 50% { transform: scale(1.1); opacity: 0; } 60% { transform: scale(1); opacity: 1; } 90% { transform: scale(1); opacity: 1; } 100% { transform: scale(0.9); opacity: 0; } }
+            .state-1 { animation: zoom1 ${cycleInterval}s cubic-bezier(0.4, 0, 0.2, 1) infinite; transform-origin: center; }
+            .state-2 { animation: zoom2 ${cycleInterval}s cubic-bezier(0.4, 0, 0.2, 1) infinite; transform-origin: center; }
           `;
       }
   }

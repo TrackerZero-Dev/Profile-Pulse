@@ -1,4 +1,3 @@
-
 import bangers from '../Maps/Bangers-Regular.json';
 import chewy from '../Maps/Chewy-Regular.json';
 import cinzel from '../Maps/Cinzel-Regular.json';

@@ -23,6 +23,14 @@ export interface AnilistUser {
   };
 }
 
+export interface AnilistSearchResult {
+  id: number;
+  name: string;
+  avatar: {
+    medium: string;
+  };
+}
+
 const USER_QUERY = `
 query ($name: String) {
   User (name: $name) {
@@ -44,6 +52,20 @@ query ($name: String) {
         count
         chaptersRead
         volumesRead
+      }
+    }
+  }
+}
+`;
+
+const SEARCH_QUERY = `
+query ($search: String) {
+  Page (perPage: 5) {
+    users (search: $search) {
+      id
+      name
+      avatar {
+        medium
       }
     }
   }
@@ -80,5 +102,29 @@ export const fetchAnilistUser = async (username: string): Promise<AnilistUser | 
   } catch (error) {
     console.error("Failed to fetch user:", error);
     throw error;
+  }
+};
+
+export const searchAnilistUsers = async (searchTerm: string): Promise<AnilistSearchResult[]> => {
+  if (!searchTerm || searchTerm.length < 2) return [];
+  try {
+    const response = await fetch(ANILIST_API_URL, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Accept': 'application/json',
+      },
+      body: JSON.stringify({
+        query: SEARCH_QUERY,
+        variables: { search: searchTerm }
+      })
+    });
+
+    if (!response.ok) return [];
+    const data = await response.json();
+    return data.data.Page.users || [];
+  } catch (error) {
+    console.error("Failed to search users:", error);
+    return [];
   }
 };

@@ -1,4 +1,3 @@
-
 import React, { useState } from 'react';
 import { useApp } from '../context/AppContext';
 import { SunIcon, MoonIcon, MenuIcon, CloseIcon } from './Icons';
@@ -14,8 +13,8 @@ const Navbar = ({ activePage }: { activePage: 'home' | 'pulse' }) => {
     <nav className="border-b border-gray-200 dark:border-anilist-highlight bg-anilist-light-card dark:bg-anilist-gray py-4 px-6 sticky top-0 z-50 transition-colors duration-300">
         <div className="max-w-6xl mx-auto flex items-center justify-between">
           
-          <a href="/" className="flex items-center gap-2 cursor-pointer">
-            <div className="w-8 h-8 bg-anilist-blue rounded-lg flex items-center justify-center text-white font-bold text-xl shadow-md">
+          <a href="/" className="flex items-center gap-2 cursor-pointer group">
+            <div className="w-8 h-8 bg-anilist-blue rounded-lg flex items-center justify-center text-white font-bold text-xl shadow-md animate-pulse-soft group-hover:scale-110 transition-transform">
               P
             </div>
             <h1 className="text-xl font-bold text-gray-800 dark:text-white tracking-wide">Profile Pulse</h1>
