@@ -195,7 +195,10 @@ export const generateBadgeSvg = (config: BadgeConfig): string => {
 
   const fmtColor = (c: string) => {
     if (!c || c === 'transparent') return 'transparent';
-    return c.startsWith('#') ? c : `#${c}`;
+    if (c.startsWith('rgb') || c.startsWith('hsl') || c.startsWith('#')) return c;
+    // Auto-prefix hex codes if they look like hex (3, 4, 6, 8 hex digits)
+    if (/^[0-9a-fA-F]{3,8}$/.test(c)) return `#${c}`;
+    return c; // Assume CSS named color (e.g. 'SkyBlue')
   };
 
   const lBg = fmtColor(leftColor);

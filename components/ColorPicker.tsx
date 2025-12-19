@@ -70,9 +70,9 @@ const parseAnyColor = (str: string) => {
 };
 
 const PRESET_COLORS = [
-  '#3DB4F2', '#FF69B4', '#CD5C5C', '#3CB371', '#FFD700', '#FF4500',
-  '#87CEEB', '#663399', '#DC143C', '#008080', '#32CD32', '#FF6347',
-  '#FFFFFF', '#708090', '#2F4F4F', '#000000', '#696969', 
+  'SkyBlue', 'HotPink', 'IndianRed', 'MediumSeaGreen', 'Gold', 'OrangeRed',
+  'SteelBlue', 'RebeccaPurple', 'Crimson', 'Teal', 'LimeGreen', 'Tomato',
+  'White', 'SlateGray', 'DarkSlateGray', 'Black', 'DimGray', 
   'DeepPink', 'SpringGreen', 'RoyalBlue'
 ];
 
@@ -202,7 +202,7 @@ const ColorPicker: React.FC<ColorPickerProps> = ({ color, onChange, label, align
             <div className="h-px bg-gray-100 dark:bg-gray-800 my-2" />
             <div className="grid grid-cols-5 gap-2 px-1 pb-1">
               {PRESET_COLORS.map(c => (
-                  <button key={c} onClick={() => { onChange(c); setIsOpen(false); }} className="aspect-square w-full rounded-lg shadow-sm border border-black/5 hover:scale-110 transition-transform" style={{ backgroundColor: c }} />
+                  <button key={c} onClick={() => { onChange(c); setIsOpen(false); }} className="aspect-square w-full rounded-lg shadow-sm border border-black/5 hover:scale-110 transition-transform" style={{ backgroundColor: c }} title={c} />
               ))}
             </div>
           </div>

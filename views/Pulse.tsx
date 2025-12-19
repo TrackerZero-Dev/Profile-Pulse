@@ -35,7 +35,7 @@ const STYLE_OPTIONS = [
 ];
 
 const METRIC_OPTIONS = [
-    {label:'Views', value:'views'},
+    {label:'Views', value:'visitors'},
     {label:'Visitors', value:'visitors'},
     {label:'Cycle (Animate)', value:'cycle'}
 ];
@@ -49,18 +49,18 @@ const ANIMATION_OPTIONS = [
 ];
 
 const PRESET_THEMES = [
-    { name: 'Default', lBg: '#555555', rBg: '#3db4f2', lTxt: '#ffffff', rTxt: '#ffffff', font: 'Verdana', style: 'flat' as const },
-    { name: 'Dark Violet', lBg: '#171515', rBg: '#7A37CC', lTxt: '#ffffff', rTxt: '#ffffff', font: "'Orbitron', sans-serif", style: 'plastic' as const },
-    { name: 'Candy', lBg: '#ff9a9e', rBg: '#fecfef', lTxt: '#ffffff', rTxt: '#555555', font: "'Chewy', system-ui", style: 'flat' as const },
-    { name: 'Matrix', lBg: '#000000', rBg: '#00cc00', lTxt: '#00ff41', rTxt: '#000000', font: "'VT323', monospace", style: 'flat' as const },
-    { name: 'Cyber', lBg: '#1a1a1a', rBg: '#fce300', lTxt: '#fce300', rTxt: '#000000', font: "'Orbitron', sans-serif", style: 'flat' as const },
-    { name: 'Royal', lBg: '#2c0e0e', rBg: '#d4af37', lTxt: '#d4af37', rTxt: '#2c0e0e', font: "'Cinzel', serif", style: 'plastic' as const },
-    { name: 'Dracula', lBg: '#282a36', rBg: '#bd93f9', lTxt: '#f8f8f2', rTxt: '#282a36', font: "'Courier New', monospace", style: 'plastic' as const },
-    { name: 'Vapor', lBg: '#ff71ce', rBg: '#01cdfe', lTxt: '#ffffff', rTxt: '#ffffff', font: "'Lobster', cursive", style: 'flat' as const },
-    { name: 'Neon', lBg: '#000000', rBg: '#39ff14', lTxt: '#39ff14', rTxt: '#000000', font: "'Orbitron', sans-serif", style: 'flat' as const },
-    { name: 'Sunset', lBg: '#ff5e62', rBg: '#ff9966', lTxt: '#ffffff', rTxt: '#ffffff', font: "'Dancing Script', cursive", style: 'plastic' as const },
-    { name: 'Ocean', lBg: '#003049', rBg: '#669bbc', lTxt: '#fdf0d5', rTxt: '#ffffff', font: 'Verdana', style: 'flat' as const },
-    { name: 'Monochrome', lBg: '#000000', rBg: '#ffffff', lTxt: '#ffffff', rTxt: '#000000', font: "'Courier New', Courier, monospace", style: 'flat' as const }
+    { name: 'Default', lBg: 'SlateGray', rBg: 'SkyBlue', lTxt: 'White', rTxt: 'White', font: 'Verdana', style: 'flat' as const },
+    { name: 'Dark Violet', lBg: '#171515', rBg: 'BlueViolet', lTxt: 'White', rTxt: 'White', font: "'Orbitron', sans-serif", style: 'plastic' as const },
+    { name: 'Candy', lBg: 'LightPink', rBg: 'LavenderBlush', lTxt: 'White', rTxt: 'DimGray', font: "'Chewy', system-ui", style: 'flat' as const },
+    { name: 'Matrix', lBg: 'Black', rBg: 'Green', lTxt: 'Lime', rTxt: 'Black', font: "'VT323', monospace", style: 'flat' as const },
+    { name: 'Cyber', lBg: '#1a1a1a', rBg: 'Gold', lTxt: 'Gold', rTxt: 'Black', font: "'Orbitron', sans-serif", style: 'flat' as const },
+    { name: 'Royal', lBg: '#2c0e0e', rBg: 'GoldenRod', lTxt: 'GoldenRod', rTxt: '#2c0e0e', font: "'Cinzel', serif", style: 'plastic' as const },
+    { name: 'Dracula', lBg: '#282a36', rBg: 'MediumPurple', lTxt: 'GhostWhite', rTxt: '#282a36', font: "'Courier New', monospace", style: 'plastic' as const },
+    { name: 'Vapor', lBg: 'DeepPink', rBg: 'Cyan', lTxt: 'White', rTxt: 'White', font: "'Lobster', cursive", style: 'flat' as const },
+    { name: 'Neon', lBg: 'Black', rBg: 'LimeGreen', lTxt: 'LimeGreen', rTxt: 'Black', font: "'Orbitron', sans-serif", style: 'flat' as const },
+    { name: 'Sunset', lBg: 'Crimson', rBg: 'Tomato', lTxt: 'White', rTxt: 'White', font: "'Dancing Script', cursive", style: 'plastic' as const },
+    { name: 'Ocean', lBg: 'MidnightBlue', rBg: 'SteelBlue', lTxt: 'Bisque', rTxt: 'White', font: 'Verdana', style: 'flat' as const },
+    { name: 'Monochrome', lBg: 'Black', rBg: 'White', lTxt: 'White', rTxt: 'Black', font: "'Courier New', Courier, monospace", style: 'flat' as const }
 ];
 
 const StyleControls = ({ config, setConfig }: { config: TextStyleConfig, setConfig: React.Dispatch<React.SetStateAction<TextStyleConfig>> }) => (
@@ -76,7 +76,7 @@ const StyleControls = ({ config, setConfig }: { config: TextStyleConfig, setConf
 );
 
 const Pulse = () => {
-  const { currentUser, isLoadingUser, logout, showToast, t } = useApp();
+  const { currentUser, isLoadingUser, logout, showToast, t, theme } = useApp();
   const [viewMode, setViewMode] = useState<ViewMode>('selection');
   const [pulseData, setPulseData] = useState<PulseData | null>(null);
   const [isLoading, setIsLoading] = useState(false);
@@ -88,10 +88,10 @@ const Pulse = () => {
   // Settings Shared
   const [localStyle, setLocalStyle] = useState<'flat' | 'plastic'>('flat');
   const [localLabel, setLocalLabel] = useState('Profile Views');
-  const [leftColor, setLeftColor] = useState('#555555');
-  const [rightColor, setRightColor] = useState('#3db4f2');
-  const [leftTextColor, setLeftTextColor] = useState('#ffffff');
-  const [rightTextColor, setRightTextColor] = useState('#ffffff');
+  const [leftColor, setLeftColor] = useState('SlateGray');
+  const [rightColor, setRightColor] = useState('SkyBlue');
+  const [leftTextColor, setLeftTextColor] = useState('White');
+  const [rightTextColor, setRightTextColor] = useState('White');
   const [renderLeft, setRenderLeft] = useState(true);
   const [renderRight, setRenderRight] = useState(true);
   const [minDigits, setMinDigits] = useState(0);
@@ -255,8 +255,8 @@ const Pulse = () => {
   if (isLoadingUser) return <div className="flex items-center justify-center min-h-[60vh] animate-pulse"><div className="w-12 h-12 bg-anilist-blue rounded-full"></div></div>;
 
   if (viewMode === 'selection') {
-      const dynBadge = generateBadgeSvg({ label: Math.floor(animCounter / 5) % 2 === 0 ? 'Views' : 'Visitors', count: animCounter % 10, style: 'flat', leftColor: '#555', rightColor: '#3db4f2', leftTextColor: '#fff', rightTextColor: '#fff', minDigits: 0, leftStyle: { fontFamily: 'Verdana', isBold: false, isItalic: false, isUnderline: false, isStrikethrough: false }, rightStyle: { fontFamily: 'Verdana', isBold: true, isItalic: false, isUnderline: false, isStrikethrough: false }, renderLeft: true, renderRight: true, standalone: true }).replace('<?xml version="1.0" encoding="UTF-8"?>', '');
-      const statBadge = generateBadgeSvg({ label: 'Hello', count: 'World', style: 'flat', leftColor: '#ff71ce', rightColor: '#01cdfe', leftTextColor: '#fff', rightTextColor: '#fff', minDigits: 0, leftStyle: { fontFamily: 'Verdana', isBold: false, isItalic: false, isUnderline: false, isStrikethrough: false }, rightStyle: { fontFamily: 'Verdana', isBold: true, isItalic: false, isUnderline: false, isStrikethrough: false }, renderLeft: true, renderRight: true, standalone: true }).replace('<?xml version="1.0" encoding="UTF-8"?>', '');
+      const dynBadge = generateBadgeSvg({ label: Math.floor(animCounter / 5) % 2 === 0 ? 'Views' : 'Visitors', count: animCounter % 10, style: 'flat', leftColor: 'SlateGray', rightColor: 'SkyBlue', leftTextColor: 'White', rightTextColor: 'White', minDigits: 0, leftStyle: { fontFamily: 'Verdana', isBold: false, isItalic: false, isUnderline: false, isStrikethrough: false }, rightStyle: { fontFamily: 'Verdana', isBold: true, isItalic: false, isUnderline: false, isStrikethrough: false }, renderLeft: true, renderRight: true, standalone: true }).replace('<?xml version="1.0" encoding="UTF-8"?>', '');
+      const statBadge = generateBadgeSvg({ label: 'Hello', count: 'World', style: 'flat', leftColor: 'DeepPink', rightColor: 'Cyan', leftTextColor: 'White', rightTextColor: 'White', minDigits: 0, leftStyle: { fontFamily: 'Verdana', isBold: false, isItalic: false, isUnderline: false, isStrikethrough: false }, rightStyle: { fontFamily: 'Verdana', isBold: true, isItalic: false, isUnderline: false, isStrikethrough: false }, renderLeft: true, renderRight: true, standalone: true }).replace('<?xml version="1.0" encoding="UTF-8"?>', '');
       return (
           <div className="max-w-4xl mx-auto py-16 px-6">
               <h1 className="text-4xl font-extrabold text-center mb-12 text-gray-800 dark:text-white uppercase tracking-tighter">{t('accessPulse')}</h1>
@@ -300,7 +300,7 @@ const Pulse = () => {
     animationType: localAnim, 
     cycleInterval, 
     logos: { leftStart: iconSvgs.ls, leftEnd: iconSvgs.le, rightStart: iconSvgs.rs, rightEnd: iconSvgs.re }, 
-    standalone: false // Important for inline rendering with animations
+    standalone: false
   });
 
   const url = getIntegrationUrl();
@@ -363,7 +363,7 @@ const Pulse = () => {
         <div className="sticky top-[73px] z-40 bg-white/90 dark:bg-anilist-dark/90 backdrop-blur-xl border-y border-gray-200 dark:border-anilist-highlight py-4 px-6 shadow-xl">
             <div className="max-w-6xl mx-auto">
                 <div className="p-4 bg-grid-pattern rounded-2xl flex items-center min-h-[100px] border border-gray-100 dark:border-gray-800 shadow-inner overflow-x-auto overflow-y-hidden">
-                    <div className="mx-auto flex-shrink-0 drop-shadow-2xl py-2" dangerouslySetInnerHTML={{ __html: previewSvg }} />
+                    <div key={`${previewLabel}-${previewCount}-${isCycle}-${localAnim}-${cycleInterval}-${iconLS}-${iconLE}-${iconRS}-${iconRE}`} className="mx-auto flex-shrink-0 drop-shadow-2xl py-2" dangerouslySetInnerHTML={{ __html: previewSvg }} />
                 </div>
             </div>
         </div>
@@ -391,49 +391,52 @@ const Pulse = () => {
                             {isDynamic && <Dropdown label="Display Metric" options={METRIC_OPTIONS} value={localMetric} onChange={v => setLocalMetric(v as any)} />}
                         </div>
 
-                        {/* Icon Settings */}
-                        <div className="bg-gray-50 dark:bg-black/5 p-5 rounded-2xl border border-gray-100 dark:border-gray-800 space-y-6">
-                            <h4 className="text-[10px] font-black uppercase text-anilist-blue border-b border-gray-100 dark:border-gray-800 pb-2">Logo & Icons (Simple Icons)</h4>
-                            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                                <div className="space-y-4">
-                                    <IconInput label="Left Start Icon" value={iconLS} onChange={setIconLS} />
-                                    <IconInput label="Left End Icon" value={iconLE} onChange={setIconLE} />
-                                </div>
-                                <div className="space-y-4">
-                                    <IconInput label="Right Start Icon" value={iconRS} onChange={setIconRS} />
-                                    <IconInput label="Right End Icon" value={iconRE} onChange={setIconRE} />
-                                </div>
-                            </div>
-                        </div>
-
                         {/* Segments Configuration */}
                         <div className="space-y-6">
-                            {/* State 1 */}
+                            {/* LEFT SIDE CONFIG */}
                             <div className="border border-gray-100 dark:border-gray-800 p-5 rounded-2xl space-y-6 bg-gray-50/30 dark:bg-black/5">
                                 <div className="flex items-center justify-between border-b border-gray-100 dark:border-gray-800 pb-2">
-                                    <span className="text-[10px] font-black uppercase text-anilist-blue">
-                                        {isCycle ? 'State 1 (Start)' : 'Main Configuration'}
-                                    </span>
-                                    <div className="flex items-center gap-4">
-                                        <div className="flex items-center gap-2">
-                                            <span className="text-[9px] font-bold text-gray-400">Left</span>
-                                            <input type="checkbox" checked={renderLeft} onChange={e => setRenderLeft(e.target.checked)} className="accent-anilist-blue" />
-                                        </div>
-                                        <div className="flex items-center gap-2">
-                                            <span className="text-[9px] font-bold text-gray-400">Right</span>
-                                            <input type="checkbox" checked={renderRight} onChange={e => setRenderRight(e.target.checked)} className="accent-anilist-blue" />
-                                        </div>
+                                    <span className="text-[10px] font-black uppercase text-anilist-blue">Left Segment (Label Side)</span>
+                                    <div className="flex items-center gap-2">
+                                        <span className="text-[9px] font-bold text-gray-400 uppercase">Enable</span>
+                                        <input type="checkbox" checked={renderLeft} onChange={e => setRenderLeft(e.target.checked)} className="accent-anilist-blue" />
                                     </div>
                                 </div>
                                 
-                                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                                    <div className={`space-y-4 ${!renderLeft && 'opacity-30 pointer-events-none'}`}>
+                                <div className={`grid grid-cols-1 md:grid-cols-2 gap-6 ${!renderLeft && 'opacity-30 pointer-events-none'}`}>
+                                    <div className="space-y-4">
                                         <label className="block text-[10px] font-black uppercase text-gray-400 mb-1">Left Label</label>
                                         <input value={isDynamic && isCycle ? 'Views' : localLabel} onChange={e => setLocalLabel(e.target.value)} disabled={isDynamic && isCycle} className="w-full bg-gray-50 dark:bg-anilist-dark border border-gray-300 dark:border-gray-700 p-2.5 rounded-xl text-sm outline-none focus:border-anilist-blue" />
-                                        <div className="grid grid-cols-2 gap-3"><ColorPicker label="Background" color={leftColor} onChange={setLeftColor} /><ColorPicker label="Text" color={leftTextColor} onChange={setLeftTextColor} align="right" /></div>
+                                        
+                                        <div className="grid grid-cols-2 gap-3">
+                                          <ColorPicker label="Background" color={leftColor} onChange={setLeftColor} />
+                                          <ColorPicker label="Text" color={leftTextColor} onChange={setLeftTextColor} align="right" />
+                                        </div>
+                                    </div>
+
+                                    <div className="space-y-4">
+                                        <h5 className="text-[9px] font-bold uppercase text-gray-400 tracking-widest border-b border-gray-100 dark:border-gray-800 pb-1">Icons (SimpleIcons)</h5>
+                                        <div className="grid grid-cols-2 gap-3">
+                                          <IconInput label="Icon Start" value={iconLS} onChange={setIconLS} />
+                                          <IconInput label="Icon End" value={iconLE} onChange={setIconLE} />
+                                        </div>
                                         <StyleControls config={leftStyle} setConfig={setLeftStyle} />
                                     </div>
-                                    <div className={`space-y-4 ${!renderRight && 'opacity-30 pointer-events-none'}`}>
+                                </div>
+                            </div>
+
+                            {/* RIGHT SIDE CONFIG */}
+                            <div className="border border-gray-100 dark:border-gray-800 p-5 rounded-2xl space-y-6 bg-gray-50/30 dark:bg-black/5">
+                                <div className="flex items-center justify-between border-b border-gray-100 dark:border-gray-800 pb-2">
+                                    <span className="text-[10px] font-black uppercase text-anilist-blue">Right Segment (Value Side)</span>
+                                    <div className="flex items-center gap-2">
+                                        <span className="text-[9px] font-bold text-gray-400 uppercase">Enable</span>
+                                        <input type="checkbox" checked={renderRight} onChange={e => setRenderRight(e.target.checked)} className="accent-anilist-blue" />
+                                    </div>
+                                </div>
+                                
+                                <div className={`grid grid-cols-1 md:grid-cols-2 gap-6 ${!renderRight && 'opacity-30 pointer-events-none'}`}>
+                                    <div className="space-y-4">
                                         <label className="block text-[10px] font-black uppercase text-gray-400 mb-1">Right Message</label>
                                         {isStatic ? (
                                             <input value={staticMessage} onChange={e => setStaticMessage(e.target.value)} className="w-full bg-gray-50 dark:bg-anilist-dark border border-gray-300 dark:border-gray-700 p-2.5 rounded-xl text-sm outline-none focus:border-anilist-blue" />
@@ -442,7 +445,19 @@ const Pulse = () => {
                                                 {localMetric === 'visitors' || (isCycle && Math.floor(animCounter / cycleInterval) % 2 !== 0) ? '{Unique Count}' : '{Total Views}'}
                                             </div>
                                         )}
-                                        <div className="grid grid-cols-2 gap-3"><ColorPicker label="Background" color={rightColor} onChange={setRightColor} /><ColorPicker label="Text" color={rightTextColor} onChange={setRightTextColor} align="right" /></div>
+                                        
+                                        <div className="grid grid-cols-2 gap-3">
+                                          <ColorPicker label="Background" color={rightColor} onChange={setRightColor} />
+                                          <ColorPicker label="Text" color={rightTextColor} onChange={setRightTextColor} align="right" />
+                                        </div>
+                                    </div>
+
+                                    <div className="space-y-4">
+                                        <h5 className="text-[9px] font-bold uppercase text-gray-400 tracking-widest border-b border-gray-100 dark:border-gray-800 pb-1">Icons (SimpleIcons)</h5>
+                                        <div className="grid grid-cols-2 gap-3">
+                                          <IconInput label="Icon Start" value={iconRS} onChange={setIconRS} />
+                                          <IconInput label="Icon End" value={iconRE} onChange={setIconRE} />
+                                        </div>
                                         <StyleControls config={rightStyle} setConfig={setRightStyle} />
                                     </div>
                                 </div>
@@ -529,7 +544,20 @@ const Pulse = () => {
                         </div>
                         <div className="relative group">
                             <textarea readOnly value={snippets[activeIntegrationTab]} className="w-full h-32 bg-gray-900 text-green-400 font-mono text-[10px] p-4 rounded-2xl outline-none resize-none shadow-inner border border-white/5" />
-                            <button onClick={() => copy(snippets[activeIntegrationTab], 'main')} className="absolute top-4 right-4 bg-white/10 hover:bg-white/20 p-2.5 rounded-xl text-white transition-colors"><CopyIcon /></button>
+                            <button 
+                                onClick={() => copy(snippets[activeIntegrationTab], 'main')} 
+                                className={`absolute top-4 right-4 p-2.5 rounded-xl transition-all duration-300 flex items-center justify-center shadow-md
+                                    ${copiedStates['main'] 
+                                        ? 'bg-green-500 text-white scale-110' 
+                                        : 'bg-white/10 hover:bg-white/20 dark:bg-white/5 dark:hover:bg-white/10 text-white'}
+                                `}
+                            >
+                                {copiedStates['main'] ? (
+                                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
+                                        <polyline points="20 6 9 17 4 12"></polyline>
+                                    </svg>
+                                ) : <CopyIcon />}
+                            </button>
                         </div>
                         <p className="mt-4 text-[10px] text-gray-400 text-center leading-relaxed">
                             {isDynamic ? "Changes update instantly in your profile bio after saving." : "Copy the link above and paste it into your Anilist 'About Me' section."}
