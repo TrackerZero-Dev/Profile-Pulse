@@ -17,8 +17,10 @@ const AppContent = () => {
     }
   };
 
+  const activePage = (currentPage === 'pulse') ? 'pulse' : 'home';
+
   return (
-    <Layout activePage="pulse">
+    <Layout activePage={activePage as any}>
       {renderView()}
     </Layout>
   );

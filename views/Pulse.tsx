@@ -1,7 +1,7 @@
 // views/Pulse.tsx
 import React, { useState, useEffect } from 'react';
 import { supabase, PulseData, mapRowToPulseData, DB_Pulse, TextStyleConfig } from '../services/supabase';
-import { ANILIST_AUTH_URL } from '../services/auth';
+import { ANILIST_AUTH_URL, IS_LOGIN_ENABLED } from '../services/auth';
 import { generateBadgeSvg } from '../services/badge';
 import { fetchIconSvg } from '../services/icons';
 import { useApp } from '../context/AppContext';
@@ -127,7 +127,7 @@ const Pulse = () => {
 
   useEffect(() => {
     if (isLoadingUser) return;
-    if (currentUser) {
+    if (currentUser && IS_LOGIN_ENABLED) {
         setViewMode('dynamic');
         const persistedKey = localStorage.getItem('pulse_access_key');
         if (persistedKey) loadPulseData(persistedKey, 'key');
@@ -167,7 +167,7 @@ const Pulse = () => {
 
   const handleCreatePulse = async (e: React.FormEvent) => {
     e.preventDefault();
-    const user = currentUser ? currentUser.name : createUsername;
+    const user = (IS_LOGIN_ENABLED && currentUser) ? currentUser.name : createUsername;
     if (!user.trim()) return;
     setIsLoading(true); setCreationError('');
     try {
@@ -283,7 +283,17 @@ const Pulse = () => {
                       </div>
                       <div className="bg-white dark:bg-anilist-gray p-6 rounded-2xl border border-gray-200 dark:border-anilist-highlight">
                           <h3 className="font-bold mb-4">New Dynamic Pulse</h3>
-                          {currentUser ? ( <button onClick={handleCreatePulse} className="w-full bg-anilist-blue text-white py-3 rounded-xl font-bold">Create for {currentUser.name}</button> ) : ( <a href={ANILIST_AUTH_URL} className="block w-full text-center bg-anilist-blue text-white py-3 rounded-xl font-bold">Login with Anilist</a> )}
+                          {IS_LOGIN_ENABLED && currentUser ? ( 
+                            <button onClick={handleCreatePulse} className="w-full bg-anilist-blue text-white py-3 rounded-xl font-bold">Create for {currentUser.name}</button> 
+                          ) : ( 
+                            <div className="space-y-4">
+                                <p className="text-xs text-gray-500 mb-2">{t('loginDisabled')}. You can still create a pulse by manually entering your username below.</p>
+                                <form onSubmit={handleCreatePulse} className="space-y-3">
+                                    <input type="text" required placeholder="Anilist Username" value={createUsername} onChange={e => setCreateUsername(e.target.value)} className="w-full bg-gray-50 dark:bg-anilist-dark p-3 rounded-xl border border-gray-200 dark:border-gray-700 outline-none focus:border-anilist-blue text-sm" />
+                                    <button type="submit" className="w-full bg-anilist-blue text-white py-3 rounded-xl font-bold">Create Pulse</button>
+                                </form>
+                            </div>
+                          )}
                       </div>
                   </div>
               )}
@@ -298,7 +308,7 @@ const Pulse = () => {
                 <button onClick={() => setViewMode('selection')} className="text-anilist-blue hover:underline text-sm font-bold">← Modes</button>
                 <h2 className="text-2xl font-black text-gray-800 dark:text-white uppercase tracking-tighter">{isStatic ? t('staticEditor') : `${pulseData?.user_id}'s Pulse`}</h2>
             </div>
-            {!isStatic && <button onClick={() => logout('/pulse')} className="text-red-400 font-bold text-xs uppercase hover:underline">{t('logout')}</button>}
+            {!isStatic && <button onClick={() => { if(IS_LOGIN_ENABLED) logout('/pulse'); else { localStorage.removeItem('pulse_access_key'); window.location.reload(); } }} className="text-red-400 font-bold text-xs uppercase hover:underline">{t('logout')}</button>}
         </div>
         <div className="sticky top-[73px] z-40 bg-white/90 dark:bg-anilist-dark/90 backdrop-blur-xl border-y border-gray-200 dark:border-anilist-highlight py-4 px-6 shadow-xl">
             <div className="max-w-6xl mx-auto">

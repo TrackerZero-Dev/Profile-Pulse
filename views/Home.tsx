@@ -1,8 +1,8 @@
-
 import React, { useState, useEffect, useRef } from 'react';
 import { fetchAnilistUser, searchAnilistUsers, AnilistUser, AnilistSearchResult } from '../services/anilist';
 import { useApp } from '../context/AppContext';
 import { ActivityIcon, ToolIcon } from '../components/Icons';
+import { IS_LOGIN_ENABLED } from '../services/auth';
 
 // Use React.FC to properly handle React internal props like 'key' in sub-components
 const ToolCard: React.FC<{ title: string, description: string, status: string, icon: string, disabled?: boolean }> = ({ title, description, status, icon, disabled = true }) => (
@@ -89,7 +89,7 @@ const Home = () => {
   const dropdownRef = useRef<HTMLFormElement>(null);
   const markerRef = useRef<HTMLDivElement>(null);
 
-  const displayedUser = searchedUser || currentUser;
+  const displayedUser = searchedUser || (IS_LOGIN_ENABLED ? currentUser : null);
 
   useEffect(() => {
     const handleScroll = () => {
@@ -269,7 +269,7 @@ const Home = () => {
 
             <div className="bg-white dark:bg-anilist-gray/80 backdrop-blur-xl rounded-[3rem] p-6 md:p-12 shadow-2xl border border-gray-100 dark:border-anilist-highlight relative overflow-hidden">
               {/* Statistics Grid */}
-              {displayedUser.statistics.anime ? (
+              {displayedUser.statistics?.anime ? (
                   <div className="grid grid-cols-2 md:grid-cols-4 gap-4 md:gap-6 relative">
                     <StatItem label={t('animeTitle')} value={displayedUser.statistics.anime.count} subValue={t('seen')} icon="📺" color="bg-blue-100 dark:bg-blue-900/30 text-blue-500" comparison={getComparison('anime')} />
                     <StatItem label={t('timeSpent')} value={minutesToDays(displayedUser.statistics.anime.minutesWatched)} subValue={t('days')} icon="⏳" color="bg-purple-100 dark:bg-purple-900/30 text-purple-500" comparison={getComparison('minutes')} />
@@ -283,7 +283,7 @@ const Home = () => {
               )}
 
               {/* Genres & Studios Breakdown */}
-              {displayedUser.statistics.anime && (
+              {displayedUser.statistics?.anime && (
                 <div className="mt-12 grid grid-cols-1 md:grid-cols-2 gap-12">
                     <div className="space-y-4">
                         <h4 className="text-[10px] font-black uppercase text-gray-400 tracking-widest">{t('topGenres')}</h4>
@@ -368,7 +368,7 @@ const Home = () => {
                 <h3 className="text-4xl font-black text-gray-800 dark:text-white uppercase tracking-tighter mb-4">{t('howItWorks')}</h3>
             </div>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-10">
-                <OnboardingStep number="1" title={t('step1Title')} desc={t('step1Desc')} icon="🛰️" delay="animate-delay-100" />
+                <OnboardingStep number="1" title={t('step1Title')} desc={IS_LOGIN_ENABLED ? t('step1Desc') : "Search for your Anilist username above to pull your data into our dashboard."} icon="🛰️" delay="animate-delay-100" />
                 <OnboardingStep number="2" title={t('step2Title')} desc={t('step2Desc')} icon="🎨" delay="animate-delay-200" />
                 <OnboardingStep number="3" title={t('step3Title')} desc={t('step3Desc')} icon="🚀" delay="animate-delay-300" />
             </div>

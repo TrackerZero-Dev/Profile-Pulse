@@ -10,7 +10,7 @@ interface Toast {
   type: 'success' | 'error' | 'info';
 }
 
-type Page = 'home' | 'pulse' | 'privacy' | 'terms';
+type Page = 'home' | 'pulse' | 'privacy' | 'terms' | 'settings';
 
 interface AppContextType {
   theme: 'light' | 'dark';
@@ -40,7 +40,14 @@ export const AppProvider = ({ children }: { children?: ReactNode }) => {
     const saved = localStorage.getItem('app_lang');
     return (saved as Language) || 'en';
   });
-  const [currentPage, setCurrentPage] = useState<Page>('home');
+  const [currentPage, setCurrentPage] = useState<Page>(() => {
+      const path = window.location.pathname;
+      if (path === '/pulse') return 'pulse';
+      if (path === '/privacy') return 'privacy';
+      if (path === '/terms') return 'terms';
+      if (path === '/settings') return 'settings';
+      return 'home';
+  });
   const [currentUser, setCurrentUser] = useState<AnilistUser | null>(null);
   const [isLoadingUser, setIsLoadingUser] = useState(true);
   const [toasts, setToasts] = useState<Toast[]>([]);
@@ -66,7 +73,13 @@ export const AppProvider = ({ children }: { children?: ReactNode }) => {
     document.documentElement.style.fontSize = `${zoom}%`;
   }, [zoom]);
 
-  // Language Logic
+  // Language & RTL Logic
+  useEffect(() => {
+    const isRtl = language === 'ar';
+    document.documentElement.dir = isRtl ? 'rtl' : 'ltr';
+    document.documentElement.lang = language;
+  }, [language]);
+
   const setLanguage = (lang: Language) => {
     setLanguageState(lang);
     localStorage.setItem('app_lang', lang);
