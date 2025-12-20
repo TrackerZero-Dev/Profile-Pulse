@@ -55,7 +55,7 @@ export const fetchIconList = async (): Promise<SimpleIcon[]> => {
     }
 };
 
-export const fetchIconSvg = async (slug: string, color: string = 'default'): Promise<string | null> => {
+export const fetchIconSvg = async (slug: string, color: string = 'black'): Promise<string | null> => {
   if (!slug) return null;
   
   const cleanSlug = slug.toLowerCase().replace(/[^a-z0-9+]/g, '');

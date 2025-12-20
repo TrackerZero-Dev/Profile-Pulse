@@ -91,9 +91,9 @@ const IconInput: React.FC<IconInputProps> = ({ label, value, onChange }) => {
                  {value && !imgError && (
                     <div className="absolute right-2 top-1/2 -translate-y-1/2 w-4 h-4 pointer-events-none">
                        <img 
-                           src={`https://cdn.simpleicons.org/${value}`} 
+                           src={`https://cdn.simpleicons.org/${value.toLowerCase()}`} 
                            alt="" 
-                           className="w-full h-full opacity-70" 
+                           className="w-full h-full opacity-70 dark:invert" 
                            onError={() => setImgError(true)} 
                         />
                     </div>
@@ -110,7 +110,7 @@ const IconInput: React.FC<IconInputProps> = ({ label, value, onChange }) => {
                         >
                             <img 
                                 src={`https://cdn.simpleicons.org/${icon.slug}`} 
-                                className="w-4 h-4" 
+                                className="w-4 h-4 dark:invert" 
                                 alt="" 
                                 onError={(e) => e.currentTarget.style.opacity = '0'}
                             />

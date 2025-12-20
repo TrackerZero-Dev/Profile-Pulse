@@ -254,7 +254,6 @@ const Pulse = () => {
           return found ? found.value : null;
       };
 
-      // Function to clean markdown and detect styles
       const cleanAndDetect = (text: string) => {
           let cleanText = text;
           const styles = { bold: false, italic: false, underline: false };
@@ -278,7 +277,6 @@ const Pulse = () => {
           return decodeURIComponent(part).replace(/--/g, '-').replace(/_/g, ' ');
       };
       
-      // Shields.io compatibility (Paths: /badge/<LABEL>-<MESSAGE>-<COLOR>)
       if (url.hostname.includes('shields.io')) {
           const pathParts = url.pathname.split('/');
           if (pathParts[1] === 'badge') {
@@ -314,7 +312,6 @@ const Pulse = () => {
           if (params.has('logo')) setIconLS(p('logo')!);
       }
 
-      // Profile Pulse Mapping
       if (params.has('label')) {
           const d = cleanAndDetect(p('label')!);
           setLocalLabel(d.cleanText);
@@ -379,19 +376,32 @@ const Pulse = () => {
       }
   };
 
+  // Effect to load icon SVG strings for the preview generator
   useEffect(() => {
     let active = true;
-    const load = async () => {
-        const fetches = [ 
-            iconLS ? fetchIconSvg(iconLS) : Promise.resolve(undefined), 
-            iconLE ? fetchIconSvg(iconLE) : Promise.resolve(undefined), 
-            iconRS ? fetchIconSvg(iconRS) : Promise.resolve(undefined), 
-            iconRE ? fetchIconSvg(iconRE) : Promise.resolve(undefined) 
-        ];
-        const [ls, le, rs, re] = await Promise.all(fetches);
-        if (active) setIconSvgs({ ls: ls || undefined, le: le || undefined, rs: rs || undefined, re: re || undefined });
+    const loadIcons = async () => {
+        try {
+          const [ls, le, rs, re] = await Promise.all([
+              iconLS ? fetchIconSvg(iconLS) : Promise.resolve(null),
+              iconLE ? fetchIconSvg(iconLE) : Promise.resolve(null),
+              iconRS ? fetchIconSvg(iconRS) : Promise.resolve(null),
+              iconRE ? fetchIconSvg(iconRE) : Promise.resolve(null),
+          ]);
+          if (active) {
+            setIconSvgs({ 
+                ls: ls || undefined, 
+                le: le || undefined, 
+                rs: rs || undefined, 
+                re: re || undefined 
+            });
+          }
+        } catch (e) {
+          console.error("Failed to load icons for preview", e);
+        }
     };
-    const timeoutId = setTimeout(load, 500);
+    
+    // Slight debounce for performance
+    const timeoutId = setTimeout(loadIcons, 300);
     return () => { active = false; clearTimeout(timeoutId); };
   }, [iconLS, iconLE, iconRS, iconRE]);
 

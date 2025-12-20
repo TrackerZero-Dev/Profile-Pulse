@@ -133,12 +133,21 @@ const generateFontCss = (fonts: string[]) => {
 
 const formatIcon = (svgContent: string | undefined, x: number, y: number, color?: string) => {
     if (!svgContent) return '';
-    const contentMatch = svgContent.match(/<svg[^>]*>([\s\S]*?)<\/svg>/i);
-    const content = contentMatch ? contentMatch[1] : svgContent;
+    
+    // Clean outer svg only
+    let content = svgContent
+        .replace(/<svg[^>]*>/i, '')
+        .replace(/<\/svg>/i, '')
+        .trim();
+
+    const iconSize = 14;
+    const baseSize = 24; // SimpleIcons standard base
+    const scale = iconSize / baseSize;
+
     return `
-      <svg x="${x}" y="${y}" width="14" height="14" viewBox="0 0 24 24" fill="${color || 'currentColor'}">
+      <g transform="translate(${x}, ${y}) scale(${scale})" fill="${color || 'currentColor'}">
         ${content}
-      </svg>
+      </g>
     `;
 };
 
@@ -196,9 +205,8 @@ export const generateBadgeSvg = (config: BadgeConfig): string => {
   const fmtColor = (c: string) => {
     if (!c || c === 'transparent') return 'transparent';
     if (c.startsWith('rgb') || c.startsWith('hsl') || c.startsWith('#')) return c;
-    // Auto-prefix hex codes if they look like hex (3, 4, 6, 8 hex digits)
     if (/^[0-9a-fA-F]{3,8}$/.test(c)) return `#${c}`;
-    return c; // Assume CSS named color (e.g. 'SkyBlue')
+    return c;
   };
 
   const lBg = fmtColor(leftColor);
@@ -246,12 +254,10 @@ export const generateBadgeSvg = (config: BadgeConfig): string => {
     return group;
   };
 
-  // Character reveal logic using discrete steps for typing effect
-  const charCount1 = (label.length + countText1.length) || 1;
-  const charCount2 = ((secondLabel?.length || 0) + countText2.length) || 1;
-
   let cycleStyles = '';
   if (isCycle) {
+      const charCount1 = (label.length + countText1.length) || 1;
+      const charCount2 = ((secondLabel?.length || 0) + countText2.length) || 1;
       if (animationType === 'typing') {
           cycleStyles = `
             @keyframes typing1 { 

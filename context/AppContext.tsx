@@ -11,7 +11,7 @@ interface Toast {
   type: 'success' | 'error' | 'info';
 }
 
-type Page = 'home' | 'pulse' | 'privacy' | 'terms' | 'settings';
+type Page = 'home' | 'pulse' | 'privacy' | 'terms' | 'settings' | 'markdown';
 
 interface AppContextType {
   theme: 'light' | 'dark';
@@ -32,76 +32,107 @@ interface AppContextType {
 const AppContext = createContext<AppContextType | undefined>(undefined);
 
 export const AppProvider = ({ children }: { children?: ReactNode }) => {
+  const [isInitialized, setIsInitialized] = useState(false);
   const [theme, setTheme] = useState<'dark' | 'light'>('dark');
   const [zoom, setZoom] = useState<number>(85);
-  
-  // Persistence fix: check localStorage synchronously
-  const [language, setLanguageState] = useState<Language>(() => {
-    const saved = localStorage.getItem('app_lang');
-    if (saved && Object.keys(translations).includes(saved)) {
-        return saved as Language;
-    }
-    return 'en';
-  });
-
+  const [language, setLanguageState] = useState<Language>('en');
   const [currentPage, setCurrentPage] = useState<Page>(() => {
       const path = window.location.pathname;
       if (path === '/pulse') return 'pulse';
       if (path === '/privacy') return 'privacy';
       if (path === '/terms') return 'terms';
       if (path === '/settings') return 'settings';
+      if (path === '/markdown') return 'markdown';
       return 'home';
   });
   const [currentUser, setCurrentUser] = useState<AnilistUser | null>(null);
   const [isLoadingUser, setIsLoadingUser] = useState(true);
   const [toasts, setToasts] = useState<Toast[]>([]);
 
-  // Initialize from DB
+  // Critical initialization: Load all settings from DB before marking app as ready
   useEffect(() => {
-    const initData = async () => {
-      const savedTheme = await dbService.getSetting<'dark' | 'light'>('theme');
-      if (savedTheme) setTheme(savedTheme);
+    const initApp = async () => {
+      try {
+        const savedTheme = await dbService.getSetting<'dark' | 'light'>('theme');
+        if (savedTheme) {
+          setTheme(savedTheme);
+          if (savedTheme === 'dark') document.documentElement.classList.add('dark');
+          else document.documentElement.classList.remove('dark');
+        } else {
+          // Fallback to media query if nothing saved
+          if (window.matchMedia('(prefers-color-scheme: dark)').matches) {
+            setTheme('dark');
+            document.documentElement.classList.add('dark');
+          }
+        }
 
-      const savedZoom = await dbService.getSetting<number>('app_zoom');
-      if (savedZoom) setZoom(savedZoom);
+        const savedZoom = await dbService.getSetting<number>('app_zoom');
+        if (savedZoom) {
+          setZoom(savedZoom);
+          document.documentElement.style.fontSize = `${savedZoom}%`;
+        } else {
+          document.documentElement.style.fontSize = '85%';
+        }
 
-      const savedLang = await dbService.getSetting<Language>('app_lang');
-      if (savedLang && savedLang !== language) {
+        const savedLang = await dbService.getSetting<Language>('app_lang') || (localStorage.getItem('app_lang') as Language);
+        if (savedLang && Object.keys(translations).includes(savedLang)) {
           setLanguageState(savedLang);
-      }
+          document.documentElement.dir = savedLang === 'ar' ? 'rtl' : 'ltr';
+          document.documentElement.lang = savedLang;
+        }
 
-      const isRtl = language === 'ar';
-      document.documentElement.dir = isRtl ? 'rtl' : 'ltr';
-      document.documentElement.lang = language;
+        // Auth initialization
+        let token = localStorage.getItem('anilist_token');
+        const urlToken = getAuthTokenFromUrl();
+        if (urlToken) {
+          token = urlToken;
+          localStorage.setItem('anilist_token', token);
+          clearAuthHash();
+        }
+
+        if (token) {
+          const user = await fetchAuthenticatedUser(token);
+          if (user) {
+            setCurrentUser(user as unknown as AnilistUser);
+          } else {
+            localStorage.removeItem('anilist_token');
+          }
+        }
+      } catch (e) {
+        console.error("Initialization failed", e);
+      } finally {
+        setIsLoadingUser(false);
+        setIsInitialized(true);
+      }
     };
-    initData();
+    initApp();
   }, []);
 
+  // Save settings when they change
   useEffect(() => {
-    if (theme === 'dark') {
-      document.documentElement.classList.add('dark');
-    } else {
-      document.documentElement.classList.remove('dark');
-    }
+    if (!isInitialized) return;
+    if (theme === 'dark') document.documentElement.classList.add('dark');
+    else document.documentElement.classList.remove('dark');
     dbService.setSetting('theme', theme);
-  }, [theme]);
+  }, [theme, isInitialized]);
 
   useEffect(() => {
-    dbService.setSetting('app_zoom', zoom);
+    if (!isInitialized) return;
     document.documentElement.style.fontSize = `${zoom}%`;
-  }, [zoom]);
+    dbService.setSetting('app_zoom', zoom);
+  }, [zoom, isInitialized]);
 
   useEffect(() => {
+    if (!isInitialized) return;
     const isRtl = language === 'ar';
     document.documentElement.dir = isRtl ? 'rtl' : 'ltr';
     document.documentElement.lang = language;
     dbService.setSetting('app_lang', language);
     localStorage.setItem('app_lang', language);
-  }, [language]);
+  }, [language, isInitialized]);
 
   const setLanguage = (lang: Language) => {
     setLanguageState(lang);
-    localStorage.setItem('app_lang', lang); // Double save for reliability
   };
 
   const t = (key: keyof typeof translations.en): string => {
@@ -109,30 +140,6 @@ export const AppProvider = ({ children }: { children?: ReactNode }) => {
   };
 
   const toggleTheme = () => setTheme(prev => prev === 'dark' ? 'light' : 'dark');
-
-  // Auth Logic
-  useEffect(() => {
-    const initAuth = async () => {
-      let token = localStorage.getItem('anilist_token');
-      const urlToken = getAuthTokenFromUrl();
-      if (urlToken) {
-        token = urlToken;
-        localStorage.setItem('anilist_token', token);
-        clearAuthHash();
-      }
-
-      if (token) {
-        const user = await fetchAuthenticatedUser(token);
-        if (user) {
-          setCurrentUser(user as unknown as AnilistUser);
-        } else {
-          localStorage.removeItem('anilist_token');
-        }
-      }
-      setIsLoadingUser(false);
-    };
-    initAuth();
-  }, []);
 
   const logout = (redirectUrl: string = '/') => {
     localStorage.removeItem('anilist_token');
@@ -150,6 +157,14 @@ export const AppProvider = ({ children }: { children?: ReactNode }) => {
   const removeToast = (id: string) => {
     setToasts(prev => prev.filter(t => t.id !== id));
   };
+
+  if (!isInitialized) {
+    return (
+      <div className="fixed inset-0 bg-anilist-light-bg dark:bg-anilist-dark flex items-center justify-center">
+        <div className="w-12 h-12 border-4 border-anilist-blue border-t-transparent rounded-full animate-spin"></div>
+      </div>
+    );
+  }
 
   return (
     <AppContext.Provider value={{ 
