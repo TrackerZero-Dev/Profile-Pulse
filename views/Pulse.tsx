@@ -1,5 +1,5 @@
 // views/Pulse.tsx
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { supabase, PulseData, mapRowToPulseData, DB_Pulse, TextStyleConfig } from '../services/supabase';
 import { IS_LOGIN_ENABLED } from '../services/auth';
 import { generateBadgeSvg } from '../services/badge';
@@ -76,6 +76,28 @@ const StyleControls = ({ config, setConfig }: { config: TextStyleConfig, setConf
     </div>
 );
 
+const BadgePreview = ({ config, isStatic, previewLabel, previewCount, previewLabel2, previewCount2, iconSvgs }: any) => {
+    const svg = useMemo(() => generateBadgeSvg({
+        label: previewLabel, 
+        count: previewCount, 
+        style: config.localStyle, 
+        leftColor: config.leftColor, rightColor: config.rightColor, 
+        leftTextColor: config.leftTextColor, rightTextColor: config.rightTextColor, 
+        minDigits: config.minDigits, 
+        leftStyle: config.leftStyle, rightStyle: config.rightStyle, 
+        renderLeft: config.renderLeft, renderRight: config.renderRight, 
+        isCycle: isStatic ? config.enableStaticAnim : (config.localMetric === 'cycle'),
+        secondLabel: previewLabel2, 
+        secondCount: previewCount2, 
+        animationType: config.localAnim, 
+        cycleInterval: config.cycleInterval,
+        logos: { leftStart: iconSvgs.ls, leftEnd: iconSvgs.le, rightStart: iconSvgs.rs, rightEnd: iconSvgs.re },
+        standalone: false
+    }), [config, isStatic, previewLabel, previewCount, previewLabel2, previewCount2, iconSvgs]);
+
+    return <div className="scale-[0.8] origin-left" dangerouslySetInnerHTML={{ __html: svg }} />;
+};
+
 const Pulse = () => {
   const { currentUser, isLoadingUser, logout, showToast, t, theme } = useApp();
   const [viewMode, setViewMode] = useState<ViewMode>('selection');
@@ -141,28 +163,45 @@ const Pulse = () => {
       setSavedDrafts(drafts.sort((a,b) => b.updatedAt - a.updatedAt));
   };
 
-  const handleSaveBadge = async () => {
+  const handleSaveBadge = async (isAuto = false) => {
       const config = {
           localStyle, localLabel, leftColor, rightColor, leftTextColor, rightTextColor, renderLeft, renderRight, minDigits, leftStyle, rightStyle,
           localAnim, cycleInterval, localMetric, staticMessage, enableStaticAnim, staticLabel2, staticMessage2, iconLS, iconLE, iconRS, iconRE, viewMode
       };
-      const id = isStatic ? `static_${Date.now()}` : `dynamic_${pulseData?.user_id}`;
-      const name = isStatic ? `${localLabel} : ${staticMessage}` : `${pulseData?.user_id}'s Pulse`;
       
-      await dbService.saveBadge({ id, name, config, updatedAt: Date.now() });
-      showToast('Badge saved to drafts', 'success');
+      const type = viewMode === 'static' ? 'static' : 'dynamic';
+      const id = isAuto ? `recent_${type}` : `${type}_${Date.now()}`;
+      const name = isAuto ? `Recent ${type === 'static' ? 'Ultimate' : 'Counter'}` : (viewMode === 'static' ? `${localLabel} : ${staticMessage}` : `${pulseData?.user_id || 'User'}'s Pulse`);
+      
+      await dbService.saveBadge({ id, name, config, updatedAt: Date.now(), type });
+      if (!isAuto) {
+          showToast('Badge saved to drafts', 'success');
+      }
       loadSavedDrafts();
   };
 
+  // Auto-save effect
+  useEffect(() => {
+      if (viewMode === 'selection') return;
+      const timer = setTimeout(() => {
+          handleSaveBadge(true);
+      }, 1000);
+      return () => clearTimeout(timer);
+  }, [localStyle, localLabel, leftColor, rightColor, leftTextColor, rightTextColor, renderLeft, renderRight, minDigits, leftStyle, rightStyle, localAnim, cycleInterval, localMetric, staticMessage, enableStaticAnim, staticLabel2, staticMessage2, iconLS, iconLE, iconRS, iconRE]);
+
   const loadBadgeConfig = (saved: SavedBadge) => {
       const c = saved.config;
+      const targetMode = c.viewMode || (saved.type === 'static' ? 'static' : 'dynamic');
+      setViewMode(targetMode);
+
       setLocalStyle(c.localStyle); setLocalLabel(c.localLabel); setLeftColor(c.leftColor); setRightColor(c.rightColor);
       setLeftTextColor(c.leftTextColor); setRightTextColor(c.rightTextColor); setRenderLeft(c.renderLeft); setRenderRight(c.renderRight);
       setMinDigits(c.minDigits); setLeftStyle(c.leftStyle); setRightStyle(c.rightStyle); setLocalAnim(c.localAnim);
       setCycleInterval(c.cycleInterval); setLocalMetric(c.localMetric); setStaticMessage(c.staticMessage);
       setEnableStaticAnim(c.enableStaticAnim); setStaticLabel2(c.staticLabel2); setStaticMessage2(c.staticMessage2);
       setIconLS(c.iconLS); setIconLE(c.iconLE); setIconRS(c.iconRS); setIconRE(c.iconRE);
-      showToast('Config loaded', 'info');
+      
+      showToast(`${targetMode === 'static' ? 'Ultimate Badge' : 'Hit Counter'} loaded`, 'info');
   };
 
   const deleteBadgeDraft = async (id: string, e: React.MouseEvent) => {
@@ -351,6 +390,13 @@ const Pulse = () => {
   const url = getIntegrationUrl();
   const snippets = { markdown: `[![Badge](${url})](https://profilepulse-ani.vercel.app)`, html: `<img src="${url}" alt="Badge">`, url: url };
 
+  // Separate and filter drafts
+  const recentStatic = savedDrafts.find(d => d.id === 'recent_static');
+  const manualStatic = savedDrafts.filter(d => d.type === 'static' && d.id !== 'recent_static');
+  
+  const recentDynamic = savedDrafts.find(d => d.id === 'recent_dynamic');
+  const manualDynamic = savedDrafts.filter(d => d.type === 'dynamic' && d.id !== 'recent_dynamic');
+
   if (isLoading) return <div className="flex items-center justify-center min-h-[60vh] animate-pulse"><div className="w-12 h-12 bg-anilist-blue rounded-full"></div></div>;
 
   if (isDynamic && !pulseData) {
@@ -403,7 +449,7 @@ const Pulse = () => {
                 </div>
             </div>
             <div className="flex items-center gap-4">
-                <button onClick={handleSaveBadge} className="bg-white/50 dark:bg-anilist-gray border border-gray-200 dark:border-anilist-highlight px-4 py-2 rounded-xl text-xs font-bold text-anilist-blue hover:bg-anilist-blue hover:text-white transition-all shadow-sm">Save to Drafts</button>
+                <button onClick={() => handleSaveBadge(false)} className="bg-white/50 dark:bg-anilist-gray border border-gray-200 dark:border-anilist-highlight px-4 py-2 rounded-xl text-xs font-bold text-anilist-blue hover:bg-anilist-blue hover:text-white transition-all shadow-sm uppercase tracking-tighter">Manual Save</button>
                 {isDynamic && <button onClick={() => { if(IS_LOGIN_ENABLED) logout('/pulse'); else { localStorage.removeItem('pulse_access_key'); window.location.reload(); } }} className="text-red-400 font-bold text-xs uppercase hover:underline">{t('logout')}</button>}
             </div>
         </div>
@@ -612,40 +658,90 @@ const Pulse = () => {
                         </p>
                     </div>
 
-                    {/* Saved Drafts List */}
-                    {savedDrafts.length > 0 && (
-                        <div className="bg-white dark:bg-anilist-gray p-6 rounded-3xl border border-gray-200 dark:border-anilist-highlight shadow-xl">
-                            <h4 className="text-[10px] font-black uppercase text-gray-400 mb-4 tracking-widest">Saved Badge Drafts</h4>
-                            <div className="space-y-2 max-h-60 overflow-y-auto no-scrollbar">
-                                {savedDrafts.map(draft => (
-                                    <div key={draft.id} onClick={() => loadBadgeConfig(draft)} className="flex items-center justify-between p-3 bg-gray-50 dark:bg-black/20 border border-gray-100 dark:border-white/5 rounded-xl cursor-pointer hover:border-anilist-blue group transition-all">
-                                        <div className="flex-1 min-w-0">
-                                            <p className="text-xs font-bold text-gray-700 dark:text-gray-200 truncate">{draft.name}</p>
-                                            <p className="text-[9px] text-gray-400">{new Date(draft.updatedAt).toLocaleDateString()}</p>
+                    {/* Categorized Saved Drafts */}
+                    <div className="space-y-6">
+                        {/* Ultimate Badges Section - ONLY SHOWN IN STATIC MODE */}
+                        {isStatic && (
+                            <div className="bg-white dark:bg-anilist-gray p-6 rounded-3xl border border-gray-200 dark:border-anilist-highlight shadow-xl space-y-6">
+                                <div className="flex items-center gap-2 border-b border-gray-100 dark:border-gray-800 pb-3">
+                                    <div className="w-2 h-2 rounded-full bg-anilist-blue"></div>
+                                    <h4 className="text-[10px] font-black uppercase text-gray-400 tracking-widest">Ultimate Badges</h4>
+                                </div>
+                                
+                                <div className="space-y-4">
+                                    {recentStatic && (
+                                        <div className="space-y-2">
+                                            <h5 className="text-[9px] font-black text-anilist-blue uppercase tracking-tighter opacity-70">Current Work</h5>
+                                            <div onClick={() => loadBadgeConfig(recentStatic)} className="p-3 bg-blue-50/20 dark:bg-blue-900/5 border border-anilist-blue/30 rounded-xl cursor-pointer hover:bg-blue-50/30 transition-all">
+                                                <div className="flex justify-between items-start mb-2">
+                                                    <p className="text-[10px] font-black text-gray-500 uppercase">Auto-save</p>
+                                                    <p className="text-[9px] text-gray-400">{(new Date(recentStatic.updatedAt)).toLocaleTimeString()}</p>
+                                                </div>
+                                                <BadgePreview config={recentStatic.config} isStatic={true} previewLabel={recentStatic.config.localLabel} previewCount={recentStatic.config.staticMessage} previewLabel2={recentStatic.config.staticLabel2} previewCount2={recentStatic.config.staticMessage2} iconSvgs={{ls: recentStatic.config.iconLS, le: recentStatic.config.iconLE, rs: recentStatic.config.iconRS, re: recentStatic.config.iconRE}} />
+                                            </div>
                                         </div>
-                                        <button onClick={(e) => deleteBadgeDraft(draft.id, e)} className="p-2 text-gray-300 hover:text-red-500 opacity-0 group-hover:opacity-100 transition-opacity"><TrashIcon size={14}/></button>
+                                    )}
+
+                                    <div className="space-y-2">
+                                        <h5 className="text-[9px] font-black text-gray-400 uppercase tracking-tighter opacity-70">My Collection ({manualStatic.length})</h5>
+                                        <div className="space-y-3 max-h-64 overflow-y-auto no-scrollbar pr-1">
+                                            {manualStatic.length === 0 && !recentStatic && <p className="text-[10px] text-gray-400 italic">No badges saved yet.</p>}
+                                            {manualStatic.map(draft => (
+                                                <div key={draft.id} onClick={() => loadBadgeConfig(draft)} className="group relative p-3 bg-gray-50/50 dark:bg-black/20 border border-gray-100 dark:border-white/5 rounded-xl cursor-pointer hover:border-anilist-blue transition-all">
+                                                    <div className="flex justify-between items-start mb-2">
+                                                        <p className="text-xs font-bold text-gray-700 dark:text-gray-200 truncate pr-8">{new Date(draft.updatedAt).toLocaleString()}</p>
+                                                        <button onClick={(e) => deleteBadgeDraft(draft.id, e)} className="absolute top-2 right-2 p-1.5 text-gray-300 hover:text-red-500 opacity-0 group-hover:opacity-100 transition-opacity"><TrashIcon size={12}/></button>
+                                                    </div>
+                                                    <BadgePreview config={draft.config} isStatic={true} previewLabel={draft.config.localLabel} previewCount={draft.config.staticMessage} previewLabel2={draft.config.staticLabel2} previewCount2={draft.config.staticMessage2} iconSvgs={{ls: draft.config.iconLS, le: draft.config.iconLE, rs: draft.config.iconRS, re: draft.config.iconRE}} />
+                                                </div>
+                                            ))}
+                                        </div>
                                     </div>
-                                ))}
-                            </div>
-                        </div>
-                    )}
-                    
-                    {/* Live Statistics (Dynamic only) */}
-                    {isDynamic && pulseData && (
-                        <div className="bg-white dark:bg-anilist-gray p-6 rounded-3xl border border-gray-200 dark:border-anilist-highlight shadow-xl">
-                            <h4 className="text-[10px] font-black uppercase text-gray-400 mb-4 tracking-widest">Global Analytics</h4>
-                            <div className="grid grid-cols-2 gap-4">
-                                <div className="bg-gray-50 dark:bg-black/20 p-4 rounded-2xl border border-gray-100 dark:border-white/5">
-                                    <span className="block text-[9px] font-black text-gray-400 uppercase mb-1">Total Views</span>
-                                    <span className="text-2xl font-black text-gray-800 dark:text-white tracking-tighter">{pulseData.view_count.toLocaleString()}</span>
-                                </div>
-                                <div className="bg-gray-50 dark:bg-black/20 p-4 rounded-2xl border border-gray-100 dark:border-white/5">
-                                    <span className="block text-[9px] font-black text-gray-400 uppercase mb-1">Unique Hits</span>
-                                    <span className="text-2xl font-black text-gray-800 dark:text-white tracking-tighter">{pulseData.unique_count.toLocaleString()}</span>
                                 </div>
                             </div>
-                        </div>
-                    )}
+                        )}
+
+                        {/* Hit Counters Section - ONLY SHOWN IN DYNAMIC MODE */}
+                        {isDynamic && (
+                            <div className="bg-white dark:bg-anilist-gray p-6 rounded-3xl border border-gray-200 dark:border-anilist-highlight shadow-xl space-y-6">
+                                <div className="flex items-center gap-2 border-b border-gray-100 dark:border-gray-800 pb-3">
+                                    <div className="w-2 h-2 rounded-full bg-green-500"></div>
+                                    <h4 className="text-[10px] font-black uppercase text-gray-400 tracking-widest">Hit Counters</h4>
+                                </div>
+
+                                <div className="space-y-4">
+                                    {recentDynamic && (
+                                        <div className="space-y-2">
+                                            <h5 className="text-[9px] font-black text-green-500 uppercase tracking-tighter opacity-70">Current Work</h5>
+                                            <div onClick={() => loadBadgeConfig(recentDynamic)} className="p-3 bg-green-50/20 dark:bg-blue-900/5 border border-green-500/30 rounded-xl cursor-pointer hover:bg-green-50/30 transition-all">
+                                                <div className="flex justify-between items-start mb-2">
+                                                    <p className="text-[10px] font-black text-gray-500 uppercase">Auto-save</p>
+                                                    <p className="text-[9px] text-gray-400">{(new Date(recentDynamic.updatedAt)).toLocaleTimeString()}</p>
+                                                </div>
+                                                <BadgePreview config={recentDynamic.config} isStatic={false} previewLabel="Views" previewCount="123" previewLabel2="Visitors" previewCount2="45" iconSvgs={{ls: recentDynamic.config.iconLS, le: recentDynamic.config.iconLE, rs: recentDynamic.config.iconRS, re: recentDynamic.config.iconRE}} />
+                                            </div>
+                                        </div>
+                                    )}
+
+                                    <div className="space-y-2">
+                                        <h5 className="text-[9px] font-black text-gray-400 uppercase tracking-tighter opacity-70">Saved Counters ({manualDynamic.length})</h5>
+                                        <div className="space-y-3 max-h-64 overflow-y-auto no-scrollbar pr-1">
+                                            {manualDynamic.length === 0 && !recentDynamic && <p className="text-[10px] text-gray-400 italic">No counters saved yet.</p>}
+                                            {manualDynamic.map(draft => (
+                                                <div key={draft.id} onClick={() => loadBadgeConfig(draft)} className="group relative p-3 bg-gray-50/50 dark:bg-black/20 border border-gray-100 dark:border-white/5 rounded-xl cursor-pointer hover:border-green-500 transition-all">
+                                                    <div className="flex justify-between items-start mb-2">
+                                                        <p className="text-xs font-bold text-gray-700 dark:text-gray-200 truncate pr-8">{new Date(draft.updatedAt).toLocaleString()}</p>
+                                                        <button onClick={(e) => deleteBadgeDraft(draft.id, e)} className="absolute top-2 right-2 p-1.5 text-gray-300 hover:text-red-500 opacity-0 group-hover:opacity-100 transition-opacity"><TrashIcon size={12}/></button>
+                                                    </div>
+                                                    <BadgePreview config={draft.config} isStatic={false} previewLabel="Views" previewCount="123" previewLabel2="Visitors" previewCount2="45" iconSvgs={{ls: draft.config.iconLS, le: draft.config.iconLE, rs: draft.config.iconRS, re: draft.config.iconRE}} />
+                                                </div>
+                                            ))}
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        )}
+                    </div>
                 </div>
             </div>
         </div>

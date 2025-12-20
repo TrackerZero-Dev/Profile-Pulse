@@ -8,10 +8,11 @@ const STORES = {
 };
 
 export interface SavedBadge {
-  id: string;
+  id: string; // 'recent_static', 'recent_dynamic', or UUID for manual
   name: string;
   config: any;
   updatedAt: number;
+  type: 'static' | 'dynamic';
 }
 
 const openDB = (): Promise<IDBDatabase> => {
@@ -94,5 +95,85 @@ export const dbService = {
     const transaction = db.transaction([STORES.SETTINGS, STORES.BADGES], 'readwrite');
     transaction.objectStore(STORES.SETTINGS).clear();
     transaction.objectStore(STORES.BADGES).clear();
+  },
+
+  async exportData(): Promise<string> {
+    const db = await openDB();
+    const transaction = db.transaction([STORES.SETTINGS, STORES.BADGES], 'readonly');
+    
+    const settingsStore = transaction.objectStore(STORES.SETTINGS);
+    const badgesStore = transaction.objectStore(STORES.BADGES);
+
+    // IndexedDB get all for settings is tricky because it's key-value but no getAllKeys easily for specific data types
+    // We'll just collect common keys
+    const commonKeys = ['theme', 'app_zoom', 'app_lang'];
+    const settings: Record<string, any> = {};
+    for (const key of commonKeys) {
+        settings[key] = await new Promise(res => {
+            const req = settingsStore.get(key);
+            req.onsuccess = () => res(req.result);
+            req.onerror = () => res(undefined);
+        });
+    }
+
+    const badges: SavedBadge[] = await new Promise((res, rej) => {
+        const req = badgesStore.getAll();
+        req.onsuccess = () => res(req.result);
+        req.onerror = () => rej(req.error);
+    });
+
+    return JSON.stringify({ settings, badges, exportDate: Date.now() });
+  },
+
+  async importData(jsonString: string): Promise<void> {
+    const data = JSON.parse(jsonString);
+    const db = await openDB();
+    const transaction = db.transaction([STORES.SETTINGS, STORES.BADGES], 'readwrite');
+    
+    if (data.settings) {
+        const sStore = transaction.objectStore(STORES.SETTINGS);
+        for (const [key, value] of Object.entries(data.settings)) {
+            sStore.put(value, key);
+        }
+    }
+
+    if (data.badges) {
+        const bStore = transaction.objectStore(STORES.BADGES);
+        for (const badge of data.badges) {
+            bStore.put(badge);
+        }
+    }
+
+    return new Promise((res, rej) => {
+        transaction.oncomplete = () => res();
+        transaction.onerror = () => rej(transaction.error);
+    });
+  },
+
+  async pruneDrafts(olderThanDays: number = 30): Promise<number> {
+    const db = await openDB();
+    const transaction = db.transaction(STORES.BADGES, 'readwrite');
+    const store = transaction.objectStore(STORES.BADGES);
+    const cutoff = Date.now() - (olderThanDays * 24 * 60 * 60 * 1000);
+    let count = 0;
+
+    return new Promise((res, rej) => {
+        const request = store.openCursor();
+        request.onsuccess = (event: any) => {
+            const cursor = event.target.result;
+            if (cursor) {
+                const badge: SavedBadge = cursor.value;
+                // Don't prune auto-saved "recent" records, only manual ones with timestamp logic
+                if (!badge.id.startsWith('recent_') && badge.updatedAt < cutoff) {
+                    cursor.delete();
+                    count++;
+                }
+                cursor.continue();
+            } else {
+                res(count);
+            }
+        };
+        request.onerror = () => rej(request.error);
+    });
   }
 };

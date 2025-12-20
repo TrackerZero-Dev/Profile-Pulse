@@ -4,7 +4,6 @@ import { useApp } from '../context/AppContext';
 import { ActivityIcon, ToolIcon } from '../components/Icons';
 import { IS_LOGIN_ENABLED } from '../services/auth';
 
-// Use React.FC to properly handle React internal props like 'key' in sub-components
 const ToolCard: React.FC<{ title: string, description: string, status: string, icon: string, disabled?: boolean }> = ({ title, description, status, icon, disabled = true }) => (
   <div className={`p-6 rounded-[2.5rem] border transition-all duration-300 group animate-scale-in flex flex-col justify-between
     ${disabled ? 'bg-anilist-light-bg dark:bg-anilist-dark border-gray-200 dark:border-anilist-highlight opacity-75 cursor-not-allowed hover:opacity-100' : 'bg-white dark:bg-anilist-gray border-gray-100 dark:border-anilist-highlight hover:shadow-2xl hover:-translate-y-1 cursor-pointer'}
@@ -103,7 +102,7 @@ const Home = () => {
 
   useEffect(() => {
     const saved = localStorage.getItem('recent_searches_pp');
-    if (saved) setRecentSearches(JSON.parse(saved));
+    if (saved) setRecentSearches(JSON.parse(saved).slice(0, 5));
   }, []);
 
   useEffect(() => {
@@ -142,7 +141,7 @@ const Home = () => {
         setSearchedUser(data);
         setUsername(data.name);
         const result: AnilistSearchResult = { id: data.id, name: data.name, avatar: data.avatar };
-        const newRecent = [result, ...recentSearches.filter(r => r.id !== result.id)].slice(0, 6);
+        const newRecent = [result, ...recentSearches.filter(r => r.id !== result.id)].slice(0, 5);
         setRecentSearches(newRecent);
         localStorage.setItem('recent_searches_pp', JSON.stringify(newRecent));
       } else {
@@ -215,8 +214,8 @@ const Home = () => {
       <div className="w-full relative z-40 mb-8">
         <div ref={markerRef} className="absolute -top-1 w-full h-1 pointer-events-none" />
         <div className={`w-full transition-all duration-500 ${isSticky ? 'fixed top-[73px] left-0 right-0 z-40 px-6 py-4 sticky-search-active border-b border-gray-200 dark:border-anilist-highlight' : 'px-6'}`}>
-          <div className="max-w-lg mx-auto">
-            <form onSubmit={(e) => { e.preventDefault(); handleSearch(); }} className="relative group animate-fade-in animate-delay-200" ref={dropdownRef}>
+          <div className="max-w-lg mx-auto relative">
+            <form onSubmit={(e) => { e.preventDefault(); handleSearch(); }} className="relative group animate-fade-in animate-delay-200 z-50" ref={dropdownRef}>
               <div className={`absolute -inset-1 bg-gradient-to-r from-anilist-blue to-cyan-400 rounded-3xl blur opacity-10 group-focus-within:opacity-40 transition-opacity duration-700 ${isSticky ? 'hidden' : ''}`}></div>
               <input type="text" placeholder={t('findUser')} value={username} onChange={(e) => { setUsername(e.target.value); if (searchedUser) setSearchedUser(null); }} className={`relative w-full bg-white dark:bg-anilist-gray border-2 border-gray-100 dark:border-anilist-highlight focus:border-anilist-blue rounded-2xl py-4 px-6 text-lg text-gray-900 dark:text-white outline-none shadow-2xl transition-all duration-500 ${isSticky ? 'py-3 text-base shadow-sm' : ''}`} />
               <div className={`absolute right-2 top-2 bottom-2 flex gap-1 ${isSticky ? 'right-1.5 top-1.5 bottom-1.5' : ''}`}>
@@ -224,7 +223,7 @@ const Home = () => {
                   <button type="submit" disabled={loading} className="bg-anilist-blue hover:bg-blue-400 text-white font-black py-2 px-6 rounded-xl transition-all duration-300 shadow-lg active:scale-95 disabled:opacity-50">GO</button>
               </div>
               {showDropdown && (
-                <div className="absolute top-full left-0 w-full mt-2 glass border border-white/20 dark:border-anilist-highlight rounded-2xl shadow-2xl z-50 overflow-hidden animate-scale-in backdrop-blur-xl">
+                <div className="absolute top-full left-0 w-full mt-2 glass border border-white/20 dark:border-anilist-highlight rounded-2xl shadow-2xl z-[100] overflow-hidden animate-scale-in backdrop-blur-xl">
                   <div className="p-2 space-y-1">
                     <div className="px-3 py-1 text-[9px] font-black text-gray-400 uppercase tracking-widest">Anilist Results</div>
                     {suggestions.map(user => (
@@ -237,6 +236,21 @@ const Home = () => {
                 </div>
               )}
             </form>
+
+            {!displayedUser && recentSearches.length > 0 && (
+                <div className="mt-6 flex flex-wrap justify-center gap-2 animate-fade-in animate-delay-500 relative z-10">
+                    {recentSearches.map(r => (
+                        <button 
+                            key={r.id} 
+                            onClick={() => handleSearch(r.name)}
+                            className="flex items-center gap-2 bg-white/50 dark:bg-anilist-gray/50 backdrop-blur-md px-3 py-1.5 rounded-full border border-gray-100 dark:border-anilist-highlight hover:border-anilist-blue transition-all group"
+                        >
+                            <img src={r.avatar.medium} className="w-5 h-5 rounded-full" alt="" />
+                            <span className="text-xs font-bold text-gray-600 dark:text-gray-300 group-hover:text-anilist-blue">{r.name}</span>
+                        </button>
+                    ))}
+                </div>
+            )}
           </div>
         </div>
         {isSticky && <div className="h-24 w-full" />}
@@ -289,6 +303,7 @@ const Home = () => {
                         <h4 className="text-[10px] font-black uppercase text-gray-400 tracking-widest">{t('topGenres')}</h4>
                         <div className="flex flex-wrap gap-2">
                             {displayedUser.statistics.anime.genres.map((g, idx) => (
+                                // Add missing opening tag for GenreTag component
                                 <GenreTag key={g.genre} label={g.genre} count={g.count} colorClass={GENRE_COLORS[idx % GENRE_COLORS.length]} />
                             ))}
                         </div>

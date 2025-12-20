@@ -1,18 +1,15 @@
 import React, { useState } from 'react';
 import { useApp } from '../context/AppContext';
-import { SunIcon, MoonIcon, MenuIcon, CloseIcon, PlusIcon, MinusIcon, WorldIcon, SettingsIcon } from './Icons';
+import { SunIcon, MoonIcon, MenuIcon, CloseIcon, WorldIcon, SettingsIcon } from './Icons';
 import { ANILIST_AUTH_URL, IS_LOGIN_ENABLED } from '../services/auth';
 import { Language } from '../services/translations';
 
 const Navbar = ({ activePage }: { activePage: 'home' | 'pulse' | 'settings' }) => {
-  const { theme, toggleTheme, zoom, setZoom, currentUser, logout, language, setLanguage, t, setCurrentPage, currentPage } = useApp();
+  const { theme, toggleTheme, currentUser, logout, language, setLanguage, t, setCurrentPage, currentPage } = useApp();
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [showLangMenu, setShowLangMenu] = useState(false);
   
   const closeMenu = () => setIsMenuOpen(false);
-
-  const incrementZoom = () => setZoom(Math.min(150, zoom + 5));
-  const decrementZoom = () => setZoom(Math.max(50, zoom - 5));
 
   const langs: {code: Language, label: string}[] = [
     { code: 'en', label: 'English' },
@@ -80,15 +77,6 @@ const Navbar = ({ activePage }: { activePage: 'home' | 'pulse' | 'settings' }) =
             
             <LanguageSwitcher />
 
-            {/* Zoom Control */}
-            <div className="flex items-center gap-2 bg-gray-100 dark:bg-anilist-dark rounded-full px-3 py-1.5 border border-gray-200 dark:border-gray-800">
-                <span className="text-[9px] font-black text-gray-400 uppercase tracking-tighter mr-1">{t('zoom')}</span>
-                <button onClick={decrementZoom} className="text-gray-400 hover:text-anilist-blue transition-colors p-0.5 active:scale-90"><MinusIcon size={12} /></button>
-                <input type="range" min="50" max="150" step="5" value={zoom} onChange={(e) => setZoom(parseInt(e.target.value))} className="w-16 h-1 accent-anilist-blue cursor-pointer appearance-none bg-gray-300 dark:bg-gray-700 rounded-full" />
-                <button onClick={incrementZoom} className="text-gray-400 hover:text-anilist-blue transition-colors p-0.5 active:scale-90"><PlusIcon size={12} /></button>
-                <span className="text-[10px] font-bold text-anilist-blue w-7 text-right">{zoom}%</span>
-            </div>
-
             <button onClick={toggleTheme} className="p-2 rounded-full hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors text-anilist-blue" title="Toggle Theme">
               {theme === 'dark' ? <SunIcon /> : <MoonIcon />}
             </button>
@@ -128,20 +116,6 @@ const Navbar = ({ activePage }: { activePage: 'home' | 'pulse' | 'settings' }) =
             <button onClick={() => navigateTo('pulse')} className={`p-4 text-left font-bold ${currentPage === 'pulse' ? 'text-anilist-blue bg-blue-50 dark:bg-blue-900/10' : 'text-gray-700 dark:text-gray-200'}`}>{t('thePulse')}</button>
             <button onClick={() => navigateTo('settings')} className={`p-4 text-left font-bold ${currentPage === 'settings' ? 'text-anilist-blue bg-blue-50 dark:bg-blue-900/10' : 'text-gray-700 dark:text-gray-200'}`}>{t('settings')}</button>
             
-            <div className="p-4 border-t border-gray-200 dark:border-gray-800 space-y-4">
-               <div className="flex flex-col gap-3">
-                  <div className="flex items-center justify-between">
-                      <span className="text-gray-500 text-sm font-bold uppercase tracking-widest text-[10px]">{t('zoom')}</span>
-                      <span className="text-xs font-bold text-anilist-blue">{zoom}%</span>
-                  </div>
-                  <div className="flex items-center gap-4 bg-gray-50 dark:bg-anilist-dark/50 p-3 rounded-2xl border border-gray-100 dark:border-gray-800">
-                      <button onClick={decrementZoom} className="w-8 h-8 flex items-center justify-center bg-white dark:bg-anilist-gray rounded-full shadow-sm text-gray-500 active:scale-90 border border-gray-100 dark:border-gray-800"><MinusIcon /></button>
-                      <input type="range" min="50" max="150" step="5" value={zoom} onChange={(e) => setZoom(parseInt(e.target.value))} className="flex-1 h-2 accent-anilist-blue cursor-pointer appearance-none bg-gray-300 dark:bg-gray-700 rounded-full" />
-                      <button onClick={incrementZoom} className="w-8 h-8 flex items-center justify-center bg-white dark:bg-anilist-gray rounded-full shadow-sm text-gray-500 active:scale-90 border border-gray-100 dark:border-gray-800"><PlusIcon /></button>
-                  </div>
-               </div>
-            </div>
-
              {IS_LOGIN_ENABLED && (
                currentUser ? (
                 <div className="p-4 border-t border-gray-200 dark:border-gray-800 flex items-center justify-between">

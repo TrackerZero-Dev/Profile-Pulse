@@ -1,10 +1,25 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { useApp } from '../context/AppContext';
-import { TrashIcon, SunIcon, MoonIcon, MinusIcon, PlusIcon } from '../components/Icons';
+import { TrashIcon, SunIcon, MoonIcon, MinusIcon, PlusIcon, WorldIcon } from '../components/Icons';
 import { dbService } from '../services/db';
+import { Language } from '../services/translations';
 
 const Settings = () => {
-  const { theme, toggleTheme, zoom, setZoom, t, showToast, logout } = useApp();
+  const { theme, toggleTheme, zoom, setZoom, t, showToast, language, setLanguage } = useApp();
+  const [pruneDays, setPruneDays] = useState(30);
+
+  const langs: {code: Language, label: string}[] = [
+    { code: 'en', label: 'English' },
+    { code: 'ar', label: 'العربية' },
+    { code: 'es', label: 'Español' },
+    { code: 'pt', label: 'Português' },
+    { code: 'fr', label: 'Français' },
+    { code: 'de', label: 'Deutsch' },
+    { code: 'it', label: 'Italiano' },
+    { code: 'ru', label: 'Русский' },
+    { code: 'zh', label: '简体中文' },
+    { code: 'ja', label: '日本語' }
+  ];
 
   const handleClearData = async () => {
     if (confirm(t('clearDataDesc'))) {
@@ -18,6 +33,47 @@ const Settings = () => {
     }
   };
 
+  const handleExport = async () => {
+      try {
+          const data = await dbService.exportData();
+          const blob = new Blob([data], { type: 'application/json' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = `ProfilePulse_Backup_${new Date().toISOString().split('T')[0]}.json`;
+          a.click();
+          URL.revokeObjectURL(url);
+          showToast('Data exported successfully', 'success');
+      } catch (e) {
+          showToast('Export failed', 'error');
+      }
+  };
+
+  const handleImport = async (e: React.ChangeEvent<HTMLInputElement>) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      
+      const reader = new FileReader();
+      reader.onload = async (event) => {
+          try {
+              const json = event.target?.result as string;
+              await dbService.importData(json);
+              showToast('Data imported successfully. Reloading...', 'success');
+              setTimeout(() => window.location.reload(), 1500);
+          } catch (err) {
+              showToast('Invalid backup file', 'error');
+          }
+      };
+      reader.readAsText(file);
+  };
+
+  const handlePrune = async () => {
+      if (confirm(`This will delete all manual badge drafts older than ${pruneDays} days. Recent auto-saves are not affected. Continue?`)) {
+          const count = await dbService.pruneDrafts(pruneDays);
+          showToast(`Pruned ${count} old records`, 'info');
+      }
+  };
+
   const incrementZoom = () => setZoom(Math.min(150, zoom + 5));
   const decrementZoom = () => setZoom(Math.max(50, zoom - 5));
 
@@ -28,7 +84,7 @@ const Settings = () => {
   ];
 
   return (
-    <div className="max-w-3xl mx-auto py-12 px-6 animate-fade-in-up">
+    <div className="max-w-3xl mx-auto py-12 px-6 animate-fade-in-up pb-24">
       <div className="flex items-center gap-4 mb-8">
           <div className="w-12 h-12 bg-anilist-blue/10 text-anilist-blue rounded-2xl flex items-center justify-center">
               <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V11a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
@@ -78,6 +134,25 @@ const Settings = () => {
                             </button>
                         </div>
                     </div>
+
+                    {/* Language Settings */}
+                    <div className="space-y-4">
+                        <div>
+                            <p className="font-bold text-gray-700 dark:text-gray-200">{t('language')}</p>
+                            <p className="text-xs text-gray-500">Select your preferred display language</p>
+                        </div>
+                        <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+                            {langs.map(l => (
+                                <button 
+                                    key={l.code}
+                                    onClick={() => setLanguage(l.code)}
+                                    className={`px-3 py-2 rounded-xl text-xs font-bold transition-all border ${language === l.code ? 'bg-anilist-blue text-white border-anilist-blue shadow-md' : 'bg-white dark:bg-anilist-dark border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-400 hover:border-anilist-blue'}`}
+                                >
+                                    {l.label}
+                                </button>
+                            ))}
+                        </div>
+                    </div>
                 </div>
             </div>
             
@@ -88,6 +163,48 @@ const Settings = () => {
                         <p className="text-xs font-bold text-gray-800 dark:text-white">{s.value}</p>
                     </div>
                 ))}
+            </div>
+        </div>
+
+        {/* Data Management Section */}
+        <div className="bg-white dark:bg-anilist-gray rounded-[2.5rem] border border-gray-100 dark:border-anilist-highlight shadow-xl p-8 space-y-6">
+             <h3 className="text-lg font-bold text-gray-800 dark:text-white flex items-center gap-2">
+                <span className="w-1.5 h-6 bg-green-500 rounded-full"></span>
+                Data Management
+            </h3>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2">
+                <div className="space-y-4 p-5 rounded-2xl bg-gray-50 dark:bg-anilist-dark/50 border border-gray-100 dark:border-gray-800">
+                    <div>
+                        <p className="font-bold text-gray-700 dark:text-gray-200 text-sm">Backup & Portability</p>
+                        <p className="text-[10px] text-gray-500 mt-1">Export your settings and badge collection as a JSON file.</p>
+                    </div>
+                    <div className="flex gap-2">
+                        <button onClick={handleExport} className="flex-1 bg-white dark:bg-anilist-gray border border-gray-200 dark:border-gray-700 py-2 rounded-xl text-xs font-bold text-anilist-blue hover:bg-anilist-blue hover:text-white transition-all">Export</button>
+                        <label className="flex-1 bg-white dark:bg-anilist-gray border border-gray-200 dark:border-gray-700 py-2 rounded-xl text-xs font-bold text-anilist-blue hover:bg-anilist-blue hover:text-white transition-all text-center cursor-pointer">
+                            Import
+                            <input type="file" accept=".json" onChange={handleImport} className="hidden" />
+                        </label>
+                    </div>
+                </div>
+
+                <div className="space-y-4 p-5 rounded-2xl bg-gray-50 dark:bg-anilist-dark/50 border border-gray-100 dark:border-gray-800">
+                    <div>
+                        <p className="font-bold text-gray-700 dark:text-gray-200 text-sm">Prune Drafts</p>
+                        <p className="text-[10px] text-gray-500 mt-1">Remove manual drafts older than the specified days.</p>
+                    </div>
+                    <div className="flex items-center gap-3">
+                        <input 
+                            type="number" 
+                            min="1" 
+                            max="365" 
+                            value={pruneDays} 
+                            onChange={e => setPruneDays(parseInt(e.target.value))}
+                            className="w-16 bg-white dark:bg-anilist-gray border border-gray-200 dark:border-gray-700 p-2 rounded-xl text-xs font-bold outline-none"
+                        />
+                        <button onClick={handlePrune} className="flex-1 bg-orange-50 dark:bg-orange-900/20 text-orange-500 border border-orange-100 dark:border-orange-900/30 py-2 rounded-xl text-xs font-bold hover:bg-orange-500 hover:text-white transition-all">Prune Records</button>
+                    </div>
+                </div>
             </div>
         </div>
 
@@ -123,7 +240,7 @@ const Settings = () => {
         </div>
         
         <div className="text-center pt-4">
-            <p className="text-[10px] font-black uppercase tracking-widest text-gray-400">Profile Pulse v1.2.0</p>
+            <p className="text-[10px] font-black uppercase tracking-widest text-gray-400">Profile Pulse v1.2.6</p>
         </div>
       </div>
     </div>
