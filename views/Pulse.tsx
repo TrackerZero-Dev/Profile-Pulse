@@ -11,6 +11,7 @@ import CustomSelect from '../components/CustomSelect';
 import Dropdown from '../components/Dropdown';
 import ColorPicker from '../components/ColorPicker';
 import IconInput from '../components/IconInput';
+import Modal from '../components/Modal';
 
 type ViewMode = 'selection' | 'static' | 'dynamic';
 type IntegrationTab = 'markdown' | 'html' | 'url';
@@ -99,7 +100,7 @@ const BadgePreview = ({ config, isStatic, previewLabel, previewCount, previewLab
 };
 
 const Pulse = () => {
-  const { currentUser, isLoadingUser, logout, showToast, t, theme } = useApp();
+  const { currentUser, isLoadingUser, logout, showToast, t, theme, language } = useApp();
   const [viewMode, setViewMode] = useState<ViewMode>('selection');
   const [pulseData, setPulseData] = useState<PulseData | null>(null);
   const [isLoading, setIsLoading] = useState(false);
@@ -146,6 +147,10 @@ const Pulse = () => {
   const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   const [animCounter, setAnimCounter] = useState(0);
 
+  // Import Feature
+  const [isImportModalOpen, setIsImportModalOpen] = useState(false);
+  const [importCode, setImportCode] = useState('');
+
   // Saved Badges List
   const [savedDrafts, setSavedDrafts] = useState<SavedBadge[]>([]);
 
@@ -156,7 +161,7 @@ const Pulse = () => {
 
   useEffect(() => {
     loadSavedDrafts();
-  }, []);
+  }, [viewMode]); 
 
   const loadSavedDrafts = async () => {
       const drafts = await dbService.getAllBadges();
@@ -171,7 +176,7 @@ const Pulse = () => {
       
       const type = viewMode === 'static' ? 'static' : 'dynamic';
       const id = isAuto ? `recent_${type}` : `${type}_${Date.now()}`;
-      const name = isAuto ? `Recent ${type === 'static' ? 'Ultimate' : 'Counter'}` : (viewMode === 'static' ? `${localLabel} : ${staticMessage}` : `${pulseData?.user_id || 'User'}'s Pulse`);
+      const name = isAuto ? `${t('autoSave')} ${type === 'static' ? t('staticPulse') : t('dynamicPulse')}` : (viewMode === 'static' ? `${localLabel} : ${staticMessage}` : `${pulseData?.user_id || 'User'}'s Pulse`);
       
       await dbService.saveBadge({ id, name, config, updatedAt: Date.now(), type });
       if (!isAuto) {
@@ -194,14 +199,118 @@ const Pulse = () => {
       const targetMode = c.viewMode || (saved.type === 'static' ? 'static' : 'dynamic');
       setViewMode(targetMode);
 
-      setLocalStyle(c.localStyle); setLocalLabel(c.localLabel); setLeftColor(c.leftColor); setRightColor(c.rightColor);
-      setLeftTextColor(c.leftTextColor); setRightTextColor(c.rightTextColor); setRenderLeft(c.renderLeft); setRenderRight(c.renderRight);
-      setMinDigits(c.minDigits); setLeftStyle(c.leftStyle); setRightStyle(c.rightStyle); setLocalAnim(c.localAnim);
-      setCycleInterval(c.cycleInterval); setLocalMetric(c.localMetric); setStaticMessage(c.staticMessage);
-      setEnableStaticAnim(c.enableStaticAnim); setStaticLabel2(c.staticLabel2); setStaticMessage2(c.staticMessage2);
-      setIconLS(c.iconLS); setIconLE(c.iconLE); setIconRS(c.iconRS); setIconRE(c.iconRE);
+      if (c.localStyle) setLocalStyle(c.localStyle);
+      if (c.localLabel) setLocalLabel(c.localLabel);
+      if (c.leftColor) setLeftColor(c.leftColor);
+      if (c.rightColor) setRightColor(c.rightColor);
+      if (c.leftTextColor) setLeftTextColor(c.leftTextColor);
+      if (c.rightTextColor) setRightTextColor(c.rightTextColor);
+      if (c.renderLeft !== undefined) setRenderLeft(c.renderLeft);
+      if (c.renderRight !== undefined) setRenderRight(c.renderRight);
+      if (c.minDigits !== undefined) setMinDigits(c.minDigits);
+      if (c.leftStyle) setLeftStyle(c.leftStyle);
+      if (c.rightStyle) setRightStyle(c.rightStyle);
+      if (c.localAnim) setLocalAnim(c.localAnim);
+      if (c.cycleInterval) setCycleInterval(c.cycleInterval);
+      if (c.localMetric) setLocalMetric(c.localMetric);
+      if (c.staticMessage) setStaticMessage(c.staticMessage);
+      if (c.enableStaticAnim !== undefined) setEnableStaticAnim(c.enableStaticAnim);
+      if (c.staticLabel2) setStaticLabel2(c.staticLabel2);
+      if (c.staticMessage2) setStaticMessage2(c.staticMessage2);
+      setIconLS(c.iconLS || ''); setIconLE(c.iconLE || ''); setIconRS(c.iconRS || ''); setIconRE(c.iconRE || '');
       
-      showToast(`${targetMode === 'static' ? 'Ultimate Badge' : 'Hit Counter'} loaded`, 'info');
+      showToast(`${targetMode === 'static' ? t('staticPulse') : t('dynamicPulse')} loaded`, 'info');
+  };
+
+  const handleImportFromCode = () => {
+    let urlStr = importCode.trim();
+    // Support Markdown: [![Badge](URL)](Link)
+    const mdMatch = importCode.match(/!\[.*?\]\((.*?)\)/);
+    if (mdMatch) urlStr = mdMatch[1];
+    else {
+      // Support HTML: <img src="URL" ...>
+      const htmlMatch = importCode.match(/src=["'](.*?)["']/);
+      if (htmlMatch) urlStr = htmlMatch[1];
+    }
+
+    try {
+      if (!urlStr.startsWith('http')) {
+        // Check if it's just path/params
+        urlStr = window.location.origin + (urlStr.startsWith('/') ? '' : '/') + urlStr;
+      }
+      
+      const url = new URL(urlStr);
+      const params = url.searchParams;
+
+      const normalizeColor = (c: string | null) => {
+          if (!c) return null;
+          c = decodeURIComponent(c).trim();
+          if (/^[0-9a-fA-F]{3,8}$/.test(c)) return `#${c}`;
+          return c;
+      };
+      
+      // Shields.io support
+      if (url.hostname.includes('shields.io')) {
+          const pathParts = url.pathname.split('/');
+          // Format: /badge/<LABEL>-<MESSAGE>-<COLOR>
+          if (pathParts[1] === 'badge') {
+              const badgeParts = pathParts[2].split('-');
+              if (badgeParts.length >= 2) {
+                  setLocalLabel(decodeURIComponent(badgeParts[0]).replace(/_/g, ' '));
+                  setStaticMessage(decodeURIComponent(badgeParts[1]).replace(/_/g, ' '));
+                  if (badgeParts[2]) {
+                      const color = normalizeColor(badgeParts[2]);
+                      if (color) setRightColor(color);
+                  }
+              }
+          }
+          if (params.has('label')) setLocalLabel(params.get('label')!);
+          if (params.has('message')) setStaticMessage(params.get('message')!);
+          if (params.has('color')) {
+              const color = normalizeColor(params.get('color'));
+              if (color) setRightColor(color);
+          }
+          if (params.has('logo')) setIconLS(params.get('logo')!);
+      }
+
+      // Profile Pulse Mapping
+      if (params.has('label')) setLocalLabel(params.get('label')!);
+      if (params.has('message')) setStaticMessage(params.get('message')!);
+      if (params.has('style')) setLocalStyle(params.get('style') as any);
+      
+      const lCol = normalizeColor(params.get('leftColor'));
+      if (lCol) setLeftColor(lCol);
+      const rCol = normalizeColor(params.get('rightColor'));
+      if (rCol) setRightColor(rCol);
+      const lTCol = normalizeColor(params.get('leftTextColor'));
+      if (lTCol) setLeftTextColor(lTCol);
+      const rTCol = normalizeColor(params.get('rightTextColor'));
+      if (rTCol) setRightTextColor(rTCol);
+
+      if (params.has('minDigits')) setMinDigits(parseInt(params.get('minDigits')!));
+      if (params.has('renderLeft')) setRenderLeft(params.get('renderLeft') === '1');
+      if (params.has('renderRight')) setRenderRight(params.get('renderRight') === '1');
+      if (params.has('isCycle')) setEnableStaticAnim(params.get('isCycle') === '1');
+      if (params.has('label2')) setStaticLabel2(params.get('label2')!);
+      if (params.has('message2')) setStaticMessage2(params.get('message2')!);
+      if (params.has('anim')) setLocalAnim(params.get('anim') as any);
+      if (params.has('cycleInterval')) setCycleInterval(parseInt(params.get('cycleInterval')!));
+      if (params.has('lIconS')) setIconLS(params.get('lIconS')!);
+      if (params.has('lIconE')) setIconLE(params.get('lIconE')!);
+      if (params.has('rIconS')) setIconRS(params.get('rIconS')!);
+      if (params.has('rIconE')) setIconRE(params.get('rIconE')!);
+      
+      // Dynamic metric check
+      if (url.pathname.includes('/api/pulse/') && !url.hostname.includes('shields.io')) {
+          setLocalMetric('views');
+      }
+
+      showToast('Badge settings imported', 'success');
+      setIsImportModalOpen(false);
+      setImportCode('');
+    } catch (e) {
+      showToast('Invalid badge code or URL', 'error');
+    }
   };
 
   const deleteBadgeDraft = async (id: string, e: React.MouseEvent) => {
@@ -390,7 +499,7 @@ const Pulse = () => {
   const url = getIntegrationUrl();
   const snippets = { markdown: `[![Badge](${url})](https://profilepulse-ani.vercel.app)`, html: `<img src="${url}" alt="Badge">`, url: url };
 
-  // Separate and filter drafts
+  // Re-categorize drafts for the current viewMode
   const recentStatic = savedDrafts.find(d => d.id === 'recent_static');
   const manualStatic = savedDrafts.filter(d => d.type === 'static' && d.id !== 'recent_static');
   
@@ -439,7 +548,7 @@ const Pulse = () => {
   }
 
   return (
-    <div className="w-full space-y-0">
+    <div className="w-full space-y-0" key={language}>
         <div className="max-w-6xl mx-auto p-6 flex items-center justify-between">
             <div className="flex items-center gap-4">
                 <button onClick={() => setViewMode('selection')} className="text-anilist-blue hover:underline text-sm font-bold">← Tools</button>
@@ -449,7 +558,7 @@ const Pulse = () => {
                 </div>
             </div>
             <div className="flex items-center gap-4">
-                <button onClick={() => handleSaveBadge(false)} className="bg-white/50 dark:bg-anilist-gray border border-gray-200 dark:border-anilist-highlight px-4 py-2 rounded-xl text-xs font-bold text-anilist-blue hover:bg-anilist-blue hover:text-white transition-all shadow-sm uppercase tracking-tighter">Manual Save</button>
+                <button onClick={() => handleSaveBadge(false)} className="bg-white/50 dark:bg-anilist-gray border border-gray-200 dark:border-anilist-highlight px-4 py-2 rounded-xl text-xs font-bold text-anilist-blue hover:bg-anilist-blue hover:text-white transition-all shadow-sm uppercase tracking-tighter">{t('manualSave')}</button>
                 {isDynamic && <button onClick={() => { if(IS_LOGIN_ENABLED) logout('/pulse'); else { localStorage.removeItem('pulse_access_key'); window.location.reload(); } }} className="text-red-400 font-bold text-xs uppercase hover:underline">{t('logout')}</button>}
             </div>
         </div>
@@ -469,9 +578,9 @@ const Pulse = () => {
                     <div className="bg-white dark:bg-anilist-gray p-6 rounded-3xl border border-gray-200 dark:border-anilist-highlight shadow-xl">
                         <h4 className="text-[10px] font-black uppercase text-gray-400 mb-4 tracking-widest">Theme Presets</h4>
                         <div className="grid grid-cols-4 sm:grid-cols-6 gap-2">
-                           {PRESET_THEMES.map(t => (
-                               <button key={t.name} onClick={() => applyTheme(t)} title={t.name} className="aspect-video w-full rounded-lg overflow-hidden border border-gray-200 dark:border-gray-700 hover:scale-105 transition-transform relative group">
-                                  <div className="absolute inset-0 flex"><div className="w-1/2 h-full" style={{ backgroundColor: t.lBg }}></div><div className="w-1/2 h-full" style={{ backgroundColor: t.rBg }}></div></div>
+                           {PRESET_THEMES.map(th => (
+                               <button key={th.name} onClick={() => applyTheme(th)} title={th.name} className="aspect-video w-full rounded-lg overflow-hidden border border-gray-200 dark:border-gray-700 hover:scale-105 transition-transform relative group">
+                                  <div className="absolute inset-0 flex"><div className="w-1/2 h-full" style={{ backgroundColor: th.lBg }}></div><div className="w-1/2 h-full" style={{ backgroundColor: th.rBg }}></div></div>
                                   <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center scale-75"><CheckIcon /></div>
                                </button>
                            ))}
@@ -634,7 +743,7 @@ const Pulse = () => {
                             <h4 className="font-bold text-gray-800 dark:text-white uppercase text-sm tracking-tight">Integration Snippet</h4>
                         </div>
                         <div className="flex border-b border-gray-100 dark:border-gray-800 mb-6">
-                            {(['markdown', 'html', 'url'] as const).map(t => <button key={t} onClick={() => setActiveIntegrationTab(t)} className={`px-4 py-2 text-xs font-black uppercase border-b-2 transition-all ${activeIntegrationTab === t ? 'border-anilist-blue text-anilist-blue' : 'border-transparent text-gray-400'}`}>{t}</button>)}
+                            {(['markdown', 'html', 'url'] as const).map(tab => <button key={tab} onClick={() => setActiveIntegrationTab(tab)} className={`px-4 py-2 text-xs font-black uppercase border-b-2 transition-all ${activeIntegrationTab === tab ? 'border-anilist-blue text-anilist-blue' : 'border-transparent text-gray-400'}`}>{tab}</button>)}
                         </div>
                         <div className="relative group">
                             <textarea readOnly value={snippets[activeIntegrationTab]} className="w-full h-32 bg-gray-100 dark:bg-gray-900 text-green-700 dark:text-green-400 font-mono text-[10px] p-4 rounded-2xl outline-none resize-none shadow-inner border border-gray-200 dark:border-white/5 transition-colors duration-300" />
@@ -662,19 +771,24 @@ const Pulse = () => {
                     <div className="space-y-6">
                         {/* Ultimate Badges Section - ONLY SHOWN IN STATIC MODE */}
                         {isStatic && (
-                            <div className="bg-white dark:bg-anilist-gray p-6 rounded-3xl border border-gray-200 dark:border-anilist-highlight shadow-xl space-y-6">
-                                <div className="flex items-center gap-2 border-b border-gray-100 dark:border-gray-800 pb-3">
-                                    <div className="w-2 h-2 rounded-full bg-anilist-blue"></div>
-                                    <h4 className="text-[10px] font-black uppercase text-gray-400 tracking-widest">Ultimate Badges</h4>
+                            <div className="bg-white dark:bg-anilist-gray p-6 rounded-3xl border border-gray-200 dark:border-anilist-highlight shadow-xl space-y-6 animate-scale-in">
+                                <div className="flex items-center justify-between border-b border-gray-100 dark:border-gray-800 pb-3">
+                                    <div className="flex items-center gap-2">
+                                        <div className="w-2 h-2 rounded-full bg-anilist-blue"></div>
+                                        <h4 className="text-[10px] font-black uppercase text-gray-400 tracking-widest">{t('staticPulse')}s</h4>
+                                    </div>
+                                    <button onClick={() => setIsImportModalOpen(true)} className="p-1.5 rounded-lg hover:bg-gray-100 dark:hover:bg-anilist-highlight text-anilist-blue transition-colors" title="Import from code/URL">
+                                        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="16 18 22 12 16 6"></polyline><polyline points="8 6 2 12 8 18"></polyline></svg>
+                                    </button>
                                 </div>
                                 
                                 <div className="space-y-4">
                                     {recentStatic && (
                                         <div className="space-y-2">
-                                            <h5 className="text-[9px] font-black text-anilist-blue uppercase tracking-tighter opacity-70">Current Work</h5>
+                                            <h5 className="text-[9px] font-black text-anilist-blue uppercase tracking-tighter opacity-70">{t('currentWork')}</h5>
                                             <div onClick={() => loadBadgeConfig(recentStatic)} className="p-3 bg-blue-50/20 dark:bg-blue-900/5 border border-anilist-blue/30 rounded-xl cursor-pointer hover:bg-blue-50/30 transition-all">
                                                 <div className="flex justify-between items-start mb-2">
-                                                    <p className="text-[10px] font-black text-gray-500 uppercase">Auto-save</p>
+                                                    <p className="text-[10px] font-black text-gray-500 uppercase">{t('autoSave')}</p>
                                                     <p className="text-[9px] text-gray-400">{(new Date(recentStatic.updatedAt)).toLocaleTimeString()}</p>
                                                 </div>
                                                 <BadgePreview config={recentStatic.config} isStatic={true} previewLabel={recentStatic.config.localLabel} previewCount={recentStatic.config.staticMessage} previewLabel2={recentStatic.config.staticLabel2} previewCount2={recentStatic.config.staticMessage2} iconSvgs={{ls: recentStatic.config.iconLS, le: recentStatic.config.iconLE, rs: recentStatic.config.iconRS, re: recentStatic.config.iconRE}} />
@@ -683,13 +797,13 @@ const Pulse = () => {
                                     )}
 
                                     <div className="space-y-2">
-                                        <h5 className="text-[9px] font-black text-gray-400 uppercase tracking-tighter opacity-70">My Collection ({manualStatic.length})</h5>
+                                        <h5 className="text-[9px] font-black text-gray-400 uppercase tracking-tighter opacity-70">{t('myCollection')} ({manualStatic.length})</h5>
                                         <div className="space-y-3 max-h-64 overflow-y-auto no-scrollbar pr-1">
-                                            {manualStatic.length === 0 && !recentStatic && <p className="text-[10px] text-gray-400 italic">No badges saved yet.</p>}
+                                            {manualStatic.length === 0 && !recentStatic && <p className="text-[10px] text-gray-400 italic">{t('noBadges')}</p>}
                                             {manualStatic.map(draft => (
                                                 <div key={draft.id} onClick={() => loadBadgeConfig(draft)} className="group relative p-3 bg-gray-50/50 dark:bg-black/20 border border-gray-100 dark:border-white/5 rounded-xl cursor-pointer hover:border-anilist-blue transition-all">
                                                     <div className="flex justify-between items-start mb-2">
-                                                        <p className="text-xs font-bold text-gray-700 dark:text-gray-200 truncate pr-8">{new Date(draft.updatedAt).toLocaleString()}</p>
+                                                        <p className="text-xs font-bold text-gray-700 dark:text-gray-200 truncate pr-8">{(new Date(draft.updatedAt)).toLocaleString()}</p>
                                                         <button onClick={(e) => deleteBadgeDraft(draft.id, e)} className="absolute top-2 right-2 p-1.5 text-gray-300 hover:text-red-500 opacity-0 group-hover:opacity-100 transition-opacity"><TrashIcon size={12}/></button>
                                                     </div>
                                                     <BadgePreview config={draft.config} isStatic={true} previewLabel={draft.config.localLabel} previewCount={draft.config.staticMessage} previewLabel2={draft.config.staticLabel2} previewCount2={draft.config.staticMessage2} iconSvgs={{ls: draft.config.iconLS, le: draft.config.iconLE, rs: draft.config.iconRS, re: draft.config.iconRE}} />
@@ -703,19 +817,24 @@ const Pulse = () => {
 
                         {/* Hit Counters Section - ONLY SHOWN IN DYNAMIC MODE */}
                         {isDynamic && (
-                            <div className="bg-white dark:bg-anilist-gray p-6 rounded-3xl border border-gray-200 dark:border-anilist-highlight shadow-xl space-y-6">
-                                <div className="flex items-center gap-2 border-b border-gray-100 dark:border-gray-800 pb-3">
-                                    <div className="w-2 h-2 rounded-full bg-green-500"></div>
-                                    <h4 className="text-[10px] font-black uppercase text-gray-400 tracking-widest">Hit Counters</h4>
+                            <div className="bg-white dark:bg-anilist-gray p-6 rounded-3xl border border-gray-200 dark:border-anilist-highlight shadow-xl space-y-6 animate-scale-in">
+                                <div className="flex items-center justify-between border-b border-gray-100 dark:border-gray-800 pb-3">
+                                    <div className="flex items-center gap-2">
+                                        <div className="w-2 h-2 rounded-full bg-green-500"></div>
+                                        <h4 className="text-[10px] font-black uppercase text-gray-400 tracking-widest">{t('dynamicPulse')}s</h4>
+                                    </div>
+                                    <button onClick={() => setIsImportModalOpen(true)} className="p-1.5 rounded-lg hover:bg-gray-100 dark:hover:bg-anilist-highlight text-anilist-blue transition-colors" title="Import from code/URL">
+                                        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="16 18 22 12 16 6"></polyline><polyline points="8 6 2 12 8 18"></polyline></svg>
+                                    </button>
                                 </div>
 
                                 <div className="space-y-4">
                                     {recentDynamic && (
                                         <div className="space-y-2">
-                                            <h5 className="text-[9px] font-black text-green-500 uppercase tracking-tighter opacity-70">Current Work</h5>
+                                            <h5 className="text-[9px] font-black text-green-500 uppercase tracking-tighter opacity-70">{t('currentWork')}</h5>
                                             <div onClick={() => loadBadgeConfig(recentDynamic)} className="p-3 bg-green-50/20 dark:bg-blue-900/5 border border-green-500/30 rounded-xl cursor-pointer hover:bg-green-50/30 transition-all">
                                                 <div className="flex justify-between items-start mb-2">
-                                                    <p className="text-[10px] font-black text-gray-500 uppercase">Auto-save</p>
+                                                    <p className="text-[10px] font-black text-gray-500 uppercase">{t('autoSave')}</p>
                                                     <p className="text-[9px] text-gray-400">{(new Date(recentDynamic.updatedAt)).toLocaleTimeString()}</p>
                                                 </div>
                                                 <BadgePreview config={recentDynamic.config} isStatic={false} previewLabel="Views" previewCount="123" previewLabel2="Visitors" previewCount2="45" iconSvgs={{ls: recentDynamic.config.iconLS, le: recentDynamic.config.iconLE, rs: recentDynamic.config.iconRS, re: recentDynamic.config.iconRE}} />
@@ -724,13 +843,13 @@ const Pulse = () => {
                                     )}
 
                                     <div className="space-y-2">
-                                        <h5 className="text-[9px] font-black text-gray-400 uppercase tracking-tighter opacity-70">Saved Counters ({manualDynamic.length})</h5>
+                                        <h5 className="text-[9px] font-black text-gray-400 uppercase tracking-tighter opacity-70">{t('myCollection')} ({manualDynamic.length})</h5>
                                         <div className="space-y-3 max-h-64 overflow-y-auto no-scrollbar pr-1">
-                                            {manualDynamic.length === 0 && !recentDynamic && <p className="text-[10px] text-gray-400 italic">No counters saved yet.</p>}
+                                            {manualDynamic.length === 0 && !recentDynamic && <p className="text-[10px] text-gray-400 italic">{t('noBadges')}</p>}
                                             {manualDynamic.map(draft => (
                                                 <div key={draft.id} onClick={() => loadBadgeConfig(draft)} className="group relative p-3 bg-gray-50/50 dark:bg-black/20 border border-gray-100 dark:border-white/5 rounded-xl cursor-pointer hover:border-green-500 transition-all">
                                                     <div className="flex justify-between items-start mb-2">
-                                                        <p className="text-xs font-bold text-gray-700 dark:text-gray-200 truncate pr-8">{new Date(draft.updatedAt).toLocaleString()}</p>
+                                                        <p className="text-xs font-bold text-gray-700 dark:text-gray-200 truncate pr-8">{(new Date(draft.updatedAt)).toLocaleString()}</p>
                                                         <button onClick={(e) => deleteBadgeDraft(draft.id, e)} className="absolute top-2 right-2 p-1.5 text-gray-300 hover:text-red-500 opacity-0 group-hover:opacity-100 transition-opacity"><TrashIcon size={12}/></button>
                                                     </div>
                                                     <BadgePreview config={draft.config} isStatic={false} previewLabel="Views" previewCount="123" previewLabel2="Visitors" previewCount2="45" iconSvgs={{ls: draft.config.iconLS, le: draft.config.iconLE, rs: draft.config.iconRS, re: draft.config.iconRE}} />
@@ -745,6 +864,39 @@ const Pulse = () => {
                 </div>
             </div>
         </div>
+
+        {/* Import Modal */}
+        <Modal isOpen={isImportModalOpen} onClose={() => { setIsImportModalOpen(false); setImportCode(''); }} title="Import from Code">
+            <div className="space-y-4">
+                <p className="text-xs text-gray-500 dark:text-gray-400 leading-relaxed">
+                    Paste a **Markdown** snippet, an **HTML** tag, or a Profile Pulse **URL**. We'll automatically extract the parameters and apply them to the editor.
+                </p>
+                <div className="space-y-2">
+                    <label className="block text-[10px] font-black uppercase text-gray-400 tracking-widest">Input Code / URL</label>
+                    <textarea 
+                        value={importCode}
+                        onChange={(e) => setImportCode(e.target.value)}
+                        placeholder="[![Badge](https://.../api/pulse?label=Hi...)]"
+                        className="w-full h-32 bg-gray-50 dark:bg-anilist-dark border border-gray-200 dark:border-gray-800 rounded-xl p-4 text-xs font-mono text-anilist-blue outline-none focus:border-anilist-blue transition-all shadow-inner"
+                    />
+                </div>
+                <div className="flex gap-3 pt-2">
+                    <button onClick={() => { setIsImportModalOpen(false); setImportCode(''); }} className="flex-1 py-3 rounded-xl font-bold text-sm text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors">Cancel</button>
+                    <button 
+                        onClick={handleImportFromCode} 
+                        disabled={!importCode.trim()}
+                        className="flex-1 py-3 rounded-xl font-bold text-sm bg-anilist-blue text-white shadow-lg hover:bg-blue-500 transition-all disabled:opacity-50"
+                    >
+                        Import Settings
+                    </button>
+                </div>
+                <div className="p-3 bg-blue-50/20 dark:bg-blue-900/5 rounded-xl border border-blue-100/20">
+                    <p className="text-[10px] text-gray-400 text-center">
+                        Also supports basic **Shields.io** badge path imports!
+                    </p>
+                </div>
+            </div>
+        </Modal>
     </div>
   );
 };

@@ -62,7 +62,7 @@ const FavoriteCard: React.FC<{ item: any }> = ({ item }) => (
   </div>
 );
 
-const OnboardingStep: React.FC<{ number: string, title: string, desc: string, icon: React.ReactNode, delay: string }> = ({ number, title, desc, icon, delay }) => (
+const OnboardingStep: React.FC<{ number: string, title: string, desc: string, icon: React.ReactNode, delay: string, t: any }> = ({ number, title, desc, icon, delay, t }) => (
   <div className={`flex flex-col items-center text-center p-6 bg-white dark:bg-anilist-gray rounded-[2.5rem] border border-gray-100 dark:border-anilist-highlight shadow-sm hover:shadow-xl transition-all duration-500 hover:-translate-y-1 group animate-fade-in-up ${delay}`}>
     <div className="w-16 h-16 rounded-[2rem] bg-blue-50 dark:bg-blue-900/20 text-anilist-blue flex items-center justify-center mb-6 text-3xl shadow-inner group-hover:scale-110 transition-transform duration-500">
       {icon}
@@ -199,7 +199,7 @@ const Home = () => {
           <div className="animate-fade-in">
             <div className="inline-flex items-center gap-2 bg-blue-50 dark:bg-blue-900/20 px-3 py-1 rounded-full text-[10px] font-black text-anilist-blue uppercase tracking-widest mb-6 border border-blue-100 dark:border-blue-900/50 shadow-sm animate-pulse-soft">
               <span className="w-1.5 h-1.5 rounded-full bg-anilist-blue animate-ping"></span>
-              The Community Pulse is live
+              {t('liveCounter')}
             </div>
             <h2 className="text-5xl md:text-7xl font-black text-gray-800 dark:text-white mb-6 tracking-tighter leading-[0.95] drop-shadow-sm animate-fade-in-up">
               {t('heroTitle1')} <br/><span className="text-anilist-blue">{t('heroTitle2')}</span>
@@ -303,7 +303,6 @@ const Home = () => {
                         <h4 className="text-[10px] font-black uppercase text-gray-400 tracking-widest">{t('topGenres')}</h4>
                         <div className="flex flex-wrap gap-2">
                             {displayedUser.statistics.anime.genres.map((g, idx) => (
-                                // Add missing opening tag for GenreTag component
                                 <GenreTag key={g.genre} label={g.genre} count={g.count} colorClass={GENRE_COLORS[idx % GENRE_COLORS.length]} />
                             ))}
                         </div>
@@ -356,7 +355,7 @@ const Home = () => {
                 </div>
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
                   <a href="/pulse" className="p-10 rounded-[3rem] border-2 border-transparent hover:border-anilist-blue bg-gray-50 dark:bg-anilist-dark shadow-inner hover:shadow-2xl transition-all duration-500 group active:scale-[0.98] relative overflow-hidden">
-                    <div className="absolute -top-4 -right-4 p-4 opacity-[0.03] group-hover:opacity-10 group-hover:-translate-x-2 group-hover:translate-y-2 transition-all duration-700"><ActivityIcon /></div>
+                    <div className="absolute -top-4 -right-4 p-4 opacity-[0.03] group-hover:opacity-100 group-hover:-translate-x-2 group-hover:translate-y-2 transition-all duration-700"><ActivityIcon /></div>
                     <div className="flex items-center justify-between mb-6">
                       <div className="w-14 h-14 bg-gradient-to-br from-anilist-blue to-cyan-400 rounded-3xl flex items-center justify-center text-white shadow-xl group-hover:rotate-6 transition-all duration-500">
                         <svg width="28" height="28" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M2 12H5L8 19L12 5L15 12H18M22 12H20" stroke="white" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" /></svg>
@@ -383,9 +382,9 @@ const Home = () => {
                 <h3 className="text-4xl font-black text-gray-800 dark:text-white uppercase tracking-tighter mb-4">{t('howItWorks')}</h3>
             </div>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-10">
-                <OnboardingStep number="1" title={t('step1Title')} desc={IS_LOGIN_ENABLED ? t('step1Desc') : "Search for your Anilist username above to pull your data into our dashboard."} icon="🛰️" delay="animate-delay-100" />
-                <OnboardingStep number="2" title={t('step2Title')} desc={t('step2Desc')} icon="🎨" delay="animate-delay-200" />
-                <OnboardingStep number="3" title={t('step3Title')} desc={t('step3Desc')} icon="🚀" delay="animate-delay-300" />
+                <OnboardingStep number="1" title={t('step1Title')} desc={IS_LOGIN_ENABLED ? t('step1Desc') : t('heroSubtitle')} icon="🛰️" delay="animate-delay-100" t={t} />
+                <OnboardingStep number="2" title={t('step2Title')} desc={t('step2Desc')} icon="🎨" delay="animate-delay-200" t={t} />
+                <OnboardingStep number="3" title={t('step3Title')} desc={t('step3Desc')} icon="🚀" delay="animate-delay-300" t={t} />
             </div>
         </div>
       )}

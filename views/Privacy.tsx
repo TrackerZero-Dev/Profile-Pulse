@@ -12,7 +12,7 @@ const Privacy = () => {
         <section>
           <h2 className="text-lg font-bold text-gray-800 dark:text-white mb-4 flex items-center gap-2">
             <span className="w-2 h-6 bg-anilist-blue rounded-full"></span>
-            Overview
+            {t('overview')}
           </h2>
           <p>
             Profile Pulse is built with a "Privacy First" philosophy. We believe you shouldn't have to sacrifice your data to customize your profile. Our tools are designed to work with minimal data retention.
@@ -22,7 +22,7 @@ const Privacy = () => {
         <section>
           <h2 className="text-lg font-bold text-gray-800 dark:text-white mb-4 flex items-center gap-2">
             <span className="w-2 h-6 bg-anilist-blue rounded-full"></span>
-            The Pulse (Hit Counter)
+            {t('dynamicPulse')}
           </h2>
           <p>
             Our hit counter uses your IP address to differentiate between "Total Views" and "Unique Visitors". 
@@ -47,7 +47,7 @@ const Privacy = () => {
         <section>
           <h2 className="text-lg font-bold text-gray-800 dark:text-white mb-4 flex items-center gap-2">
             <span className="w-2 h-6 bg-anilist-blue rounded-full"></span>
-            Data Storage
+            {t('dataStorage')}
           </h2>
           <p>
             Configuration settings for your badges are stored in our Supabase database. This includes colors, labels, and fonts. These are public by nature as they are intended for embeddable SVGs.
@@ -55,7 +55,7 @@ const Privacy = () => {
         </section>
 
         <div className="pt-8 border-t border-gray-100 dark:border-gray-800 text-[10px] font-bold uppercase tracking-widest text-gray-400">
-          Last Updated: February 2025
+          {t('lastUpdated')}: February 2025
         </div>
       </div>
     </div>

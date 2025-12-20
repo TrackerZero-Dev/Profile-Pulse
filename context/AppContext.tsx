@@ -34,7 +34,16 @@ const AppContext = createContext<AppContextType | undefined>(undefined);
 export const AppProvider = ({ children }: { children?: ReactNode }) => {
   const [theme, setTheme] = useState<'dark' | 'light'>('dark');
   const [zoom, setZoom] = useState<number>(85);
-  const [language, setLanguageState] = useState<Language>('en');
+  
+  // Persistence fix: check localStorage synchronously
+  const [language, setLanguageState] = useState<Language>(() => {
+    const saved = localStorage.getItem('app_lang');
+    if (saved && Object.keys(translations).includes(saved)) {
+        return saved as Language;
+    }
+    return 'en';
+  });
+
   const [currentPage, setCurrentPage] = useState<Page>(() => {
       const path = window.location.pathname;
       if (path === '/pulse') return 'pulse';
@@ -57,7 +66,13 @@ export const AppProvider = ({ children }: { children?: ReactNode }) => {
       if (savedZoom) setZoom(savedZoom);
 
       const savedLang = await dbService.getSetting<Language>('app_lang');
-      if (savedLang) setLanguageState(savedLang);
+      if (savedLang && savedLang !== language) {
+          setLanguageState(savedLang);
+      }
+
+      const isRtl = language === 'ar';
+      document.documentElement.dir = isRtl ? 'rtl' : 'ltr';
+      document.documentElement.lang = language;
     };
     initData();
   }, []);
@@ -81,10 +96,12 @@ export const AppProvider = ({ children }: { children?: ReactNode }) => {
     document.documentElement.dir = isRtl ? 'rtl' : 'ltr';
     document.documentElement.lang = language;
     dbService.setSetting('app_lang', language);
+    localStorage.setItem('app_lang', language);
   }, [language]);
 
   const setLanguage = (lang: Language) => {
     setLanguageState(lang);
+    localStorage.setItem('app_lang', lang); // Double save for reliability
   };
 
   const t = (key: keyof typeof translations.en): string => {

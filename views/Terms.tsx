@@ -11,7 +11,7 @@ const Terms = () => {
       <div className="bg-white dark:bg-anilist-gray p-8 md:p-12 rounded-[3rem] border border-gray-100 dark:border-anilist-highlight shadow-2xl space-y-8 text-sm leading-relaxed text-gray-600 dark:text-gray-400">
         <section>
           <h2 className="text-lg font-bold text-gray-800 dark:text-white mb-4 flex items-center gap-2">
-            <span className="w-2 h-6 bg-purple-500 rounded-full"></span>
+            <span className="w-2 h-6 bg-purple-50 rounded-full"></span>
             1. Acceptance of Terms
           </h2>
           <p>
@@ -21,8 +21,8 @@ const Terms = () => {
 
         <section>
           <h2 className="text-lg font-bold text-gray-800 dark:text-white mb-4 flex items-center gap-2">
-            <span className="w-2 h-6 bg-purple-500 rounded-full"></span>
-            2. Usage Rules
+            <span className="w-2 h-6 bg-purple-50 rounded-full"></span>
+            2. {t('usageRules')}
           </h2>
           <p>
             Our tools are meant for the Anilist community. You agree not to:
@@ -36,8 +36,8 @@ const Terms = () => {
 
         <section>
           <h2 className="text-lg font-bold text-gray-800 dark:text-white mb-4 flex items-center gap-2">
-            <span className="w-2 h-6 bg-purple-500 rounded-full"></span>
-            3. Disclaimer
+            <span className="w-2 h-6 bg-purple-50 rounded-full"></span>
+            3. {t('disclaimer')}
           </h2>
           <p>
             Profile Pulse is provided "as is" without warranty of any kind. We are not responsible for any issues arising from the use of our generated markdown or SVGs on external platforms like Anilist.
@@ -46,8 +46,8 @@ const Terms = () => {
 
         <section>
           <h2 className="text-lg font-bold text-gray-800 dark:text-white mb-4 flex items-center gap-2">
-            <span className="w-2 h-6 bg-purple-500 rounded-full"></span>
-            4. Changes to Service
+            <span className="w-2 h-6 bg-purple-50 rounded-full"></span>
+            4. {t('changesToService')}
           </h2>
           <p>
             We reserve the right to modify or discontinue any part of the service at any time. As a free community service, we maintain this project for the benefit of all Anilist users.
@@ -55,7 +55,7 @@ const Terms = () => {
         </section>
 
         <div className="pt-8 border-t border-gray-100 dark:border-gray-800 text-[10px] font-bold uppercase tracking-widest text-gray-400">
-          Last Updated: February 2025
+          {t('lastUpdated')}: February 2025
         </div>
       </div>
     </div>
