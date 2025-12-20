@@ -1,0 +1,38 @@
+import React from 'react';
+import { createRoot } from 'react-dom/client';
+import { AppProvider, useApp } from './context/AppContext';
+import Layout from './components/Layout';
+import MarkdownStudio from './views/MarkdownStudio';
+import Privacy from './views/Privacy';
+import Terms from './views/Terms';
+
+const AppContent = () => {
+  const { currentPage } = useApp();
+
+  const renderView = () => {
+    switch (currentPage) {
+      case 'privacy': return <Privacy />;
+      case 'terms': return <Terms />;
+      default: return <MarkdownStudio />;
+    }
+  };
+
+  const activePage = (currentPage === 'markdown') ? 'markdown' : 'home';
+
+  return (
+    <Layout activePage={activePage as any}>
+      {renderView()}
+    </Layout>
+  );
+};
+
+const App = () => {
+  return (
+    <AppProvider>
+      <AppContent />
+    </AppProvider>
+  );
+};
+
+const root = createRoot(document.getElementById('root')!);
+root.render(<App />);

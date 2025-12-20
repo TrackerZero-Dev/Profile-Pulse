@@ -4,8 +4,8 @@ import { useApp } from '../context/AppContext';
 import { ActivityIcon, ToolIcon } from '../components/Icons';
 import { IS_LOGIN_ENABLED } from '../services/auth';
 
-const ToolCard: React.FC<{ title: string, description: string, status: string, icon: string, disabled?: boolean }> = ({ title, description, status, icon, disabled = true }) => (
-  <div className={`p-6 rounded-[2.5rem] border transition-all duration-300 group animate-scale-in flex flex-col justify-between
+const ToolCard: React.FC<{ title: string, description: string, status: string, icon: string, disabled?: boolean, onClick?: () => void }> = ({ title, description, status, icon, disabled = true, onClick }) => (
+  <div onClick={!disabled ? onClick : undefined} className={`p-6 rounded-[2.5rem] border transition-all duration-300 group animate-scale-in flex flex-col justify-between
     ${disabled ? 'bg-anilist-light-bg dark:bg-anilist-dark border-gray-200 dark:border-anilist-highlight opacity-75 cursor-not-allowed hover:opacity-100' : 'bg-white dark:bg-anilist-gray border-gray-100 dark:border-anilist-highlight hover:shadow-2xl hover:-translate-y-1 cursor-pointer'}
   `}>
     <div>
@@ -74,7 +74,7 @@ const OnboardingStep: React.FC<{ number: string, title: string, desc: string, ic
 );
 
 const Home = () => {
-  const { currentUser, t } = useApp();
+  const { currentUser, t, setCurrentPage } = useApp();
   const [username, setUsername] = useState('');
   const [suggestions, setSuggestions] = useState<AnilistSearchResult[]>([]);
   const [isSearching, setIsSearching] = useState(false);
@@ -185,6 +185,11 @@ const Home = () => {
     'bg-orange-100 text-orange-600 dark:bg-orange-900/30 dark:text-orange-400',
     'bg-pink-100 text-pink-600 dark:bg-pink-900/30 dark:text-pink-400'
   ];
+
+  const navigateTo = (page: any) => {
+      setCurrentPage(page);
+      window.location.href = `/${page === 'home' ? '' : page}`;
+  };
 
   return (
     <div className="flex flex-col items-center w-full relative pulse-bg min-h-full pb-20">
@@ -368,8 +373,8 @@ const Home = () => {
                     </p>
                   </a>
 
+                  <ToolCard title={t('markdownTitle')} description={t('markdownDesc')} status="HOT" icon="✍️" disabled={false} onClick={() => navigateTo('markdown')} />
                   <ToolCard title={t('generateWrapped')} description={t('wrappedDesc')} status={t('soon')} icon="📊" />
-                  <ToolCard title={t('markdownTitle')} description={t('markdownDesc')} status={t('soon')} icon="✍️" />
                 </div>
               </div>
             </div>

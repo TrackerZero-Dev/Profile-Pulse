@@ -224,59 +224,108 @@ const Pulse = () => {
 
   const handleImportFromCode = () => {
     let urlStr = importCode.trim();
-    // Support Markdown: [![Badge](URL)](Link)
     const mdMatch = importCode.match(/!\[.*?\]\((.*?)\)/);
+    const htmlMatch = importCode.match(/src=["'](.*?)["']/);
+    
     if (mdMatch) urlStr = mdMatch[1];
-    else {
-      // Support HTML: <img src="URL" ...>
-      const htmlMatch = importCode.match(/src=["'](.*?)["']/);
-      if (htmlMatch) urlStr = htmlMatch[1];
-    }
+    else if (htmlMatch) urlStr = htmlMatch[1];
 
     try {
       if (!urlStr.startsWith('http')) {
-        // Check if it's just path/params
         urlStr = window.location.origin + (urlStr.startsWith('/') ? '' : '/') + urlStr;
       }
       
       const url = new URL(urlStr);
       const params = url.searchParams;
 
-      const normalizeColor = (c: string | null) => {
-          if (!c) return null;
-          c = decodeURIComponent(c).trim();
+      const p = (key: string) => params.get(key);
+
+      const normalizeColor = (raw: string | null) => {
+          if (!raw) return null;
+          const c = raw.trim();
           if (/^[0-9a-fA-F]{3,8}$/.test(c)) return `#${c}`;
           return c;
       };
+
+      const mapToFullFont = (fontName: string | null) => {
+          if (!fontName) return null;
+          const query = fontName.toLowerCase().replace(/['"]/g, '').trim();
+          const found = FONT_OPTIONS.find(o => o.value.toLowerCase().includes(query) || o.label.toLowerCase().includes(query));
+          return found ? found.value : null;
+      };
+
+      // Function to clean markdown and detect styles
+      const cleanAndDetect = (text: string) => {
+          let cleanText = text;
+          const styles = { bold: false, italic: false, underline: false };
+          
+          if (/\*\*|__/.test(cleanText)) {
+              styles.bold = true;
+              cleanText = cleanText.replace(/\*\*|__/g, '');
+          }
+          if (/\*|_/.test(cleanText)) {
+              styles.italic = true;
+              cleanText = cleanText.replace(/\*|_/g, '');
+          }
+          if (/<u>|<\/u>/.test(cleanText)) {
+              styles.underline = true;
+              cleanText = cleanText.replace(/<u>|<\/u>/g, '');
+          }
+          return { cleanText, styles };
+      };
+
+      const parseShieldsPart = (part: string) => {
+          return decodeURIComponent(part).replace(/--/g, '-').replace(/_/g, ' ');
+      };
       
-      // Shields.io support
+      // Shields.io compatibility (Paths: /badge/<LABEL>-<MESSAGE>-<COLOR>)
       if (url.hostname.includes('shields.io')) {
           const pathParts = url.pathname.split('/');
-          // Format: /badge/<LABEL>-<MESSAGE>-<COLOR>
           if (pathParts[1] === 'badge') {
-              const badgeParts = pathParts[2].split('-');
-              if (badgeParts.length >= 2) {
-                  setLocalLabel(decodeURIComponent(badgeParts[0]).replace(/_/g, ' '));
-                  setStaticMessage(decodeURIComponent(badgeParts[1]).replace(/_/g, ' '));
-                  if (badgeParts[2]) {
-                      const color = normalizeColor(badgeParts[2]);
-                      if (color) setRightColor(color);
+              const badgeContent = pathParts[2];
+              const parts = badgeContent.split('-');
+              if (parts.length >= 2) {
+                  const lblData = cleanAndDetect(parseShieldsPart(parts[0]));
+                  setLocalLabel(lblData.cleanText);
+                  setLeftStyle(prev => ({ ...prev, isBold: lblData.styles.bold, isItalic: lblData.styles.italic, isUnderline: lblData.styles.underline }));
+                  
+                  const msgData = cleanAndDetect(parseShieldsPart(parts[1]));
+                  setStaticMessage(msgData.cleanText);
+                  setRightStyle(prev => ({ ...prev, isBold: msgData.styles.bold, isItalic: msgData.styles.italic, isUnderline: msgData.styles.underline }));
+
+                  if (parts[2]) {
+                      const c = normalizeColor(parts[2]);
+                      if (c) setRightColor(c);
                   }
               }
           }
-          if (params.has('label')) setLocalLabel(params.get('label')!);
-          if (params.has('message')) setStaticMessage(params.get('message')!);
-          if (params.has('color')) {
-              const color = normalizeColor(params.get('color'));
-              if (color) setRightColor(color);
+          if (params.has('label')) {
+              const d = cleanAndDetect(p('label')!);
+              setLocalLabel(d.cleanText);
+              setLeftStyle(prev => ({ ...prev, ...d.styles }));
           }
-          if (params.has('logo')) setIconLS(params.get('logo')!);
+          if (params.has('message')) {
+              const d = cleanAndDetect(p('message')!);
+              setStaticMessage(d.cleanText);
+              setRightStyle(prev => ({ ...prev, ...d.styles }));
+          }
+          const c = normalizeColor(params.get('color'));
+          if (c) setRightColor(c);
+          if (params.has('logo')) setIconLS(p('logo')!);
       }
 
       // Profile Pulse Mapping
-      if (params.has('label')) setLocalLabel(params.get('label')!);
-      if (params.has('message')) setStaticMessage(params.get('message')!);
-      if (params.has('style')) setLocalStyle(params.get('style') as any);
+      if (params.has('label')) {
+          const d = cleanAndDetect(p('label')!);
+          setLocalLabel(d.cleanText);
+          setLeftStyle(prev => ({ ...prev, isBold: params.has('leftBold') ? p('leftBold') === '1' : d.styles.bold }));
+      }
+      if (params.has('message')) {
+          const d = cleanAndDetect(p('message')!);
+          setStaticMessage(d.cleanText);
+          setRightStyle(prev => ({ ...prev, isBold: params.has('rightBold') ? p('rightBold') === '1' : d.styles.bold }));
+      }
+      if (params.has('style')) setLocalStyle(p('style') as any);
       
       const lCol = normalizeColor(params.get('leftColor'));
       if (lCol) setLeftColor(lCol);
@@ -287,35 +336,44 @@ const Pulse = () => {
       const rTCol = normalizeColor(params.get('rightTextColor'));
       if (rTCol) setRightTextColor(rTCol);
 
-      if (params.has('minDigits')) setMinDigits(parseInt(params.get('minDigits')!));
-      if (params.has('renderLeft')) setRenderLeft(params.get('renderLeft') === '1');
-      if (params.has('renderRight')) setRenderRight(params.get('renderRight') === '1');
-      if (params.has('isCycle')) setEnableStaticAnim(params.get('isCycle') === '1');
-      if (params.has('label2')) setStaticLabel2(params.get('label2')!);
-      if (params.has('message2')) setStaticMessage2(params.get('message2')!);
-      if (params.has('anim')) setLocalAnim(params.get('anim') as any);
-      if (params.has('cycleInterval')) setCycleInterval(parseInt(params.get('cycleInterval')!));
-      if (params.has('lIconS')) setIconLS(params.get('lIconS')!);
-      if (params.has('lIconE')) setIconLE(params.get('lIconE')!);
-      if (params.has('rIconS')) setIconRS(params.get('rIconS')!);
-      if (params.has('rIconE')) setIconRE(params.get('rIconE')!);
+      const lFont = mapToFullFont(p('leftFont'));
+      if (lFont) setLeftStyle(prev => ({ ...prev, fontFamily: lFont }));
+      const rFont = mapToFullFont(p('rightFont'));
+      if (rFont) setRightStyle(prev => ({ ...prev, fontFamily: rFont }));
+
+      if (params.has('leftBold')) setLeftStyle(prev => ({ ...prev, isBold: p('leftBold') === '1' }));
+      if (params.has('rightBold')) setRightStyle(prev => ({ ...prev, isBold: p('rightBold') === '1' }));
+      if (params.has('leftItalic')) setLeftStyle(prev => ({ ...prev, isItalic: p('leftItalic') === '1' }));
+      if (params.has('rightItalic')) setRightStyle(prev => ({ ...prev, isItalic: p('rightItalic') === '1' }));
+
+      if (params.has('minDigits')) setMinDigits(parseInt(p('minDigits')!));
+      if (params.has('renderLeft')) setRenderLeft(p('renderLeft') === '1');
+      if (params.has('renderRight')) setRenderRight(p('renderRight') === '1');
+      if (params.has('isCycle')) setEnableStaticAnim(p('isCycle') === '1');
+      if (params.has('label2')) setStaticLabel2(p('label2')!);
+      if (params.has('message2')) setStaticMessage2(p('message2')!);
+      if (params.has('anim')) setLocalAnim(p('anim') as any);
+      if (params.has('cycleInterval')) setCycleInterval(parseInt(p('cycleInterval')!));
+      if (params.has('lIconS')) setIconLS(p('lIconS')!);
+      if (params.has('lIconE')) setIconLE(p('lIconE')!);
+      if (params.has('rIconS')) setIconRS(p('rIconS')!);
+      if (params.has('rIconE')) setIconRE(p('rIconE')!);
       
-      // Dynamic metric check
       if (url.pathname.includes('/api/pulse/') && !url.hostname.includes('shields.io')) {
           setLocalMetric('views');
       }
 
-      showToast('Badge settings imported', 'success');
+      showToast('Settings imported', 'success');
       setIsImportModalOpen(false);
       setImportCode('');
     } catch (e) {
-      showToast('Invalid badge code or URL', 'error');
+      showToast('Invalid badge URL', 'error');
     }
   };
 
   const deleteBadgeDraft = async (id: string, e: React.MouseEvent) => {
       e.stopPropagation();
-      if (confirm('Delete this badge draft?')) {
+      if (confirm('Delete this draft?')) {
           await dbService.deleteBadge(id);
           loadSavedDrafts();
       }
@@ -365,7 +423,7 @@ const Pulse = () => {
         setIconLS(s.icons.leftStart || ''); setIconLE(s.icons.leftEnd || ''); setIconRS(s.icons.rightStart || ''); setIconRE(s.icons.rightEnd || '');
       } else if (type === 'key') {
           localStorage.removeItem('pulse_access_key');
-          showToast('Invalid Access Key or unauthorized', 'error');
+          showToast('Invalid key or unauthorized', 'error');
           setPulseData(null);
       }
     } catch (e) { console.error(e); } finally { setIsLoading(false); }
@@ -499,7 +557,6 @@ const Pulse = () => {
   const url = getIntegrationUrl();
   const snippets = { markdown: `[![Badge](${url})](https://profilepulse-ani.vercel.app)`, html: `<img src="${url}" alt="Badge">`, url: url };
 
-  // Re-categorize drafts for the current viewMode
   const recentStatic = savedDrafts.find(d => d.id === 'recent_static');
   const manualStatic = savedDrafts.filter(d => d.type === 'static' && d.id !== 'recent_static');
   
@@ -533,7 +590,7 @@ const Pulse = () => {
                             <button onClick={handleCreatePulse} className="w-full bg-anilist-blue text-white py-3 rounded-xl font-bold">Create for {currentUser.name}</button> 
                           ) : ( 
                             <div className="space-y-4">
-                                <p className="text-xs text-gray-500 mb-2">{t('loginDisabled')}. You can still create a pulse by manually entering your username below.</p>
+                                <p className="text-xs text-gray-500 mb-2">{t('loginDisabled')}. Enter your Anilist username below.</p>
                                 <form onSubmit={handleCreatePulse} className="space-y-3">
                                     <input type="text" required placeholder="Anilist Username" value={createUsername} onChange={e => setCreateUsername(e.target.value)} className="w-full bg-gray-50 dark:bg-anilist-dark p-3 rounded-xl border border-gray-200 dark:border-gray-700 outline-none focus:border-anilist-blue text-sm" />
                                     <button type="submit" className="w-full bg-anilist-blue text-white py-3 rounded-xl font-bold">Create Pulse</button>
@@ -594,7 +651,6 @@ const Pulse = () => {
                             {isDynamic && <Dropdown label="Display Metric" options={METRIC_OPTIONS} value={localMetric} onChange={v => setLocalMetric(v as any)} />}
                         </div>
 
-                        {/* Segments Configuration */}
                         <div className="space-y-6">
                             {/* LEFT SIDE CONFIG */}
                             <div className="border border-gray-100 dark:border-gray-800 p-5 rounded-2xl space-y-6 bg-gray-50/30 dark:bg-black/5">
@@ -680,7 +736,7 @@ const Pulse = () => {
                                 </div>
                             )}
 
-                            {/* State 2 Configuration (For Cycle/Animated Mode) */}
+                            {/* State 2 Configuration */}
                             {isCycle && (
                                 <div className="border-2 border-dashed border-anilist-blue/30 p-5 rounded-2xl space-y-6 bg-anilist-blue/5 animate-fade-in">
                                     <div className="flex items-center justify-between border-b border-anilist-blue/20 pb-2">
@@ -702,7 +758,7 @@ const Pulse = () => {
                                         </div>
                                     ) : (
                                         <div className="text-xs text-gray-500">
-                                            In Cycle mode, the Hit Counter automatically alternates between <span className="text-anilist-blue font-bold">Views</span> and <span className="text-anilist-blue font-bold">Visitors</span>.
+                                            In Cycle mode, the Hit Counter alternates between <span className="text-anilist-blue font-bold">Views</span> and <span className="text-anilist-blue font-bold">Visitors</span>.
                                         </div>
                                     )}
 
@@ -767,9 +823,7 @@ const Pulse = () => {
                         </p>
                     </div>
 
-                    {/* Categorized Saved Drafts */}
                     <div className="space-y-6">
-                        {/* Ultimate Badges Section - ONLY SHOWN IN STATIC MODE */}
                         {isStatic && (
                             <div className="bg-white dark:bg-anilist-gray p-6 rounded-3xl border border-gray-200 dark:border-anilist-highlight shadow-xl space-y-6 animate-scale-in">
                                 <div className="flex items-center justify-between border-b border-gray-100 dark:border-gray-800 pb-3">
@@ -815,7 +869,6 @@ const Pulse = () => {
                             </div>
                         )}
 
-                        {/* Hit Counters Section - ONLY SHOWN IN DYNAMIC MODE */}
                         {isDynamic && (
                             <div className="bg-white dark:bg-anilist-gray p-6 rounded-3xl border border-gray-200 dark:border-anilist-highlight shadow-xl space-y-6 animate-scale-in">
                                 <div className="flex items-center justify-between border-b border-gray-100 dark:border-gray-800 pb-3">
@@ -865,11 +918,10 @@ const Pulse = () => {
             </div>
         </div>
 
-        {/* Import Modal */}
         <Modal isOpen={isImportModalOpen} onClose={() => { setIsImportModalOpen(false); setImportCode(''); }} title="Import from Code">
             <div className="space-y-4">
                 <p className="text-xs text-gray-500 dark:text-gray-400 leading-relaxed">
-                    Paste a **Markdown** snippet, an **HTML** tag, or a Profile Pulse **URL**. We'll automatically extract the parameters and apply them to the editor.
+                    Paste a **Markdown** snippet, an **HTML** tag, or a Profile Pulse / **Shields.io** URL. We'll extract settings automatically. Supports **percent encoding**.
                 </p>
                 <div className="space-y-2">
                     <label className="block text-[10px] font-black uppercase text-gray-400 tracking-widest">Input Code / URL</label>
@@ -889,11 +941,6 @@ const Pulse = () => {
                     >
                         Import Settings
                     </button>
-                </div>
-                <div className="p-3 bg-blue-50/20 dark:bg-blue-900/5 rounded-xl border border-blue-100/20">
-                    <p className="text-[10px] text-gray-400 text-center">
-                        Also supports basic **Shields.io** badge path imports!
-                    </p>
                 </div>
             </div>
         </Modal>

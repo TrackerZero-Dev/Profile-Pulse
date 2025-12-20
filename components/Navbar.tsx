@@ -4,7 +4,7 @@ import { SunIcon, MoonIcon, MenuIcon, CloseIcon, WorldIcon, SettingsIcon } from 
 import { ANILIST_AUTH_URL, IS_LOGIN_ENABLED } from '../services/auth';
 import { Language } from '../services/translations';
 
-const Navbar = ({ activePage }: { activePage: 'home' | 'pulse' | 'settings' }) => {
+const Navbar = ({ activePage }: { activePage: 'home' | 'pulse' | 'settings' | 'markdown' }) => {
   const { theme, toggleTheme, currentUser, logout, language, setLanguage, t, setCurrentPage, currentPage } = useApp();
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [showLangMenu, setShowLangMenu] = useState(false);
@@ -55,6 +55,7 @@ const Navbar = ({ activePage }: { activePage: 'home' | 'pulse' | 'settings' }) =
       if (page === 'home') window.location.href = '/';
       else if (page === 'pulse') window.location.href = '/pulse';
       else if (page === 'settings') window.location.href = '/settings';
+      else if (page === 'markdown') window.location.href = '/markdown';
       closeMenu();
   };
 
@@ -73,7 +74,7 @@ const Navbar = ({ activePage }: { activePage: 'home' | 'pulse' | 'settings' }) =
           <div className="hidden md:flex items-center gap-6 text-sm font-semibold">
             <button onClick={() => navigateTo('home')} className={`${currentPage === 'home' ? 'text-anilist-blue' : 'text-gray-400 hover:text-gray-600 dark:hover:text-gray-300'} transition-colors`}>{t('home')}</button>
             <button onClick={() => navigateTo('pulse')} className={`${currentPage === 'pulse' ? 'text-anilist-blue' : 'text-gray-400 hover:text-gray-600 dark:hover:text-gray-300'} transition-colors`}>{t('thePulse')}</button>
-            <span className="text-gray-300 dark:text-gray-600 cursor-not-allowed">{t('markdownStudio')}</span>
+            <button onClick={() => navigateTo('markdown')} className={`${currentPage === 'markdown' ? 'text-anilist-blue' : 'text-gray-400 hover:text-gray-600 dark:hover:text-gray-300'} transition-colors`}>{t('markdownStudio')}</button>
             
             <LanguageSwitcher />
 
@@ -114,6 +115,7 @@ const Navbar = ({ activePage }: { activePage: 'home' | 'pulse' | 'settings' }) =
           <div className="md:hidden absolute top-full left-0 w-full bg-anilist-light-card dark:bg-anilist-gray border-b border-gray-200 dark:border-anilist-highlight shadow-lg z-40 flex flex-col animate-fade-in">
             <button onClick={() => navigateTo('home')} className={`p-4 text-left font-bold ${currentPage === 'home' ? 'text-anilist-blue bg-blue-50 dark:bg-blue-900/10' : 'text-gray-700 dark:text-gray-200'}`}>{t('home')}</button>
             <button onClick={() => navigateTo('pulse')} className={`p-4 text-left font-bold ${currentPage === 'pulse' ? 'text-anilist-blue bg-blue-50 dark:bg-blue-900/10' : 'text-gray-700 dark:text-gray-200'}`}>{t('thePulse')}</button>
+            <button onClick={() => navigateTo('markdown')} className={`p-4 text-left font-bold ${currentPage === 'markdown' ? 'text-anilist-blue bg-blue-50 dark:bg-blue-900/10' : 'text-gray-700 dark:text-gray-200'}`}>{t('markdownStudio')}</button>
             <button onClick={() => navigateTo('settings')} className={`p-4 text-left font-bold ${currentPage === 'settings' ? 'text-anilist-blue bg-blue-50 dark:bg-blue-900/10' : 'text-gray-700 dark:text-gray-200'}`}>{t('settings')}</button>
             
              {IS_LOGIN_ENABLED && (
