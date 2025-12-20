@@ -34,7 +34,9 @@ export default async function handler(req: Request) {
       const url = new URL(req.url);
       let user = url.searchParams.get('user');
 
-      const resolveIcons = async (lStart?: string | null, lEnd?: string | null, rStart?: string | null, rEnd?: string | null) => {
+      const resolveIcons = async (
+          lStart?: string | null, lEnd?: string | null, rStart?: string | null, rEnd?: string | null
+      ) => {
           const promises = [
               lStart ? fetchIconSvg(lStart) : Promise.resolve(undefined),
               lEnd ? fetchIconSvg(lEnd) : Promise.resolve(undefined),
@@ -78,7 +80,12 @@ export default async function handler(req: Request) {
             return /^[0-9a-fA-F]{3,8}$/.test(val) ? `#${val}` : val;
         };
 
-        const logos = await resolveIcons(p.get('lIconS'), p.get('lIconE'), p.get('rIconS'), p.get('rIconE'));
+        const lTextColor = parseColor(p.get('leftTextColor'), '#ffffff');
+        const rTextColor = parseColor(p.get('rightTextColor'), '#ffffff');
+
+        const logos = await resolveIcons(
+            p.get('lIconS'), p.get('lIconE'), p.get('rIconS'), p.get('rIconE')
+        );
 
         const svgString = generateBadgeSvg({
             label: parseStr('label', 'Pulse'),
@@ -86,8 +93,8 @@ export default async function handler(req: Request) {
             style: (parseStr('style', 'flat') as 'flat' | 'plastic'),
             leftColor: parseColor(p.get('leftColor'), '#555555'),
             rightColor: parseColor(p.get('rightColor'), '#3db4f2'),
-            leftTextColor: parseColor(p.get('leftTextColor'), '#ffffff'),
-            rightTextColor: parseColor(p.get('rightTextColor'), '#ffffff'),
+            leftTextColor: lTextColor,
+            rightTextColor: rTextColor,
             minDigits: parseInt(p.get('minDigits') || '0'),
             leftStyle: {
                 fontFamily: cleanFont(parseStr('leftFont', 'Verdana')),
@@ -158,7 +165,10 @@ export default async function handler(req: Request) {
       }
       await supabase.from('pulses').update(updatePayload).eq('username', user);
 
-      const logos = await resolveIcons(pulseData.left_icon_start, pulseData.left_icon_end, pulseData.right_icon_start, pulseData.right_icon_end);
+      const logos = await resolveIcons(
+          pulseData.left_icon_start, pulseData.left_icon_end, pulseData.right_icon_start, pulseData.right_icon_end
+      );
+      
       const isCycle = pulseData.display_metric === 'cycle';
 
       const svgString = generateBadgeSvg({

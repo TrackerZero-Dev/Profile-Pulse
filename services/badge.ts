@@ -131,24 +131,26 @@ const generateFontCss = (fonts: string[]) => {
     return Array.from(imports).map(url => `@import url('${url}');`).join('\n');
 };
 
-const formatIcon = (svgContent: string | undefined, x: number, y: number) => {
+const formatIcon = (svgContent: string | undefined, x: number, y: number, color: string) => {
     if (!svgContent) return '';
     
-    // Remove XML declaration and Doctype
-    let cleanSvg = svgContent
-        .replace(/<\?xml.*?>/gi, '')
-        .replace(/<!DOCTYPE.*?>/gi, '')
-        .trim();
-
-    // Remove existing width and height to prevent override conflicts
-    cleanSvg = cleanSvg.replace(/\s(width|height)="[^"]*"/gi, '');
-
+    // Extract inner SVG content without complex regex
+    const startIdx = svgContent.indexOf('>');
+    const endIdx = svgContent.lastIndexOf('</svg>');
+    
+    if (startIdx === -1 || endIdx === -1) return '';
+    
+    let innerContent = svgContent.substring(startIdx + 1, endIdx);
+    
+    // Minimal regex to strip existing fill attributes so we can override via group
+    // This allows the icon to take the 'fill' color defined in the parent <g>
+    innerContent = innerContent.replace(/fill="[^"]*"/gi, '');
+    
     const iconSize = 14;
+    const baseSize = 24; // SimpleIcons standard
+    const scale = iconSize / baseSize;
 
-    // Inject x, y, width, height into the root svg tag
-    // We expect the string to start with <svg ... >
-    // We add our attributes right after <svg
-    return cleanSvg.replace(/<svg/i, `<svg x="${x}" y="${y}" width="${iconSize}" height="${iconSize}"`);
+    return `<g transform="translate(${x}, ${y}) scale(${scale})" fill="${color}">${innerContent}</g>`;
 };
 
 export const generateBadgeSvg = (config: BadgeConfig): string => {
@@ -233,22 +235,22 @@ export const generateBadgeSvg = (config: BadgeConfig): string => {
     if (renderLeft) {
         let cursorX = paddingX; 
         if (logos?.leftStart) {
-            group += formatIcon(logos.leftStart, cursorX, logoY);
+            group += formatIcon(logos.leftStart, cursorX, logoY, lTxt);
             cursorX += (iconSize + iconPadding);
         }
         group += getTextElement(lbl, cursorX + (s.leftTextWidth / 2), leftStyle, lTxt);
         cursorX += s.leftTextWidth;
-        if (logos?.leftEnd) group += formatIcon(logos.leftEnd, cursorX + iconPadding, logoY);
+        if (logos?.leftEnd) group += formatIcon(logos.leftEnd, cursorX + iconPadding, logoY, lTxt);
     }
     if (renderRight) {
         let cursorX = labelWidth + paddingX; 
         if (logos?.rightStart) {
-            group += formatIcon(logos.rightStart, cursorX, logoY);
+            group += formatIcon(logos.rightStart, cursorX, logoY, rTxt);
             cursorX += (iconSize + iconPadding);
         }
         group += getTextElement(val, cursorX + (s.rightTextWidth / 2), rightStyle, rTxt);
         cursorX += s.rightTextWidth;
-        if (logos?.rightEnd) group += formatIcon(logos.rightEnd, cursorX + iconPadding, logoY);
+        if (logos?.rightEnd) group += formatIcon(logos.rightEnd, cursorX + iconPadding, logoY, rTxt);
     }
     group += `</g>`;
     return group;

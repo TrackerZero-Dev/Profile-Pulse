@@ -49,8 +49,6 @@ const IconInput: React.FC<IconInputProps> = ({ label, value, onChange }) => {
 
     const filterSuggestions = (val: string) => {
         const lowerVal = val.toLowerCase();
-        // If empty, show first 20 popular/random icons, or nothing. 
-        // Let's show filtered list if val exists, else nothing to avoid huge list spam.
         if (!val) {
              setSuggestions([]); 
              return;
@@ -59,7 +57,6 @@ const IconInput: React.FC<IconInputProps> = ({ label, value, onChange }) => {
         const filtered = allIcons
             .filter(i => i.title.toLowerCase().includes(lowerVal) || i.slug.includes(lowerVal))
             .sort((a, b) => {
-                 // Sort exact matches to top
                  const aExact = a.slug === lowerVal || a.title.toLowerCase() === lowerVal;
                  const bExact = b.slug === lowerVal || b.title.toLowerCase() === lowerVal;
                  if (aExact && !bExact) return -1;
@@ -76,7 +73,6 @@ const IconInput: React.FC<IconInputProps> = ({ label, value, onChange }) => {
     };
 
     return (
-        // Dynamic Z-Index: When open, lift to z-50 to overlap siblings
         <div className={`w-full relative ${isOpen ? 'z-50' : 'z-20'}`} ref={containerRef}>
             <label className="block text-xs font-bold text-gray-400 mb-1 uppercase">{label}</label>
             <div className="flex gap-2 relative">
@@ -89,11 +85,11 @@ const IconInput: React.FC<IconInputProps> = ({ label, value, onChange }) => {
                     className="w-full bg-gray-50 dark:bg-anilist-dark border border-gray-300 dark:border-gray-700 rounded-lg p-2 text-xs text-gray-900 dark:text-white focus:outline-none focus:border-anilist-blue transition-colors placeholder-gray-400"
                 />
                  {value && !imgError && (
-                    <div className="absolute right-2 top-1/2 -translate-y-1/2 w-4 h-4 pointer-events-none">
+                    <div className="absolute right-2 top-1/2 -translate-y-1/2 w-5 h-5 pointer-events-none p-0.5 bg-white rounded-md shadow-sm border border-gray-100 flex items-center justify-center">
                        <img 
                            src={`https://cdn.simpleicons.org/${value.toLowerCase()}`} 
                            alt="" 
-                           className="w-full h-full opacity-70 dark:invert" 
+                           className="w-full h-full object-contain" 
                            onError={() => setImgError(true)} 
                         />
                     </div>
@@ -108,14 +104,16 @@ const IconInput: React.FC<IconInputProps> = ({ label, value, onChange }) => {
                             onClick={() => handleSelect(icon.slug)}
                             className="w-full text-left px-3 py-2 text-xs hover:bg-gray-100 dark:hover:bg-anilist-highlight transition-colors flex items-center gap-3 border-b border-gray-100 dark:border-gray-800 last:border-0"
                         >
-                            <img 
-                                src={`https://cdn.simpleicons.org/${icon.slug}`} 
-                                className="w-4 h-4 dark:invert" 
-                                alt="" 
-                                onError={(e) => e.currentTarget.style.opacity = '0'}
-                            />
-                            <span className="text-gray-700 dark:text-gray-200 truncate">{icon.title}</span>
-                            <span className="text-gray-400 ml-auto text-[10px] opacity-50">{icon.slug}</span>
+                            <div className="w-5 h-5 p-0.5 bg-white rounded-md shadow-sm border border-gray-100 flex items-center justify-center flex-shrink-0">
+                                <img 
+                                    src={`https://cdn.simpleicons.org/${icon.slug}`} 
+                                    className="w-full h-full object-contain" 
+                                    alt="" 
+                                    onError={(e) => e.currentTarget.style.opacity = '0'}
+                                />
+                            </div>
+                            <span className="text-gray-700 dark:text-gray-200 truncate font-medium">{icon.title}</span>
+                            <span className="text-gray-400 ml-auto text-[9px] opacity-50 font-mono">{icon.slug}</span>
                         </button>
                     ))}
                 </div>
