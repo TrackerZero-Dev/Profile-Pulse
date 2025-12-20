@@ -382,10 +382,10 @@ const Pulse = () => {
     const loadIcons = async () => {
         try {
           const [ls, le, rs, re] = await Promise.all([
-              iconLS ? fetchIconSvg(iconLS) : Promise.resolve(null),
-              iconLE ? fetchIconSvg(iconLE) : Promise.resolve(null),
-              iconRS ? fetchIconSvg(iconRS) : Promise.resolve(null),
-              iconRE ? fetchIconSvg(iconRE) : Promise.resolve(null),
+              iconLS ? fetchIconSvg(iconLS, leftTextColor) : Promise.resolve(null),
+              iconLE ? fetchIconSvg(iconLE, leftTextColor) : Promise.resolve(null),
+              iconRS ? fetchIconSvg(iconRS, rightTextColor) : Promise.resolve(null),
+              iconRE ? fetchIconSvg(iconRE, rightTextColor) : Promise.resolve(null),
           ]);
           if (active) {
             setIconSvgs({ 
@@ -403,7 +403,7 @@ const Pulse = () => {
     // Slight debounce for performance
     const timeoutId = setTimeout(loadIcons, 300);
     return () => { active = false; clearTimeout(timeoutId); };
-  }, [iconLS, iconLE, iconRS, iconRE]);
+  }, [iconLS, iconLE, iconRS, iconRE, leftTextColor, rightTextColor]);
 
   useEffect(() => {
     if (isLoadingUser) return;
@@ -649,7 +649,7 @@ const Pulse = () => {
                                <button key={th.name} onClick={() => applyTheme(th)} title={th.name} className="aspect-video w-full rounded-lg overflow-hidden border border-gray-200 dark:border-gray-700 hover:scale-105 transition-transform relative group">
                                   <div className="absolute inset-0 flex"><div className="w-1/2 h-full" style={{ backgroundColor: th.lBg }}></div><div className="w-1/2 h-full" style={{ backgroundColor: th.rBg }}></div></div>
                                   <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center scale-75"><CheckIcon /></div>
-                               </button>
+                                </button>
                            ))}
                         </div>
                     </div>

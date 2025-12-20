@@ -29,6 +29,32 @@ const slugify = (title: string): string => {
         .replace(/[^a-z0-9]/g, '');
 };
 
+const rgbToHex = (r: number, g: number, b: number) => {
+  return ((1 << 24) + (r << 16) + (g << 8) + b).toString(16).slice(1);
+};
+
+const normalizeColorForCdn = (color: string): string => {
+  if (!color) return 'default';
+  if (color === 'transparent') return 'default'; // CDN doesn't support transparent, fallback to brand color
+  
+  const c = color.trim().toLowerCase();
+  
+  // Handle Hex
+  if (c.startsWith('#')) return c.replace('#', '');
+  
+  // Handle RGB/RGBA
+  const rgbMatch = c.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/);
+  if (rgbMatch) {
+    const r = parseInt(rgbMatch[1]);
+    const g = parseInt(rgbMatch[2]);
+    const b = parseInt(rgbMatch[3]);
+    return rgbToHex(r, g, b);
+  }
+
+  // Handle Named Colors (CDN supports most, pass through)
+  return color;
+};
+
 export const fetchIconList = async (): Promise<SimpleIcon[]> => {
     if (iconCache) return iconCache;
     try {
@@ -55,11 +81,12 @@ export const fetchIconList = async (): Promise<SimpleIcon[]> => {
     }
 };
 
-export const fetchIconSvg = async (slug: string, color: string = 'black'): Promise<string | null> => {
+export const fetchIconSvg = async (slug: string, color: string = 'default'): Promise<string | null> => {
   if (!slug) return null;
   
-  const cleanSlug = slug.toLowerCase().replace(/[^a-z0-9+]/g, '');
-  const cleanColor = color.replace('#', '');
+  // Clean slug but allow valid SimpleIcons characters
+  const cleanSlug = encodeURIComponent(slug.toLowerCase());
+  const cleanColor = normalizeColorForCdn(color);
   
   try {
     const url = `${ICON_BASE_URL}/${cleanSlug}/${cleanColor}`;
