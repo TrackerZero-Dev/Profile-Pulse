@@ -12,6 +12,9 @@ export interface AnilistUser {
   };
   bannerImage: string | null;
   siteUrl: string;
+  mediaListOptions: {
+    scoreFormat: 'POINT_100' | 'POINT_10_DECIMAL' | 'POINT_10' | 'POINT_5' | 'POINT_3';
+  };
   statistics: {
     anime: {
       count: number;
@@ -81,6 +84,9 @@ query ($name: String) {
     }
     bannerImage
     siteUrl
+    mediaListOptions {
+      scoreFormat
+    }
     favourites {
       anime (page: 1, perPage: 6) {
         nodes {

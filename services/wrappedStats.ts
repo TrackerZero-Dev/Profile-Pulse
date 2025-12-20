@@ -7,14 +7,16 @@ export interface WrappedStats {
     totalMinutes: number;
     totalDays: string;
     avgScore: number;
+    userScoreFormat: string;
     topGenres: { name: string; count: number; percentage: number }[];
     topStudios: { name: string; count: number }[];
+    topFormats: { name: string; count: number }[];
     topAnime: MediaListEntry | null;
     scoreDistribution: Record<number, number>;
     personaTitle: string;
 }
 
-export const processStats = (entries: MediaListEntry[], year: number | 'all'): WrappedStats => {
+export const processStats = (entries: MediaListEntry[], year: number | 'all', scoreFormat: string = 'POINT_100'): WrappedStats => {
     let filtered = entries;
     if (year !== 'all') {
         filtered = entries.filter(e => e.completedAt.year === year);
@@ -27,26 +29,45 @@ export const processStats = (entries: MediaListEntry[], year: number | 'all'): W
     let scoreCount = 0;
     const genreMap: Record<string, number> = {};
     const studioMap: Record<string, number> = {};
-    const scoreDist: Record<number, number> = { 1:0, 2:0, 3:0, 4:0, 5:0, 6:0, 7:0, 8:0, 9:0, 10:0 };
+    const formatMap: Record<string, number> = {};
+    
+    // Normalize graph to 10 buckets (1-10) regardless of scoring format
+    // Initialize buckets
+    const scoreDist: Record<number, number> = {};
+    for(let i=1; i<=10; i++) scoreDist[i] = 0;
     
     let bestAnime: MediaListEntry | null = null;
 
     filtered.forEach(entry => {
         totalEpisodes += entry.media.episodes || 0;
-        totalMinutes += (entry.media.duration || 24) * (entry.media.episodes || 1); // Default 24min if null
+        totalMinutes += (entry.media.duration || 24) * (entry.media.episodes || 1); 
         
         if (entry.score > 0) {
             totalScore += entry.score;
             scoreCount++;
-            const bucket = Math.floor(entry.score); // Assuming 10 point scale or 100 point scale normalized? Anilist sends user pref format. 
-            // If API returns 100 scale, standard query usually returns it in format requested or raw?
-            // Usually returns user preferred format. Let's assume standard 10 or 100.
-            // Actually, for simplicity in visual, let's treat anything > 10 as 100 scale and bucket by 10s.
-            let s = entry.score;
-            if (s > 10) s = Math.round(s / 10);
-            if (s === 0) s = 1;
-            if (s > 10) s = 10;
-            scoreDist[s] = (scoreDist[s] || 0) + 1;
+            
+            // Bucket Logic
+            let bucket = 0;
+            const s = entry.score;
+
+            if (scoreFormat === 'POINT_100') {
+                bucket = Math.round(s / 10);
+                if (bucket === 0 && s > 0) bucket = 1;
+            } else if (scoreFormat === 'POINT_10_DECIMAL' || scoreFormat === 'POINT_10') {
+                bucket = Math.floor(s);
+            } else if (scoreFormat === 'POINT_5') {
+                bucket = Math.round(s * 2); 
+            } else if (scoreFormat === 'POINT_3') {
+                // 1=:(, 2=:|, 3=:)
+                if (s === 1) bucket = 2; // bad -> low
+                else if (s === 2) bucket = 5; // mid
+                else if (s === 3) bucket = 9; // good
+            }
+
+            if (bucket < 1) bucket = 1;
+            if (bucket > 10) bucket = 10;
+            
+            scoreDist[bucket] = (scoreDist[bucket] || 0) + 1;
         }
 
         entry.media.genres.forEach(g => {
@@ -56,6 +77,10 @@ export const processStats = (entries: MediaListEntry[], year: number | 'all'): W
         entry.media.studios.nodes.forEach(s => {
             studioMap[s.name] = (studioMap[s.name] || 0) + 1;
         });
+
+        if (entry.media.format) {
+            formatMap[entry.media.format] = (formatMap[entry.media.format] || 0) + 1;
+        }
 
         if (!bestAnime || entry.score > bestAnime.score) {
             bestAnime = entry;
@@ -69,7 +94,7 @@ export const processStats = (entries: MediaListEntry[], year: number | 'all'): W
         .map(([name, count]) => ({
             name,
             count,
-            percentage: Math.round((count / totalAnime) * 100)
+            percentage: totalAnime > 0 ? Math.round((count / totalAnime) * 100) : 0
         }));
 
     // Top Studios
@@ -78,11 +103,18 @@ export const processStats = (entries: MediaListEntry[], year: number | 'all'): W
         .slice(0, 3)
         .map(([name, count]) => ({ name, count }));
 
+    // Top Formats
+    const topFormats = Object.entries(formatMap)
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, 3)
+        .map(([name, count]) => ({ name, count }));
+
     // Persona Logic
     let personaTitle = "The Anime Fan";
     const mainGenre = topGenres[0]?.name;
     
-    if (totalAnime > 100) personaTitle = "The Binge Machine";
+    if (totalAnime > 100 && year !== 'all') personaTitle = "The Binge Machine";
+    else if (totalAnime > 500) personaTitle = "The Otaku Legend";
     else if (mainGenre === 'Action') personaTitle = "The Adrenaline Junkie";
     else if (mainGenre === 'Romance') personaTitle = "The Hopeless Romantic";
     else if (mainGenre === 'Fantasy') personaTitle = "The Isekai Traveler";
@@ -95,14 +127,22 @@ export const processStats = (entries: MediaListEntry[], year: number | 'all'): W
     else if (mainGenre === 'Psychological') personaTitle = "The Mind Gamer";
     else if (mainGenre === 'Sports') personaTitle = "The MVP";
 
+    // Average Score Formatted
+    let avg = 0;
+    if (scoreCount > 0) {
+        avg = parseFloat((totalScore / scoreCount).toFixed(1));
+    }
+
     return {
         totalAnime,
         totalEpisodes,
         totalMinutes,
         totalDays: (totalMinutes / 1440).toFixed(1),
-        avgScore: scoreCount > 0 ? parseFloat((totalScore / scoreCount).toFixed(1)) : 0,
+        avgScore: avg,
+        userScoreFormat: scoreFormat,
         topGenres,
         topStudios,
+        topFormats,
         topAnime: bestAnime,
         scoreDistribution: scoreDist,
         personaTitle
