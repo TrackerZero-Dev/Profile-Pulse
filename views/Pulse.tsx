@@ -3,7 +3,7 @@ import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { supabase, PulseData, mapRowToPulseData, DB_Pulse, TextStyleConfig } from '../services/supabase';
 import { IS_LOGIN_ENABLED } from '../services/auth';
 import { generateBadgeSvg } from '../services/badge';
-import { fetchIconSvg } from '../services/icons';
+import { fetchIconSvg, resolveSlug } from '../services/icons';
 import { useApp } from '../context/AppContext';
 import { dbService, SavedBadge } from '../services/db';
 import { CheckIcon, CopyIcon, BoldIcon, ItalicIcon, UnderlineIcon, StrikethroughIcon, ActivityIcon, TrashIcon } from '../components/Icons';
@@ -346,10 +346,10 @@ const Pulse = () => {
     const loadIcons = async () => {
         try {
           const [ls, le, rs, re] = await Promise.all([
-              iconLS ? fetchIconSvg(iconLS) : Promise.resolve(null),
-              iconLE ? fetchIconSvg(iconLE) : Promise.resolve(null),
-              iconRS ? fetchIconSvg(iconRS) : Promise.resolve(null),
-              iconRE ? fetchIconSvg(iconRE) : Promise.resolve(null),
+              iconLS ? fetchIconSvg(resolveSlug(iconLS)) : Promise.resolve(null),
+              iconLE ? fetchIconSvg(resolveSlug(iconLE)) : Promise.resolve(null),
+              iconRS ? fetchIconSvg(resolveSlug(iconRS)) : Promise.resolve(null),
+              iconRE ? fetchIconSvg(resolveSlug(iconRE)) : Promise.resolve(null),
           ]);
           if (active) {
             setIconSvgs({ 

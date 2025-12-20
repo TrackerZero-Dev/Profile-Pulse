@@ -1,3 +1,4 @@
+
 // services/badge.ts
 import { FONT_DATA, FONT_DATA_BOLD } from './fontData';
 
@@ -134,20 +135,21 @@ const generateFontCss = (fonts: string[]) => {
 const formatIcon = (svgContent: string | undefined, x: number, y: number, color: string) => {
     if (!svgContent) return '';
     
-    // Extract inner SVG content without complex regex
-    const startIdx = svgContent.indexOf('>');
-    const endIdx = svgContent.lastIndexOf('</svg>');
+    // Find the opening <svg> tag and anything after it until </svg>
+    // This regex looks for <svg [attributes]> then captures everything inside (...) until </svg>
+    const contentMatch = svgContent.match(/<svg[^>]*>([\s\S]*?)<\/svg>/i);
     
-    if (startIdx === -1 || endIdx === -1) return '';
+    if (!contentMatch) return '';
     
-    let innerContent = svgContent.substring(startIdx + 1, endIdx);
+    let innerContent = contentMatch[1];
     
-    // Minimal regex to strip existing fill attributes so we can override via group
-    // This allows the icon to take the 'fill' color defined in the parent <g>
-    innerContent = innerContent.replace(/fill="[^"]*"/gi, '');
+    // Strip fill attributes so we can recolor via the parent group
+    // Handles fill="red", fill='red', style="fill: red"
+    innerContent = innerContent.replace(/fill\s*=\s*['"][^'"]*['"]/gi, '');
+    innerContent = innerContent.replace(/style\s*=\s*['"][^'"]*fill:[^;]*;?[^'"]*['"]/gi, '');
     
     const iconSize = 14;
-    const baseSize = 24; // SimpleIcons standard
+    const baseSize = 24; 
     const scale = iconSize / baseSize;
 
     return `<g transform="translate(${x}, ${y}) scale(${scale})" fill="${color}">${innerContent}</g>`;
