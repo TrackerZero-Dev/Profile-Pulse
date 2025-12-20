@@ -1,10 +1,12 @@
+
 // services/db.ts
 
 const DB_NAME = 'ProfilePulseDB';
-const DB_VERSION = 1;
+const DB_VERSION = 2; // Increment version for new store
 const STORES = {
   SETTINGS: 'settings',
-  BADGES: 'badges'
+  BADGES: 'badges',
+  ICONS: 'icons'
 };
 
 export interface SavedBadge {
@@ -26,6 +28,9 @@ const openDB = (): Promise<IDBDatabase> => {
       }
       if (!db.objectStoreNames.contains(STORES.BADGES)) {
         db.createObjectStore(STORES.BADGES, { keyPath: 'id' });
+      }
+      if (!db.objectStoreNames.contains(STORES.ICONS)) {
+        db.createObjectStore(STORES.ICONS);
       }
     };
 
@@ -54,6 +59,29 @@ export const dbService = {
       const request = store.put(value, key);
       request.onsuccess = () => resolve();
       request.onerror = () => reject(request.error);
+    });
+  },
+
+  // Icon Cache Methods using IndexedDB
+  async getIconCache(): Promise<any | undefined> {
+    const db = await openDB();
+    return new Promise((resolve) => {
+      const transaction = db.transaction(STORES.ICONS, 'readonly');
+      const store = transaction.objectStore(STORES.ICONS);
+      const request = store.get('metadata');
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => resolve(undefined);
+    });
+  },
+
+  async setIconCache(data: any): Promise<void> {
+    const db = await openDB();
+    return new Promise((resolve) => {
+      const transaction = db.transaction(STORES.ICONS, 'readwrite');
+      const store = transaction.objectStore(STORES.ICONS);
+      const request = store.put({ data, timestamp: Date.now() }, 'metadata');
+      request.onsuccess = () => resolve();
+      request.onerror = () => resolve();
     });
   },
 
@@ -92,9 +120,10 @@ export const dbService = {
 
   async clearAll(): Promise<void> {
     const db = await openDB();
-    const transaction = db.transaction([STORES.SETTINGS, STORES.BADGES], 'readwrite');
+    const transaction = db.transaction([STORES.SETTINGS, STORES.BADGES, STORES.ICONS], 'readwrite');
     transaction.objectStore(STORES.SETTINGS).clear();
     transaction.objectStore(STORES.BADGES).clear();
+    transaction.objectStore(STORES.ICONS).clear();
   },
 
   async exportData(): Promise<string> {
@@ -104,8 +133,6 @@ export const dbService = {
     const settingsStore = transaction.objectStore(STORES.SETTINGS);
     const badgesStore = transaction.objectStore(STORES.BADGES);
 
-    // IndexedDB get all for settings is tricky because it's key-value but no getAllKeys easily for specific data types
-    // We'll just collect common keys
     const commonKeys = ['theme', 'app_zoom', 'app_lang'];
     const settings: Record<string, any> = {};
     for (const key of commonKeys) {
@@ -163,7 +190,6 @@ export const dbService = {
             const cursor = event.target.result;
             if (cursor) {
                 const badge: SavedBadge = cursor.value;
-                // Don't prune auto-saved "recent" records, only manual ones with timestamp logic
                 if (!badge.id.startsWith('recent_') && badge.updatedAt < cutoff) {
                     cursor.delete();
                     count++;

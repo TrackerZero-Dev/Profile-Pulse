@@ -1,13 +1,9 @@
 
 // services/icons.ts
+import { dbService } from './db';
 
-// Primary and Backup sources for the icon metadata
-const DATA_URLS = [
-    'https://raw.githubusercontent.com/simple-icons/simple-icons/develop/_data/simple-icons.json',
-    'https://cdn.jsdelivr.net/gh/simple-icons/simple-icons@develop/_data/simple-icons.json'
-];
-
-const ICON_BASE_URL = 'https://cdn.simpleicons.org';
+const DATA_URL = 'https://cdn.jsdelivr.net/npm/simple-icons@latest/_data/simple-icons.json';
+const ICON_BASE_URL = 'https://cdn.jsdelivr.net/npm/simple-icons@latest/icons';
 
 export interface SimpleIcon {
   title: string;
@@ -15,41 +11,9 @@ export interface SimpleIcon {
   hex: string;
 }
 
-// Expanded fallback list to ensure usability even if external fetch fails completely
-const FALLBACK_ICONS: SimpleIcon[] = [
-    { title: "Anilist", slug: "anilist", hex: "02A9FF" },
-    { title: "GitHub", slug: "github", hex: "181717" },
-    { title: "X", slug: "x", hex: "000000" },
-    { title: "Discord", slug: "discord", hex: "5865F2" },
-    { title: "YouTube", slug: "youtube", hex: "FF0000" },
-    { title: "Twitch", slug: "twitch", hex: "9146FF" },
-    { title: "React", slug: "react", hex: "61DAFB" },
-    { title: "TypeScript", slug: "typescript", hex: "3178C6" },
-    { title: "JavaScript", slug: "javascript", hex: "F7DF1E" },
-    { title: "Vercel", slug: "vercel", hex: "000000" },
-    { title: "Supabase", slug: "supabase", hex: "3ECF8E" },
-    { title: "Node.js", slug: "nodedotjs", hex: "339933" },
-    { title: "MyAnimeList", slug: "myanimelist", hex: "2E51A2" },
-    { title: "Spotify", slug: "spotify", hex: "1DB954" },
-    { title: "Steam", slug: "steam", hex: "000000" },
-    { title: "Ko-fi", slug: "kofi", hex: "FF5E5B" },
-    { title: "Patreon", slug: "patreon", hex: "FF424D" },
-    { title: "Instagram", slug: "instagram", hex: "E4405F" },
-    { title: "Reddit", slug: "reddit", hex: "FF4500" },
-    { title: "Gmail", slug: "gmail", hex: "EA4335" },
-    { title: "Bluesky", slug: "bluesky", hex: "0285FF" },
-    { title: "Netflix", slug: "netflix", hex: "E50914" },
-    { title: "Crunchyroll", slug: "crunchyroll", hex: "F47521" },
-    { title: "Prime Video", slug: "primevideo", hex: "00A8E1" },
-    { title: "Hulu", slug: "hulu", hex: "1CE783" },
-    { title: "HBO Max", slug: "hbomax", hex: "380085" },
-    { title: "Disney+", slug: "disneyplus", hex: "113CCF" }
-];
-
-let iconListCache: SimpleIcon[] = [...FALLBACK_ICONS];
+let iconListCache: SimpleIcon[] = [];
 const svgContentCache = new Map<string, string>();
 
-// Helper to match Simple Icons slugification rules
 const slugify = (title: string): string => {
     return title.toLowerCase()
         .replace(/\+/g, 'plus')
@@ -69,64 +33,41 @@ const slugify = (title: string): string => {
         .replace(/[^a-z0-9]/g, '');
 };
 
-const CACHE_KEY = 'simple_icons_cache_v3';
-
 export const fetchIconList = async (): Promise<SimpleIcon[]> => {
+    if (iconListCache.length > 0) return iconListCache;
+
     try {
-        const local = localStorage.getItem(CACHE_KEY);
-        if (local) {
-            const parsed = JSON.parse(local);
-            const isValidTime = Date.now() - parsed.timestamp < 1000 * 60 * 60 * 24 * 7;
-            if (isValidTime && parsed.data && parsed.data.length > 500) {
-                iconListCache = parsed.data;
-                return iconListCache;
-            }
+        const cached = await dbService.getIconCache();
+        if (cached && Date.now() - cached.timestamp < 1000 * 60 * 60 * 24 * 7) {
+            iconListCache = cached.data;
+            return iconListCache;
         }
     } catch (e) {}
 
-    for (const url of DATA_URLS) {
-        try {
-            const res = await fetch(url);
-            if (!res.ok) continue;
-            
-            const rawData = await res.json();
-            // Official simple-icons.json has an "icons" property which is the array
-            const iconsArray = Array.isArray(rawData) ? rawData : (rawData.icons || []);
-            
-            if (!Array.isArray(iconsArray) || iconsArray.length === 0) continue;
+    try {
+        const res = await fetch(DATA_URL);
+        if (!res.ok) throw new Error('Failed to fetch icon metadata');
+        
+        const rawData = await res.json();
+        const iconsArray = rawData.icons || [];
+        
+        iconListCache = iconsArray.map((i: any) => ({
+            title: i.title,
+            slug: i.slug || slugify(i.title), 
+            hex: i.hex
+        }));
 
-            const freshList = iconsArray.map((i: any) => ({
-                title: i.title,
-                slug: i.slug || slugify(i.title), 
-                hex: i.hex
-            }));
-
-            if (freshList.length < 500) continue;
-
-            iconListCache = freshList;
-
-            try {
-                localStorage.setItem(CACHE_KEY, JSON.stringify({
-                    data: iconListCache,
-                    timestamp: Date.now()
-                }));
-            } catch (e) {}
-
-            return iconListCache;
-        } catch (err) {
-            console.warn(`Failed to fetch icons from ${url}`, err);
-        }
+        await dbService.setIconCache(iconListCache);
+        return iconListCache;
+    } catch (err) {
+        console.error('Icon metadata fetch error:', err);
+        return iconListCache;
     }
-
-    if (iconListCache.length <= FALLBACK_ICONS.length) {
-        iconListCache = [...FALLBACK_ICONS];
-    }
-    return iconListCache;
 };
 
 export const resolveSlug = (query: string): string => {
     if (!query) return '';
-    const lower = query.toLowerCase();
+    const lower = query.toLowerCase().trim();
     const exactMatch = iconListCache.find(i => i.slug === lower || i.title.toLowerCase() === lower);
     return exactMatch ? exactMatch.slug : slugify(query);
 };
@@ -135,9 +76,9 @@ export const fetchIconSvg = async (slug: string): Promise<string | null> => {
   if (!slug) return null;
   if (svgContentCache.has(slug)) return svgContentCache.get(slug)!;
 
-  const cleanSlug = encodeURIComponent(slug.toLowerCase());
+  const cleanSlug = encodeURIComponent(slug.toLowerCase().trim());
   try {
-    const url = `${ICON_BASE_URL}/${cleanSlug}`;
+    const url = `${ICON_BASE_URL}/${cleanSlug}.svg`;
     const response = await fetch(url);
     if (!response.ok) return null;
     const text = await response.text();
