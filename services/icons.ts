@@ -38,7 +38,8 @@ export const fetchIconList = async (): Promise<SimpleIcon[]> => {
 
     try {
         const cached = await dbService.getIconCache();
-        if (cached && Date.now() - cached.timestamp < 1000 * 60 * 60 * 24 * 7) {
+        // Valid for 7 days
+        if (cached && Date.now() - cached.timestamp < 1000 * 60 * 60 * 24 * 7 && cached.data && cached.data.length > 0) {
             iconListCache = cached.data;
             return iconListCache;
         }
@@ -68,6 +69,7 @@ export const fetchIconList = async (): Promise<SimpleIcon[]> => {
 export const resolveSlug = (query: string): string => {
     if (!query) return '';
     const lower = query.toLowerCase().trim();
+    // Try exact slug or exact title match
     const exactMatch = iconListCache.find(i => i.slug === lower || i.title.toLowerCase() === lower);
     return exactMatch ? exactMatch.slug : slugify(query);
 };
