@@ -1,3 +1,4 @@
+
 import React, { useState } from 'react';
 import { useApp } from '../context/AppContext';
 import { SunIcon, MoonIcon, MenuIcon, CloseIcon, WorldIcon, SettingsIcon } from './Icons';
@@ -56,6 +57,7 @@ const Navbar = ({ activePage }: { activePage: 'home' | 'pulse' | 'settings' | 'm
       else if (page === 'pulse') window.location.href = '/pulse';
       else if (page === 'settings') window.location.href = '/settings';
       else if (page === 'markdown') window.location.href = '/markdown';
+      else if (page === 'wrapped') window.location.href = '/wrapped';
       closeMenu();
   };
 
@@ -75,6 +77,7 @@ const Navbar = ({ activePage }: { activePage: 'home' | 'pulse' | 'settings' | 'm
             <button onClick={() => navigateTo('home')} className={`${currentPage === 'home' ? 'text-anilist-blue' : 'text-gray-400 hover:text-gray-600 dark:hover:text-gray-300'} transition-colors`}>{t('home')}</button>
             <button onClick={() => navigateTo('pulse')} className={`${currentPage === 'pulse' ? 'text-anilist-blue' : 'text-gray-400 hover:text-gray-600 dark:hover:text-gray-300'} transition-colors`}>{t('thePulse')}</button>
             <button onClick={() => navigateTo('markdown')} className={`${currentPage === 'markdown' ? 'text-anilist-blue' : 'text-gray-400 hover:text-gray-600 dark:hover:text-gray-300'} transition-colors`}>{t('markdownStudio')}</button>
+            <button onClick={() => navigateTo('wrapped')} className={`${currentPage === 'wrapped' ? 'text-anilist-blue' : 'text-gray-400 hover:text-gray-600 dark:hover:text-gray-300'} transition-colors`}>{t('wrapped')}</button>
             
             <LanguageSwitcher />
 
@@ -116,6 +119,7 @@ const Navbar = ({ activePage }: { activePage: 'home' | 'pulse' | 'settings' | 'm
             <button onClick={() => navigateTo('home')} className={`p-4 text-left font-bold ${currentPage === 'home' ? 'text-anilist-blue bg-blue-50 dark:bg-blue-900/10' : 'text-gray-700 dark:text-gray-200'}`}>{t('home')}</button>
             <button onClick={() => navigateTo('pulse')} className={`p-4 text-left font-bold ${currentPage === 'pulse' ? 'text-anilist-blue bg-blue-50 dark:bg-blue-900/10' : 'text-gray-700 dark:text-gray-200'}`}>{t('thePulse')}</button>
             <button onClick={() => navigateTo('markdown')} className={`p-4 text-left font-bold ${currentPage === 'markdown' ? 'text-anilist-blue bg-blue-50 dark:bg-blue-900/10' : 'text-gray-700 dark:text-gray-200'}`}>{t('markdownStudio')}</button>
+            <button onClick={() => navigateTo('wrapped')} className={`p-4 text-left font-bold ${currentPage === 'wrapped' ? 'text-anilist-blue bg-blue-50 dark:bg-blue-900/10' : 'text-gray-700 dark:text-gray-200'}`}>{t('wrapped')}</button>
             <button onClick={() => navigateTo('settings')} className={`p-4 text-left font-bold ${currentPage === 'settings' ? 'text-anilist-blue bg-blue-50 dark:bg-blue-900/10' : 'text-gray-700 dark:text-gray-200'}`}>{t('settings')}</button>
             
              {IS_LOGIN_ENABLED && (

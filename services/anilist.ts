@@ -1,3 +1,4 @@
+
 const ANILIST_API_URL = 'https://graphql.anilist.co';
 const CACHE_KEY_PREFIX = 'anilist_user_cache_';
 const CACHE_EXPIRY = 1000 * 60 * 10; // 10 minutes
@@ -38,6 +39,34 @@ export interface AnilistSearchResult {
   name: string;
   avatar: {
     medium: string;
+  };
+}
+
+export interface MediaListEntry {
+  score: number;
+  completedAt: {
+    year: number;
+    month: number;
+    day: number;
+  };
+  media: {
+    id: number;
+    title: {
+      romaji: string;
+      english: string;
+    };
+    coverImage: {
+      large: string;
+      medium: string;
+    };
+    bannerImage: string | null;
+    format: string;
+    episodes: number;
+    duration: number;
+    genres: string[];
+    studios: {
+      nodes: { name: string }[];
+    };
   };
 }
 
@@ -119,6 +148,44 @@ query ($search: String) {
 }
 `;
 
+const LIST_QUERY = `
+query ($userName: String) {
+  MediaListCollection(userName: $userName, type: ANIME, status: COMPLETED) {
+    lists {
+      entries {
+        score
+        completedAt {
+          year
+          month
+          day
+        }
+        media {
+          id
+          title {
+            romaji
+            english
+          }
+          coverImage {
+            large
+            medium
+          }
+          bannerImage
+          format
+          episodes
+          duration
+          genres
+          studios(isMain: true) {
+            nodes {
+              name
+            }
+          }
+        }
+      }
+    }
+  }
+}
+`;
+
 export const fetchAnilistUser = async (username: string): Promise<AnilistUser | null> => {
   const cacheKey = `${CACHE_KEY_PREFIX}${username.toLowerCase()}`;
   const cached = sessionStorage.getItem(cacheKey);
@@ -188,5 +255,39 @@ export const searchAnilistUsers = async (searchTerm: string): Promise<AnilistSea
   } catch (error) {
     console.error("Failed to search users:", error);
     return [];
+  }
+};
+
+export const fetchUserMediaList = async (username: string): Promise<MediaListEntry[]> => {
+  try {
+    const response = await fetch(ANILIST_API_URL, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Accept': 'application/json',
+      },
+      body: JSON.stringify({
+        query: LIST_QUERY,
+        variables: { userName: username }
+      })
+    });
+
+    if (!response.ok) throw new Error("Failed to fetch media list");
+    const data = await response.json();
+    
+    if (data.errors) throw new Error(data.errors[0].message);
+
+    const lists = data.data.MediaListCollection.lists;
+    let allEntries: MediaListEntry[] = [];
+    lists.forEach((list: any) => {
+        if (list.entries) {
+            allEntries = [...allEntries, ...list.entries];
+        }
+    });
+    
+    return allEntries;
+  } catch (error) {
+    console.error("Failed to fetch user list:", error);
+    throw error;
   }
 };

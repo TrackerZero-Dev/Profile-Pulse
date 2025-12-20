@@ -1,7 +1,7 @@
 // views/Pulse.tsx
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { supabase, PulseData, mapRowToPulseData, DB_Pulse, TextStyleConfig } from '../services/supabase';
-import { IS_LOGIN_ENABLED } from '../services/auth';
+import { ANILIST_AUTH_URL, IS_LOGIN_ENABLED } from '../services/auth';
 import { generateBadgeSvg } from '../services/badge';
 import { fetchIconSvg, resolveSlug } from '../services/icons';
 import { useApp } from '../context/AppContext';
@@ -368,21 +368,12 @@ const Pulse = () => {
     return () => { active = false; clearTimeout(timeoutId); };
   }, [iconLS, iconLE, iconRS, iconRE]); // Removed color deps
 
-  useEffect(() => {
-    if (isLoadingUser) return;
-    if (currentUser && IS_LOGIN_ENABLED) {
-        setViewMode('dynamic');
-        const persistedKey = localStorage.getItem('pulse_access_key');
-        if (persistedKey) loadPulseData(persistedKey, 'key');
-    }
-  }, [currentUser, isLoadingUser]);
-
-  const loadPulseData = async (id: string, type: 'username' | 'key') => {
+  const loadPulseData = useCallback(async (id: string, type: 'username' | 'key') => {
     setIsLoading(true);
+    setPulseData(null);
     try {
-      const key = type === 'key' ? id : localStorage.getItem('pulse_access_key');
-      const q = supabase.from('pulses').select('*', { headers: key ? { 'x-pulse-access-key': key } : {} });
-      if (type === 'username') q.eq('username', id); else q.eq('access_key', id);
+      const q = supabase.from('pulses').select('*');
+      if (type === 'username') q.eq('owner_anilist_id', id); else q.eq('access_key', id);
       const { data, error } = await q.single();
       if (!error && data) {
         const m = mapRowToPulseData(data as DB_Pulse);
@@ -400,12 +391,25 @@ const Pulse = () => {
           setPulseData(null);
       }
     } catch (e) { console.error(e); } finally { setIsLoading(false); }
-  };
+  }, [showToast]);
+
+  useEffect(() => {
+    if (isLoadingUser || !IS_LOGIN_ENABLED) return;
+    if (currentUser) {
+        if (viewMode === 'dynamic') {
+            loadPulseData(String(currentUser.id), 'username');
+        }
+    } else {
+        const persistedKey = localStorage.getItem('pulse_access_key');
+        if (persistedKey && viewMode === 'dynamic') {
+            loadPulseData(persistedKey, 'key');
+        }
+    }
+  }, [currentUser, isLoadingUser, viewMode, loadPulseData]);
+
 
   const handleEnterDynamic = () => {
-      const persistedKey = localStorage.getItem('pulse_access_key');
       setViewMode('dynamic');
-      if (persistedKey && !pulseData) loadPulseData(persistedKey, 'key');
   };
 
   const handleCreatePulse = async (e: React.FormEvent) => {
@@ -422,6 +426,7 @@ const Pulse = () => {
             return;
         }
         setGeneratedKey(key);
+        await loadPulseData(key, 'key');
     } catch (err: any) { setCreationError(err.message || 'Failed to create'); } finally { setIsLoading(false); }
   };
 
@@ -505,6 +510,68 @@ const Pulse = () => {
 
   const isStatic = viewMode === 'static';
   const isDynamic = viewMode === 'dynamic';
+
+  if (isDynamic && !pulseData && !isLoading) {
+    return (
+      <div className="max-w-2xl mx-auto py-16 px-6 text-center animate-fade-in-up">
+        <button onClick={() => setViewMode('selection')} className="text-anilist-blue hover:underline text-sm font-bold mb-8">← Back to Tools</button>
+        <h1 className="text-4xl font-black text-gray-800 dark:text-white uppercase tracking-tighter mb-4">Setup Your Hit Counter</h1>
+        <p className="text-gray-500 dark:text-gray-400 mb-12">Choose how you'd like to access or create your dynamic Pulse badge.</p>
+
+        <div className="space-y-8">
+          {IS_LOGIN_ENABLED && (
+            <div className="bg-white dark:bg-anilist-gray rounded-3xl p-8 border-2 border-anilist-blue shadow-lg">
+              <h3 className="font-bold text-lg text-gray-800 dark:text-white mb-2">Recommended: Link Anilist</h3>
+              <p className="text-xs text-gray-500 dark:text-gray-400 mb-6">Manage your Pulse by logging in. No need to handle keys.</p>
+              {currentUser ? (
+                <div className="flex flex-col items-center gap-4">
+                  <p className="text-sm">Logged in as <span className="font-bold text-anilist-blue">{currentUser.name}</span>.</p>
+                  <button onClick={() => loadPulseData(String(currentUser.id), 'username')} className="bg-anilist-blue text-white py-3 px-8 rounded-xl font-bold shadow-lg hover:bg-blue-500">Manage My Pulse</button>
+                </div>
+              ) : (
+                <a href={ANILIST_AUTH_URL} className="inline-block bg-anilist-blue text-white py-3 px-8 rounded-xl font-bold shadow-lg hover:bg-blue-500 transition-all">{t('login')} with Anilist</a>
+              )}
+            </div>
+          )}
+
+          <div className="bg-white dark:bg-anilist-gray rounded-3xl p-8 border border-gray-200 dark:border-anilist-highlight">
+            <h3 className="font-bold text-lg text-gray-800 dark:text-white mb-2">Have an Access Key?</h3>
+            <p className="text-xs text-gray-500 dark:text-gray-400 mb-6">If you previously created a Pulse without logging in, enter its key here.</p>
+            <form onSubmit={e => { e.preventDefault(); loadPulseData(keyInput, 'key'); }} className="flex gap-2">
+              <input value={keyInput} onChange={e => setKeyInput(e.target.value)} placeholder="Enter access key..." className="flex-1 bg-gray-50 dark:bg-anilist-dark border border-gray-300 dark:border-gray-700 p-3 rounded-xl text-sm outline-none focus:border-anilist-blue" />
+              <button type="submit" disabled={!keyInput} className="bg-gray-200 dark:bg-gray-800 text-gray-800 dark:text-white py-3 px-6 rounded-xl font-bold hover:bg-anilist-blue hover:text-white disabled:opacity-50 transition-all">Load</button>
+            </form>
+          </div>
+
+          <div className="bg-white dark:bg-anilist-gray rounded-3xl p-8 border border-gray-200 dark:border-anilist-highlight">
+            <h3 className="font-bold text-lg text-gray-800 dark:text-white mb-2">Create New Pulse</h3>
+            <p className="text-xs text-gray-500 dark:text-gray-400 mb-6">Create a new counter for any public Anilist username. You'll receive an access key to manage it.</p>
+            <form onSubmit={handleCreatePulse} className="flex gap-2">
+              <input value={createUsername} onChange={e => setCreateUsername(e.target.value)} placeholder="Anilist Username..." className="flex-1 bg-gray-50 dark:bg-anilist-dark border border-gray-300 dark:border-gray-700 p-3 rounded-xl text-sm outline-none focus:border-anilist-blue" />
+              <button type="submit" disabled={!createUsername || isLoading} className="bg-gray-800 dark:bg-gray-100 text-white dark:text-black py-3 px-6 rounded-xl font-bold hover:bg-black disabled:opacity-50 transition-all">
+                {isLoading ? <div className="w-4 h-4 border-2 border-white/50 border-t-white rounded-full animate-spin mx-auto" /> : 'Create'}
+              </button>
+            </form>
+            {creationError && <p className="text-red-500 text-xs mt-4">{creationError}</p>}
+            {generatedKey && (
+              <div className="mt-6 p-4 bg-green-50 dark:bg-green-900/20 rounded-xl text-left">
+                  <p className="text-xs font-bold text-green-700 dark:text-green-300">Success! Save this key, you will need it to make changes later:</p>
+                  <div className="relative mt-2">
+                      <input readOnly value={generatedKey} className="w-full bg-white dark:bg-black/20 font-mono text-xs p-2 pr-10 rounded" />
+                      <button onClick={() => copy(generatedKey, 'new_key')} className="absolute top-1 right-1 p-2 bg-gray-200 dark:bg-gray-800 rounded">{copiedStates['new_key'] ? <CheckIcon /> : <CopyIcon />}</button>
+                  </div>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (isLoading) {
+    return <div className="flex items-center justify-center min-h-[60vh] animate-pulse"><div className="w-12 h-12 bg-anilist-blue rounded-full"></div></div>;
+  }
+  
   const isCycle = isDynamic ? (localMetric === 'cycle') : enableStaticAnim;
   
   const previewLabel = isCycle ? (isStatic ? localLabel : 'Views') : localLabel;
@@ -550,7 +617,7 @@ const Pulse = () => {
             </div>
             <div className="flex items-center gap-4">
                 <button onClick={() => handleSaveBadge(false)} className="bg-white/50 dark:bg-anilist-gray border border-gray-200 dark:border-anilist-highlight px-4 py-2 rounded-xl text-xs font-bold text-anilist-blue hover:bg-anilist-blue hover:text-white transition-all shadow-sm uppercase tracking-tighter">{t('manualSave')}</button>
-                {isDynamic && <button onClick={() => { if(IS_LOGIN_ENABLED) logout('/pulse'); else { localStorage.removeItem('pulse_access_key'); window.location.reload(); } }} className="text-red-400 font-bold text-xs uppercase hover:underline">{t('logout')}</button>}
+                {isDynamic && <button onClick={() => { localStorage.removeItem('pulse_access_key'); setPulseData(null); }} className="text-red-400 font-bold text-xs uppercase hover:underline">Switch User</button>}
             </div>
         </div>
 

@@ -1,3 +1,4 @@
+
 import React, { useState, useEffect, useRef } from 'react';
 import { fetchAnilistUser, searchAnilistUsers, AnilistUser, AnilistSearchResult } from '../services/anilist';
 import { useApp } from '../context/AppContext';
@@ -374,7 +375,7 @@ const Home = () => {
                   </a>
 
                   <ToolCard title={t('markdownTitle')} description={t('markdownDesc')} status="HOT" icon="✍️" disabled={false} onClick={() => navigateTo('markdown')} />
-                  <ToolCard title={t('generateWrapped')} description={t('wrappedDesc')} status={t('soon')} icon="📊" />
+                  <ToolCard title={t('generateWrapped')} description={t('wrappedDesc')} status="NEW" icon="📊" disabled={false} onClick={() => navigateTo('wrapped')} />
                 </div>
               </div>
             </div>

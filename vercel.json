@@ -1,9 +1,11 @@
+
 {
   "cleanUrls": true,
   "rewrites": [
     { "source": "/", "destination": "/index.html" },
     { "source": "/pulse", "destination": "/pulse.html" },
     { "source": "/markdown", "destination": "/markdown.html" },
+    { "source": "/wrapped", "destination": "/wrapped.html" },
     { "source": "/settings", "destination": "/settings.html" },
     { "source": "/privacy", "destination": "/privacy.html" },
     { "source": "/terms", "destination": "/terms.html" },
