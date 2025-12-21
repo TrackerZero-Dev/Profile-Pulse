@@ -56,7 +56,7 @@ const CARD_SPECS: Record<string, { fullH: number, halfH: number }> = {
     genres: { fullH: 5, halfH: 5 },
     studios: { fullH: 5, halfH: 5 },
     score_dist: { fullH: 4, halfH: 4 },
-    formats: { fullH: 3, halfH: 3 }
+    formats: { fullH: 2, halfH: 2 }
 };
 
 // --- Icons ---
@@ -425,7 +425,7 @@ const Wrapped = () => {
     // Zoom / Scale State
     const [previewScale, setPreviewScale] = useState(1);
     
-    // Standard Mode Cards
+    // Standard Mode Cards - Updated Defaults to fit 20 rows
     const defaultSettings: CardSettings = { variant: 'default', opacity: 1 };
     const [cards, setCards] = useState<CardConfig[]>([
         { id: 'header', visible: true, width: 'half', settings: { ...defaultSettings } },
@@ -433,8 +433,8 @@ const Wrapped = () => {
         { id: 'hero', visible: true, width: 'full', settings: { ...defaultSettings } },
         { id: 'genres', visible: true, width: 'full', settings: { ...defaultSettings } },
         { id: 'top_anime', visible: true, width: 'full', settings: { ...defaultSettings } },
-        { id: 'studios', visible: true, width: 'full', settings: { ...defaultSettings } },
-        { id: 'formats', visible: true, width: 'full', settings: { ...defaultSettings } },
+        { id: 'formats', visible: true, width: 'full', settings: { ...defaultSettings } }, // Fits perfectly
+        { id: 'studios', visible: false, width: 'full', settings: { ...defaultSettings } },
         { id: 'score_dist', visible: false, width: 'full', settings: { ...defaultSettings } }
     ]);
 
@@ -451,6 +451,24 @@ const Wrapped = () => {
     const cardRef = useRef<HTMLDivElement>(null);
     const gridRef = useRef<HTMLDivElement>(null);
     const previewContainerRef = useRef<HTMLDivElement>(null);
+
+    // Enforce Standard Mode Overflows
+    useEffect(() => {
+        if (mode !== 'standard') return;
+        
+        const spec = LAYOUT_SPECS[aspectRatio];
+        const maxRows = spec.rows;
+        
+        let currentRows = 0;
+        const newCards = [...cards];
+        
+        newCards.forEach((card) => {
+            if (card.visible) {
+                const cardH = card.width === 'full' ? CARD_SPECS[card.id].fullH : CARD_SPECS[card.id].halfH;
+                const nextRow = Math.ceil(currentRows); 
+            }
+        });
+    }, [mode, aspectRatio]);
 
     // --- ZOOM LOGIC ---
     useEffect(() => {
@@ -685,11 +703,17 @@ const Wrapped = () => {
     const activeTheme = themeKey === 'custom' ? customTheme : DEFAULT_THEMES[themeKey];
 
     const getGridClass = (width: 'full' | 'half') => {
-        return width === 'full' ? 'col-span-2' : 'col-span-1';
+        return width === 'full' ? 'col-span-12' : 'col-span-6';
     };
 
     const currentLayoutSpec = LAYOUT_SPECS[aspectRatio];
     const totalHeight = currentLayoutSpec.rows * UNIT_SIZE;
+
+    // We constrain the custom items to the grid boundaries when rendering
+    const validCustomLayout = customLayout.map(item => ({
+        ...item,
+        y: Math.min(item.y, currentLayoutSpec.rows - item.h) // Simple clamp attempt, might overlap
+    }));
 
     return (
         <div className="min-h-[calc(100vh-73px)] w-full bg-gray-50 dark:bg-[#0b1622] flex flex-col py-8 px-4 transition-colors">
@@ -820,7 +844,15 @@ const Wrapped = () => {
                         <div className="bg-white dark:bg-[#151f2e] p-5 rounded-3xl border border-gray-100 dark:border-gray-800 shadow-xl">
                             {mode === 'standard' ? (
                                 <>
-                                <label className="block text-[10px] font-black text-gray-400 uppercase tracking-widest mb-3">Layout Manager</label>
+                                <div className="flex justify-between items-center mb-3">
+                                    <label className="block text-[10px] font-black text-gray-400 uppercase tracking-widest">Layout Manager</label>
+                                    <button 
+                                        onClick={() => setShowGrid(!showGrid)}
+                                        className={`px-2 py-1 rounded-md text-[9px] font-black uppercase tracking-wide transition-all border flex items-center gap-1 ${showGrid ? 'bg-anilist-blue text-white border-anilist-blue' : 'bg-gray-50 dark:bg-black/20 text-gray-500 border-gray-200 dark:border-gray-700 hover:text-anilist-blue'}`}
+                                    >
+                                        <GridIcon /> Grid
+                                    </button>
+                                </div>
                                 <div className="space-y-2 mb-6">
                                     {cards.map((card, idx) => (
                                         <div key={card.id} className={`flex items-center gap-2 p-2 rounded-xl border transition-all ${card.visible ? 'bg-gray-50 dark:bg-black/20 border-gray-100 dark:border-gray-700' : 'opacity-50 border-transparent'} ${activeCardId === card.id ? 'ring-2 ring-anilist-blue' : ''}`}>
@@ -943,7 +975,10 @@ const Wrapped = () => {
 
                     {/* RIGHT COLUMN: PREVIEW CANVAS */}
                     <div className="lg:col-span-8 xl:col-span-9 flex justify-center sticky top-24 overflow-x-auto" ref={previewContainerRef}>
-                        <div className="w-full bg-gray-200 dark:bg-black/20 p-4 md:p-8 rounded-[3rem] border border-gray-300 dark:border-white/5 flex justify-center items-start min-h-[800px] overflow-hidden">
+                        <div 
+                            className="w-full bg-gray-200 dark:bg-black/20 p-4 md:p-8 rounded-[3rem] border border-gray-300 dark:border-white/5 flex justify-center items-start overflow-hidden transition-all duration-300"
+                            style={{ minHeight: `${(totalHeight * previewScale) + 100}px` }} 
+                        >
                             <div 
                                 ref={cardRef} 
                                 className={`relative transition-transform duration-300 shadow-2xl flex flex-col font-sans origin-top overflow-hidden`}
@@ -955,7 +990,6 @@ const Wrapped = () => {
                                     backgroundPosition: 'center',
                                     width: `${BASE_WIDTH}px`,
                                     height: `${totalHeight}px`,
-                                    padding: `${UNIT_SIZE/4}px`, // 22.5px
                                     transform: `scale(${previewScale})`
                                 }}
                             >
@@ -965,7 +999,7 @@ const Wrapped = () => {
                                 
                                 {mode === 'standard' ? (
                                     /* STANDARD GRID */
-                                    <div className="relative z-10 grid grid-cols-12 gap-0">
+                                    <div className="relative z-10 grid gap-0" style={{ display: 'grid', gridTemplateColumns: 'repeat(12, 1fr)' }}>
                                         {cards.filter(c => c.visible).map((card) => {
                                             const Component = renderers[card.id];
                                             if (!Component) return null;
@@ -974,13 +1008,13 @@ const Wrapped = () => {
                                             const spec = CARD_SPECS[card.id];
                                             const rows = card.width === 'full' ? spec.fullH : spec.halfH;
                                             const heightPx = rows * UNIT_SIZE;
-                                            const colSpan = card.width === 'full' ? 'col-span-12' : 'col-span-6';
+                                            const colSpan = getGridClass(card.width);
 
                                             return (
                                                 <div 
                                                     key={card.id} 
                                                     className={`${colSpan} p-[5px] transition-all cursor-pointer ${activeCardId === card.id ? 'ring-2 ring-anilist-blue rounded-3xl z-20' : ''}`}
-                                                    style={{ height: `${heightPx}px` }}
+                                                    style={{ height: `${heightPx}px`, opacity: card.settings.opacity ?? 1 }}
                                                     onClick={() => setActiveCardId(card.id)}
                                                 >
                                                     <Component 
@@ -1003,7 +1037,7 @@ const Wrapped = () => {
                                         onPointerUp={handlePointerUp}
                                         onPointerLeave={handlePointerUp}
                                     >
-                                        {customLayout.map(item => {
+                                        {validCustomLayout.map(item => {
                                             const Component = renderers[item.type];
                                             const isDragging = dragItem?.id === item.id;
                                             const isResizing = resizeItem?.id === item.id;
@@ -1072,15 +1106,16 @@ const Wrapped = () => {
                                                 </div>
                                             );
                                         })}
-                                        {/* Grid Helper Lines (only when dragging or grid enabled) */}
-                                        {(dragItem || resizeItem || showGrid) && (
-                                            <div className="absolute inset-0 pointer-events-none z-0" style={{ backgroundImage: `linear-gradient(to right, rgba(128,128,128,0.2) 1px, transparent 1px), linear-gradient(to bottom, rgba(128,128,128,0.2) 1px, transparent 1px)`, backgroundSize: `${UNIT_SIZE}px ${UNIT_SIZE}px` }}></div>
-                                        )}
                                     </div>
                                 )}
 
+                                {/* Grid Helper Lines - Global Overlay */}
+                                {(dragItem || resizeItem || showGrid) && (
+                                    <div className="absolute inset-0 pointer-events-none z-[60] opacity-40" style={{ backgroundImage: `linear-gradient(to right, rgba(128,128,128,0.5) 1px, transparent 1px), linear-gradient(to bottom, rgba(128,128,128,0.5) 1px, transparent 1px)`, backgroundSize: `${UNIT_SIZE}px ${UNIT_SIZE}px` }}></div>
+                                )}
+
                                 {/* Footer */}
-                                <div className="mt-8 text-center opacity-30 text-[10px] font-black uppercase tracking-[0.3em] relative z-10 absolute bottom-4 w-full">
+                                <div className="mt-8 text-center opacity-30 text-[10px] font-black uppercase tracking-[0.3em] relative z-10 absolute bottom-4 w-full left-0">
                                     Generated by Profile Pulse
                                 </div>
                             </div>
