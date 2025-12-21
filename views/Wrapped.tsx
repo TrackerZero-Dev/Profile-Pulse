@@ -1,11 +1,12 @@
 
-import React, { useState, useRef, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { useApp } from '../context/AppContext';
 import { fetchUserMediaList, fetchAnilistUser } from '../services/anilist';
 import { processStats, WrappedStats } from '../services/wrappedStats';
 import { toPng } from 'https://esm.sh/html-to-image@1.11.11';
-import { CheckIcon, TrashIcon } from '../components/Icons';
+import { CheckIcon, TrashIcon, SettingsIcon } from '../components/Icons';
 import ColorPicker from '../components/ColorPicker';
+import Dropdown from '../components/Dropdown';
 import { dbService } from '../services/db';
 
 // --- Theme Definitions ---
@@ -35,17 +36,133 @@ const DEFAULT_THEMES: Record<string, ThemeConfig> = {
     lavender: { label: 'Lavender', bg: '#f3e8ff', text: '#581c87', accent: '#9333ea', cardBg: '#ffffff', barBg: '#f3e8ff', barFill: '#c084fc', border: '#e9d5ff' }
 };
 
+// --- CONSTANTS ---
+const BASE_WIDTH = 1080;
+const GRID_COLS = 12;
+const UNIT_SIZE = BASE_WIDTH / GRID_COLS; // 90px
+
+const LAYOUT_SPECS = {
+    portrait: { rows: 20, label: 'Portrait (3:5)' },
+    square: { rows: 12, label: 'Square (1:1)' },
+    landscape: { rows: 8, label: 'Landscape (3:2)' }
+};
+
+// Card Box Definitions (Height in Rows)
+const CARD_SPECS: Record<string, { fullH: number, halfH: number }> = {
+    header: { fullH: 3, halfH: 3 },
+    persona: { fullH: 2, halfH: 3 },
+    hero: { fullH: 6, halfH: 6 },
+    top_anime: { fullH: 4, halfH: 4 },
+    genres: { fullH: 5, halfH: 5 },
+    studios: { fullH: 5, halfH: 5 },
+    score_dist: { fullH: 4, halfH: 4 },
+    formats: { fullH: 3, halfH: 3 }
+};
+
 // --- Icons ---
-const MoveUpIcon = () => <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="18 15 12 9 6 15"></polyline></svg>;
-const MoveDownIcon = () => <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>;
-const WidthIcon = () => <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="2" y="3" width="20" height="14" rx="2" ry="2"></rect><line x1="8" y1="21" x2="16" y2="21"></line><line x1="12" y1="17" x2="12" y2="21"></line></svg>;
 const DragHandleIcon = () => <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="cursor-move"><circle cx="9" cy="12" r="1"/><circle cx="9" cy="5" r="1"/><circle cx="9" cy="19" r="1"/><circle cx="15" cy="12" r="1"/><circle cx="15" cy="5" r="1"/><circle cx="15" cy="19" r="1"/></svg>;
 const ResizeHandleIcon = () => <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" className="cursor-se-resize opacity-50"><line x1="22" y1="2" x2="2" y2="22"></line><line x1="22" y1="12" x2="12" y2="22"></line></svg>;
+const ScaleIcon = () => <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className="cursor-sw-resize opacity-50"><line x1="14" y1="2" x2="2" y2="14"></line><line x1="2" y1="22" x2="22" y2="2"></line><line x1="2" y1="14" x2="2" y2="22"></line><line x1="2" y1="22" x2="10" y2="22"></line></svg>;
+const MoveUpIcon = () => <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="18 15 12 9 6 15"></polyline></svg>;
+const MoveDownIcon = () => <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>;
+const GridIcon = () => <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect><line x1="3" y1="9" x2="21" y2="9"></line><line x1="3" y1="15" x2="21" y2="15"></line><line x1="9" y1="3" x2="9" y2="21"></line><line x1="15" y1="3" x2="15" y2="21"></line></svg>;
 
-// --- Components ---
+const MoveButton = ({ onClick, dir, disabled }: { onClick: () => void, dir: 'up' | 'down', disabled: boolean }) => (
+    <button 
+        onClick={onClick} 
+        disabled={disabled}
+        className={`w-10 h-3 flex items-center justify-center rounded border border-gray-100 dark:border-gray-700 bg-white dark:bg-gray-800 transition-all ${disabled ? 'opacity-20 cursor-not-allowed' : 'hover:bg-anilist-blue hover:text-white hover:border-anilist-blue text-gray-400'}`}
+    >
+        {dir === 'up' ? <MoveUpIcon /> : <MoveDownIcon />}
+    </button>
+);
+
+// --- Helper Components for Charts ---
+
+const PieChart = ({ data, theme, hollow = false }: { data: { value: number, label: string }[], theme: ThemeConfig, hollow?: boolean }) => {
+    const total = data.reduce((sum, d) => sum + d.value, 0);
+    let currentAngle = 0;
+    const getOp = (i: number) => 1 - (i * 0.15);
+
+    return (
+        <div className="relative w-full h-40 mx-auto flex items-center justify-center">
+            <svg viewBox="0 0 120 120" className="w-full h-full overflow-visible">
+                {data.map((d, i) => {
+                    if (d.value === 0) return null;
+                    const percentage = d.value / total;
+                    const angle = percentage * 360;
+                    
+                    const x1 = 60 + 50 * Math.cos(Math.PI * currentAngle / 180);
+                    const y1 = 60 + 50 * Math.sin(Math.PI * currentAngle / 180);
+                    const x2 = 60 + 50 * Math.cos(Math.PI * (currentAngle + angle) / 180);
+                    const y2 = 60 + 50 * Math.sin(Math.PI * (currentAngle + angle) / 180);
+                    
+                    const largeArc = angle > 180 ? 1 : 0;
+                    const pathData = `M 60 60 L ${x1} ${y1} A 50 50 0 ${largeArc} 1 ${x2} ${y2} Z`;
+                    
+                    const midAngle = currentAngle + angle / 2;
+                    const rad = Math.PI * midAngle / 180;
+                    const textRadius = hollow ? 42 : 32; 
+                    const tx = 60 + textRadius * Math.cos(rad);
+                    const ty = 60 + textRadius * Math.sin(rad);
+                    
+                    let rotate = midAngle;
+                    if (rotate > 90 && rotate < 270) rotate -= 180;
+
+                    const el = (
+                        <g key={d.label}>
+                            <path d={pathData} fill={theme.accent} fillOpacity={getOp(i)} stroke={theme.cardBg} strokeWidth="1" />
+                            {percentage > 0.05 && (
+                                <text 
+                                    x={tx} 
+                                    y={ty} 
+                                    fill={theme.text} 
+                                    fontSize="4" 
+                                    fontWeight="bold" 
+                                    textAnchor="middle" 
+                                    dominantBaseline="middle"
+                                    transform={`rotate(${rotate}, ${tx}, ${ty})`}
+                                    style={{ textShadow: `0 0 2px ${theme.cardBg}` }}
+                                >
+                                    {d.label.slice(0, 10)}
+                                </text>
+                            )}
+                        </g>
+                    );
+                    currentAngle += angle;
+                    return el;
+                })}
+                {hollow && <circle cx="60" cy="60" r="30" fill={theme.cardBg} />}
+            </svg>
+        </div>
+    );
+};
+
+const LineChart = ({ data, theme }: { data: number[], theme: ThemeConfig }) => {
+    const max = Math.max(...data, 1);
+    const points = data.map((d, i) => {
+        const x = (i / (data.length - 1)) * 100;
+        const y = 100 - ((d / max) * 100);
+        return `${x},${y}`;
+    }).join(' ');
+
+    return (
+        <svg viewBox="0 0 100 100" className="w-full h-full overflow-visible" preserveAspectRatio="none">
+            <polyline fill="none" stroke={theme.accent} strokeWidth="2" points={points} vectorEffect="non-scaling-stroke" />
+            {data.map((d, i) => {
+                 const x = (i / (data.length - 1)) * 100;
+                 const y = 100 - ((d / max) * 100);
+                 return <circle key={i} cx={x} cy={y} r="3" fill={theme.cardBg} stroke={theme.accent} strokeWidth="1" />
+            })}
+        </svg>
+    );
+};
+
+// --- Renderers ---
 
 interface CardSettings {
     variant: 'default' | 'poster' | 'minimal' | 'stat';
+    chartType?: 'bar' | 'pie' | 'doughnut' | 'list' | 'line';
     opacity: number;
     bgColor?: string;
     textColor?: string;
@@ -103,59 +220,105 @@ const renderers: Record<string, React.FC<WrappedCardProps>> = {
             </div>
         </div>
     ),
-    genres: ({ stats, theme, settings }) => (
-        <div className={`rounded-3xl p-6 border flex flex-col justify-center h-full w-full shadow-sm`} style={{ backgroundColor: settings?.bgColor || theme.cardBg, borderColor: theme.border }}>
-            <div className="text-xs font-black uppercase tracking-widest opacity-50 mb-5" style={{ color: settings?.textColor || theme.text }}>Top Genres</div>
-            <div className="space-y-4">
-                {stats.topGenres.slice(0, 5).map((g, i) => (
-                    <div key={g.name} className="relative">
-                        <div className="flex justify-between text-xs font-bold mb-1.5" style={{ color: settings?.textColor || theme.text }}>
-                            <span className="flex items-center gap-2">
-                                <span className={`text-[10px] opacity-40 w-3`}>{i+1}</span> 
-                                {g.name}
-                            </span>
-                            <span className="opacity-60">{g.count}</span>
-                        </div>
-                        <div className={`w-full h-2 rounded-full overflow-hidden`} style={{ backgroundColor: theme.barBg }}>
-                            <div className={`h-full rounded-full`} style={{ width: `${g.percentage}%`, backgroundColor: theme.barFill }}></div>
-                        </div>
+    genres: ({ stats, theme, settings }) => {
+        const type = settings?.chartType || 'bar';
+        return (
+            <div className={`rounded-3xl p-6 border flex flex-col justify-center h-full w-full shadow-sm`} style={{ backgroundColor: settings?.bgColor || theme.cardBg, borderColor: theme.border }}>
+                <div className="text-xs font-black uppercase tracking-widest opacity-50 mb-5" style={{ color: settings?.textColor || theme.text }}>Top Genres</div>
+                {(type === 'pie' || type === 'doughnut') ? (
+                    <PieChart 
+                        data={stats.topGenres.slice(0, 5).map(g => ({ label: g.name, value: g.count }))} 
+                        theme={theme} 
+                        hollow={type === 'doughnut'}
+                    />
+                ) : type === 'list' ? (
+                    <div className="space-y-2">
+                        {stats.topGenres.slice(0, 5).map((g, i) => (
+                            <div key={g.name} className="flex justify-between items-center text-xs font-bold" style={{ color: settings?.textColor || theme.text }}>
+                                <span>{i+1}. {g.name}</span>
+                                <span className="opacity-50">{g.count}</span>
+                            </div>
+                        ))}
                     </div>
-                ))}
-            </div>
-        </div>
-    ),
-    studios: ({ stats, theme, settings }) => (
-        <div className={`rounded-3xl p-6 border flex flex-col justify-center h-full w-full shadow-sm`} style={{ backgroundColor: settings?.bgColor || theme.cardBg, borderColor: theme.border }}>
-            <div className="text-xs font-black uppercase tracking-widest opacity-50 mb-5" style={{ color: settings?.textColor || theme.text }}>Top Studios</div>
-            <div className="space-y-3">
-                {stats.topStudios.slice(0, 5).map((s, i) => (
-                    <div key={s.name} className="flex justify-between items-center text-xs font-bold border-b pb-2 last:border-0 last:pb-0" style={{ borderColor: theme.barBg, color: settings?.textColor || theme.text }}>
-                        <span className="flex items-center gap-3">
-                            <span className="w-5 h-5 rounded-full flex items-center justify-center text-[9px] font-black" style={{ backgroundColor: theme.barBg, color: theme.text }}>{i+1}</span>
-                            <span className="truncate max-w-[140px]">{s.name}</span>
-                        </span>
-                        <span style={{ color: theme.accent }}>{s.count}</span>
+                ) : (
+                    <div className="space-y-4">
+                        {stats.topGenres.slice(0, 5).map((g, i) => (
+                            <div key={g.name} className="relative">
+                                <div className="flex justify-between text-xs font-bold mb-1.5" style={{ color: settings?.textColor || theme.text }}>
+                                    <span className="flex items-center gap-2">
+                                        <span className={`text-[10px] opacity-40 w-3`}>{i+1}</span> 
+                                        {g.name}
+                                    </span>
+                                    <span className="opacity-60">{g.count}</span>
+                                </div>
+                                <div className={`w-full h-2 rounded-full overflow-hidden`} style={{ backgroundColor: theme.barBg }}>
+                                    <div className={`h-full rounded-full`} style={{ width: `${g.percentage}%`, backgroundColor: theme.barFill }}></div>
+                                </div>
+                            </div>
+                        ))}
                     </div>
-                ))}
+                )}
             </div>
-        </div>
-    ),
-    formats: ({ stats, theme, settings }) => (
-        <div className={`rounded-3xl p-6 border flex flex-col justify-center h-full w-full shadow-sm`} style={{ backgroundColor: settings?.bgColor || theme.cardBg, borderColor: theme.border }}>
-            <div className="text-xs font-black uppercase tracking-widest opacity-50 mb-5" style={{ color: settings?.textColor || theme.text }}>Formats</div>
-            <div className="flex flex-col gap-3">
-                {stats.topFormats.slice(0, 3).map((f, i) => (
-                    <div key={f.name} className="flex items-center gap-3">
-                        <div className="w-12 text-[10px] font-bold uppercase opacity-60 text-right" style={{ color: settings?.textColor || theme.text }}>{f.name}</div>
-                        <div className="flex-1 h-3 rounded-full overflow-hidden" style={{ backgroundColor: theme.barBg }}>
-                            <div className="h-full rounded-full" style={{ width: `${(f.count / stats.totalAnime) * 100}%`, backgroundColor: theme.barFill }}></div>
-                        </div>
-                        <div className="w-8 text-xs font-bold" style={{ color: theme.accent }}>{f.count}</div>
+        );
+    },
+    studios: ({ stats, theme, settings }) => {
+        const type = settings?.chartType || 'list';
+        return (
+            <div className={`rounded-3xl p-6 border flex flex-col justify-center h-full w-full shadow-sm`} style={{ backgroundColor: settings?.bgColor || theme.cardBg, borderColor: theme.border }}>
+                <div className="text-xs font-black uppercase tracking-widest opacity-50 mb-5" style={{ color: settings?.textColor || theme.text }}>Top Studios</div>
+                <div className="space-y-3">
+                    {stats.topStudios.slice(0, 5).map((s, i) => (
+                        type === 'bar' ? (
+                            <div key={s.name} className="space-y-1">
+                                <div className="flex justify-between text-xs font-bold" style={{ color: settings?.textColor || theme.text }}>
+                                    <span>{s.name}</span>
+                                    <span>{s.count}</span>
+                                </div>
+                                <div className="w-full h-1.5 rounded-full overflow-hidden" style={{ backgroundColor: theme.barBg }}>
+                                    <div className="h-full rounded-full" style={{ width: `${(s.count / stats.totalAnime) * 100}%`, backgroundColor: theme.barFill }}></div>
+                                </div>
+                            </div>
+                        ) : (
+                            <div key={s.name} className="flex justify-between items-center text-xs font-bold border-b pb-2 last:border-0 last:pb-0" style={{ borderColor: theme.barBg, color: settings?.textColor || theme.text }}>
+                                <span className="flex items-center gap-3">
+                                    <span className="w-5 h-5 rounded-full flex items-center justify-center text-[9px] font-black" style={{ backgroundColor: theme.barBg, color: theme.text }}>{i+1}</span>
+                                    <span className="truncate max-w-[140px]">{s.name}</span>
+                                </span>
+                                <span style={{ color: theme.accent }}>{s.count}</span>
+                            </div>
+                        )
+                    ))}
+                </div>
+            </div>
+        );
+    },
+    formats: ({ stats, theme, settings }) => {
+        const type = settings?.chartType || 'bar';
+        return (
+            <div className={`rounded-3xl p-6 border flex flex-col justify-center h-full w-full shadow-sm`} style={{ backgroundColor: settings?.bgColor || theme.cardBg, borderColor: theme.border }}>
+                <div className="text-xs font-black uppercase tracking-widest opacity-50 mb-5" style={{ color: settings?.textColor || theme.text }}>Formats</div>
+                {(type === 'pie' || type === 'doughnut') ? (
+                    <PieChart 
+                        data={stats.topFormats.map(f => ({ label: f.name, value: f.count }))} 
+                        theme={theme}
+                        hollow={type === 'doughnut'}
+                    />
+                ) : (
+                    <div className="flex flex-col gap-3">
+                        {stats.topFormats.slice(0, 3).map((f, i) => (
+                            <div key={f.name} className="flex items-center gap-3">
+                                <div className="w-12 text-[10px] font-bold uppercase opacity-60 text-right" style={{ color: settings?.textColor || theme.text }}>{f.name}</div>
+                                <div className="flex-1 h-3 rounded-full overflow-hidden" style={{ backgroundColor: theme.barBg }}>
+                                    <div className="h-full rounded-full" style={{ width: `${(f.count / stats.totalAnime) * 100}%`, backgroundColor: theme.barFill }}></div>
+                                </div>
+                                <div className="w-8 text-xs font-bold" style={{ color: theme.accent }}>{f.count}</div>
+                            </div>
+                        ))}
                     </div>
-                ))}
+                )}
             </div>
-        </div>
-    ),
+        );
+    },
     top_anime: ({ stats, theme, width, settings }) => {
         const getScoreDisplay = () => {
             if (!stats.topAnime) return '';
@@ -163,7 +326,7 @@ const renderers: Record<string, React.FC<WrappedCardProps>> = {
             if (stats.userScoreFormat === 'POINT_10' || stats.userScoreFormat === 'POINT_10_DECIMAL') return `${s}/10`;
             if (stats.userScoreFormat === 'POINT_5') return `${s}/5`;
             if (stats.userScoreFormat === 'POINT_3') return s === 3 ? 'Wait' : (s >= 2 ? 'Like' : 'Dislike');
-            return `${s}`; // Default 100
+            return `${s}`;
         };
 
         const isPoster = settings?.variant === 'poster';
@@ -188,29 +351,40 @@ const renderers: Record<string, React.FC<WrappedCardProps>> = {
             </div>
         ) : <div className={`rounded-3xl p-6 border h-full w-full flex items-center justify-center opacity-50 text-xs`} style={{ backgroundColor: settings?.bgColor || theme.cardBg, borderColor: theme.border, color: settings?.textColor || theme.text }}>No Data</div>
     },
-    score_dist: ({ stats, theme, settings }) => (
-        <div className={`rounded-3xl p-6 border flex flex-col justify-center h-full w-full shadow-sm`} style={{ backgroundColor: settings?.bgColor || theme.cardBg, borderColor: theme.border }}>
-            <div className="flex justify-between items-end mb-6">
-                <div className="text-xs font-black uppercase tracking-widest opacity-50" style={{ color: settings?.textColor || theme.text }}>Score Dist.</div>
-                <div className="text-[10px] font-bold opacity-60 px-2 py-1 rounded" style={{ backgroundColor: theme.barBg, color: theme.text }}>Avg: <span style={{ color: theme.accent }}>{stats.avgScore}</span></div>
+    score_dist: ({ stats, theme, settings }) => {
+        const type = settings?.chartType || 'bar';
+        const distValues = Object.values(stats.scoreDistribution) as number[];
+        
+        return (
+            <div className={`rounded-3xl p-6 border flex flex-col justify-center h-full w-full shadow-sm`} style={{ backgroundColor: settings?.bgColor || theme.cardBg, borderColor: theme.border }}>
+                <div className="flex justify-between items-end mb-6">
+                    <div className="text-xs font-black uppercase tracking-widest opacity-50" style={{ color: settings?.textColor || theme.text }}>Score Dist.</div>
+                    <div className="text-[10px] font-bold opacity-60 px-2 py-1 rounded" style={{ backgroundColor: theme.barBg, color: theme.text }}>Avg: <span style={{ color: theme.accent }}>{stats.avgScore}</span></div>
+                </div>
+                {type === 'line' ? (
+                    <div className="h-32">
+                        <LineChart data={distValues} theme={theme} />
+                    </div>
+                ) : (
+                    <div className="flex items-end justify-between h-32 gap-1.5">
+                        {[1,2,3,4,5,6,7,8,9,10].map(score => {
+                            const count = stats.scoreDistribution[score] || 0;
+                            const max = Math.max(...distValues, 1);
+                            const height = max > 0 ? Math.max((count / max) * 100, 5) : 5; 
+                            return (
+                                <div key={score} className="flex flex-col items-center flex-1 gap-2 group">
+                                    <div className="w-full relative h-full flex items-end">
+                                        <div className={`w-full rounded-md transition-opacity`} style={{ height: `${height}%`, backgroundColor: theme.barFill, opacity: 0.8 }}></div>
+                                    </div>
+                                    <span className="text-[9px] font-bold opacity-40" style={{ color: settings?.textColor || theme.text }}>{score}</span>
+                                </div>
+                            )
+                        })}
+                    </div>
+                )}
             </div>
-            <div className="flex items-end justify-between h-32 gap-1.5">
-                {[1,2,3,4,5,6,7,8,9,10].map(score => {
-                    const count = stats.scoreDistribution[score] || 0;
-                    const max = Math.max(...(Object.values(stats.scoreDistribution) as number[]), 1);
-                    const height = max > 0 ? Math.max((count / max) * 100, 5) : 5; 
-                    return (
-                        <div key={score} className="flex flex-col items-center flex-1 gap-2 group">
-                            <div className="w-full relative h-full flex items-end">
-                                <div className={`w-full rounded-md transition-opacity`} style={{ height: `${height}%`, backgroundColor: theme.barFill, opacity: 0.8 }}></div>
-                            </div>
-                            <span className="text-[9px] font-bold opacity-40" style={{ color: settings?.textColor || theme.text }}>{score}</span>
-                        </div>
-                    )
-                })}
-            </div>
-        </div>
-    )
+        );
+    }
 };
 
 type CardId = 'header' | 'hero' | 'genres' | 'studios' | 'top_anime' | 'score_dist' | 'persona' | 'formats';
@@ -219,6 +393,7 @@ interface CardConfig {
     id: CardId;
     visible: boolean;
     width: 'full' | 'half'; 
+    settings: CardSettings;
 }
 
 interface CustomLayoutItem {
@@ -227,17 +402,9 @@ interface CustomLayoutItem {
     x: number; // Grid Column (0-11)
     y: number; // Grid Row
     w: number; // Width in cols
-    h: number; // Height in rows (approx 60px per row)
+    h: number; // Height in rows
     settings: CardSettings;
 }
-
-const MoveButton = ({ onClick, dir, disabled }: { onClick: () => void, dir: 'up' | 'down', disabled: boolean }) => (
-    <button onClick={onClick} disabled={disabled} className="p-1 hover:bg-gray-200 dark:hover:bg-gray-700 rounded disabled:opacity-30 disabled:cursor-not-allowed text-gray-500 dark:text-gray-400">
-        <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={dir === 'down' ? 'rotate-180' : ''}>
-            <polyline points="18 15 12 9 6 15"></polyline>
-        </svg>
-    </button>
-);
 
 const Wrapped = () => {
     const { t, currentUser, showToast } = useApp();
@@ -253,29 +420,60 @@ const Wrapped = () => {
     const [aspectRatio, setAspectRatio] = useState<'portrait' | 'square' | 'landscape'>('portrait');
     const [showUser, setShowUser] = useState(true);
     const [bgImage, setBgImage] = useState<string | null>(null);
+    const [showGrid, setShowGrid] = useState(false);
+    
+    // Zoom / Scale State
+    const [previewScale, setPreviewScale] = useState(1);
     
     // Standard Mode Cards
+    const defaultSettings: CardSettings = { variant: 'default', opacity: 1 };
     const [cards, setCards] = useState<CardConfig[]>([
-        { id: 'header', visible: true, width: 'half' },
-        { id: 'persona', visible: true, width: 'half' },
-        { id: 'hero', visible: true, width: 'full' },
-        { id: 'genres', visible: true, width: 'full' },
-        { id: 'top_anime', visible: true, width: 'full' },
-        { id: 'studios', visible: true, width: 'full' },
-        { id: 'formats', visible: true, width: 'full' },
-        { id: 'score_dist', visible: false, width: 'full' }
+        { id: 'header', visible: true, width: 'half', settings: { ...defaultSettings } },
+        { id: 'persona', visible: true, width: 'half', settings: { ...defaultSettings } },
+        { id: 'hero', visible: true, width: 'full', settings: { ...defaultSettings } },
+        { id: 'genres', visible: true, width: 'full', settings: { ...defaultSettings } },
+        { id: 'top_anime', visible: true, width: 'full', settings: { ...defaultSettings } },
+        { id: 'studios', visible: true, width: 'full', settings: { ...defaultSettings } },
+        { id: 'formats', visible: true, width: 'full', settings: { ...defaultSettings } },
+        { id: 'score_dist', visible: false, width: 'full', settings: { ...defaultSettings } }
     ]);
 
     // Custom Grid Mode Data
     const [customLayout, setCustomLayout] = useState<CustomLayoutItem[]>([]);
-    const [activeCardId, setActiveCardId] = useState<string | null>(null); // For card settings modal
+    
+    // Unified Active Card (Works for both standard and custom)
+    const [activeCardId, setActiveCardId] = useState<string | null>(null);
 
     // Drag State
     const [dragItem, setDragItem] = useState<{ id: string, startX: number, startY: number, initX: number, initY: number } | null>(null);
-    const [resizeItem, setResizeItem] = useState<{ id: string, startX: number, startY: number, initW: number, initH: number } | null>(null);
+    const [resizeItem, setResizeItem] = useState<{ id: string, startX: number, startY: number, initW: number, initH: number, maintainRatio?: boolean } | null>(null);
 
     const cardRef = useRef<HTMLDivElement>(null);
     const gridRef = useRef<HTMLDivElement>(null);
+    const previewContainerRef = useRef<HTMLDivElement>(null);
+
+    // --- ZOOM LOGIC ---
+    useEffect(() => {
+        const handleResize = () => {
+            if (previewContainerRef.current && cardRef.current) {
+                const availableWidth = previewContainerRef.current.offsetWidth - 64; // Padding
+                const scale = Math.min(availableWidth / BASE_WIDTH, 1);
+                setPreviewScale(scale);
+            }
+        };
+
+        window.addEventListener('resize', handleResize);
+        handleResize(); // Initial call
+        
+        // Resize observer for container changes
+        const observer = new ResizeObserver(handleResize);
+        if (previewContainerRef.current) observer.observe(previewContainerRef.current);
+
+        return () => {
+            window.removeEventListener('resize', handleResize);
+            observer.disconnect();
+        };
+    }, [mode, aspectRatio]);
 
     useEffect(() => {
         if (currentUser) {
@@ -284,14 +482,16 @@ const Wrapped = () => {
         // Load custom layout from DB
         const load = async () => {
             const saved = await dbService.getSetting<CustomLayoutItem[]>('wrapped_layout');
-            if (saved) setCustomLayout(saved);
-            else {
+            if (saved) {
+                setCustomLayout(saved);
+            } else {
                 // Initial Default Custom Layout
-                setCustomLayout([
-                    { id: 'c1', type: 'header', x: 0, y: 0, w: 12, h: 4, settings: { variant: 'default', opacity: 1 } },
-                    { id: 'c2', type: 'hero', x: 0, y: 4, w: 6, h: 5, settings: { variant: 'default', opacity: 1 } },
-                    { id: 'c3', type: 'genres', x: 6, y: 4, w: 6, h: 5, settings: { variant: 'default', opacity: 1 } },
-                ]);
+                const defaults: CustomLayoutItem[] = [
+                    { id: 'c1', type: 'header', x: 0, y: 0, w: 12, h: 3, settings: { variant: 'default', opacity: 1 } },
+                    { id: 'c2', type: 'hero', x: 0, y: 3, w: 6, h: 6, settings: { variant: 'default', opacity: 1 } },
+                    { id: 'c3', type: 'genres', x: 6, y: 3, w: 6, h: 5, settings: { variant: 'default', opacity: 1 } },
+                ];
+                setCustomLayout(defaults);
             }
         };
         load();
@@ -328,18 +528,25 @@ const Wrapped = () => {
     const handleDownload = async () => {
         if (!cardRef.current) return;
         try {
+            // Temporarily reset transform to get full resolution capture
+            const originalTransform = cardRef.current.style.transform;
+            cardRef.current.style.transform = 'none';
+            
             const scale = 2;
             const node = cardRef.current;
-            const style = { transform: 'scale(1)', transformOrigin: 'top left' };
             const param = { 
                 cacheBust: true, 
                 pixelRatio: scale, 
-                style,
                 width: node.offsetWidth,
-                height: node.offsetHeight 
+                height: node.offsetHeight,
+                style: { transform: 'none' } // Force no transform in clone
             };
             
             const dataUrl = await toPng(node, param as any);
+            
+            // Restore transform
+            cardRef.current.style.transform = originalTransform;
+
             const link = document.createElement('a');
             link.download = `${username}-aniwrapped-${year}-${mode}.png`;
             link.href = dataUrl;
@@ -383,18 +590,21 @@ const Wrapped = () => {
     };
 
     // --- Custom Grid Logic ---
-    const COL_WIDTH = 1000 / 12; // Base logic width
-    const ROW_HEIGHT = 60;
-
     const addCustomCard = (type: CardId) => {
         const id = `c_${Date.now()}`;
-        // Find first empty row simplistically
-        let y = 0;
-        // Collision simple check could go here, but free placement is requested
-        setCustomLayout([...customLayout, { 
-            id, type, x: 0, y, w: 4, h: 4, 
-            settings: { variant: 'default', opacity: 1 } 
-        }]);
+        // Default specs from configuration
+        const specs = CARD_SPECS[type];
+        const w = 6;
+        const h = specs.halfH; // Default to half size for easy placement
+
+        setCustomLayout(prev => {
+            // Find first empty spot logic omitted for simplicity, just appending
+            const newLayout = [...prev, { 
+                id, type, x: 0, y: 0, w, h, 
+                settings: { variant: 'default', opacity: 1 } 
+            }];
+            return newLayout;
+        });
     };
 
     const removeCustomCard = (id: string) => {
@@ -403,45 +613,64 @@ const Wrapped = () => {
     };
 
     const updateCardSetting = (id: string, key: keyof CardSettings, val: any) => {
-        setCustomLayout(prev => prev.map(c => c.id === id ? { ...c, settings: { ...c.settings, [key]: val } } : c));
+        if (mode === 'standard') {
+            setCards(prev => prev.map(c => c.id === id ? { ...c, settings: { ...c.settings, [key]: val } } : c));
+        } else {
+            setCustomLayout(prev => prev.map(c => c.id === id ? { ...c, settings: { ...c.settings, [key]: val } } : c));
+        }
     };
 
     // Drag Handlers
-    const handlePointerDown = (e: React.PointerEvent, item: CustomLayoutItem, type: 'drag' | 'resize') => {
+    const handlePointerDown = (e: React.PointerEvent, item: CustomLayoutItem, type: 'drag' | 'resize' | 'scale') => {
         e.stopPropagation();
-        e.preventDefault();
+        e.preventDefault(); // Helps prevent scrolling on touch
         const startX = e.clientX;
         const startY = e.clientY;
         if (type === 'drag') {
             setDragItem({ id: item.id, startX, startY, initX: item.x, initY: item.y });
-        } else {
-            setResizeItem({ id: item.id, startX, startY, initW: item.w, initH: item.h });
+        } else if (type === 'resize') {
+            setResizeItem({ id: item.id, startX, startY, initW: item.w, initH: item.h, maintainRatio: false });
+        } else if (type === 'scale') {
+            setResizeItem({ id: item.id, startX, startY, initW: item.w, initH: item.h, maintainRatio: true });
         }
         (e.target as HTMLElement).setPointerCapture(e.pointerId);
     };
 
     const handlePointerMove = (e: React.PointerEvent) => {
         if (dragItem) {
-            const dx = (e.clientX - dragItem.startX) / (gridRef.current?.offsetWidth || 1000) * 12; // Scale delta to cols
-            const dy = (e.clientY - dragItem.startY) / ROW_HEIGHT;
+            const dx = (e.clientX - dragItem.startX) / (UNIT_SIZE * previewScale);
+            const dy = (e.clientY - dragItem.startY) / (UNIT_SIZE * previewScale);
             
             const newX = Math.round(dragItem.initX + dx);
             const newY = Math.round(dragItem.initY + dy);
 
-            // Clamp
-            const clampedX = Math.max(0, Math.min(11, newX));
+            // Clamp X, Unbounded Y (but constrained by container)
+            const clampedX = Math.max(0, Math.min(GRID_COLS - 1, newX));
             const clampedY = Math.max(0, newY);
 
-            setCustomLayout(prev => prev.map(c => c.id === dragItem.id ? { ...c, x: clampedX, y: clampedY } : c));
+            setCustomLayout(prev => {
+                const next = prev.map(c => {
+                    if (c.id !== dragItem.id) return c;
+                    const maxW = GRID_COLS - clampedX;
+                    return { ...c, x: clampedX, y: clampedY, w: Math.min(c.w, maxW) };
+                });
+                return next;
+            });
         }
         if (resizeItem) {
-            const dx = (e.clientX - resizeItem.startX) / (gridRef.current?.offsetWidth || 1000) * 12;
-            const dy = (e.clientY - resizeItem.startY) / ROW_HEIGHT;
+            const dx = (e.clientX - resizeItem.startX) / (UNIT_SIZE * previewScale);
+            const dy = (e.clientY - resizeItem.startY) / (UNIT_SIZE * previewScale);
 
-            const newW = Math.max(2, Math.round(resizeItem.initW + dx));
-            const newH = Math.max(2, Math.round(resizeItem.initH + dy));
+            let newW = Math.max(2, Math.round(resizeItem.initW + dx));
+            let newH = Math.max(2, Math.round(resizeItem.initH + dy));
 
-            setCustomLayout(prev => prev.map(c => c.id === resizeItem.id ? { ...c, w: newW, h: newH } : c));
+            if (resizeItem.maintainRatio) {
+                const ratio = resizeItem.initW / resizeItem.initH;
+                // Simple proportional scaling based on width
+                newH = Math.max(2, Math.round(newW / ratio));
+            }
+
+            setCustomLayout(prev => prev.map(c => c.id === resizeItem.id ? { ...c, w: Math.min(newW, GRID_COLS - c.x), h: newH } : c));
         }
     };
 
@@ -459,20 +688,12 @@ const Wrapped = () => {
         return width === 'full' ? 'col-span-2' : 'col-span-1';
     };
 
-    const containerStyle = {
-        width: aspectRatio === 'portrait' ? '500px' : (aspectRatio === 'landscape' ? '800px' : '600px'),
-        minHeight: aspectRatio === 'portrait' ? '800px' : (aspectRatio === 'landscape' ? '450px' : '600px'),
-    };
-
-    const customContainerStyle = {
-        width: '1000px', // Fixed logic width, scaled via transform
-        minHeight: '800px'
-    };
+    const currentLayoutSpec = LAYOUT_SPECS[aspectRatio];
+    const totalHeight = currentLayoutSpec.rows * UNIT_SIZE;
 
     return (
         <div className="min-h-[calc(100vh-73px)] w-full bg-gray-50 dark:bg-[#0b1622] flex flex-col py-8 px-4 transition-colors">
-            
-            {/* Header Area */}
+            {/* Header Area ... */}
             <div className="w-full max-w-7xl mx-auto mb-8 flex flex-col items-center">
                 <div className="text-center mb-8">
                     <h1 className="text-5xl font-black text-gray-800 dark:text-white tracking-tighter uppercase mb-2">{t('wrappedHero')}</h1>
@@ -517,13 +738,13 @@ const Wrapped = () => {
                         
                         {/* Mode Switcher */}
                         <div className="bg-white dark:bg-[#151f2e] p-2 rounded-2xl border border-gray-100 dark:border-gray-800 shadow-lg flex">
-                            <button onClick={() => setMode('standard')} className={`flex-1 py-3 rounded-xl text-xs font-black uppercase transition-all ${mode === 'standard' ? 'bg-anilist-blue text-white shadow-md' : 'text-gray-500 hover:bg-gray-50 dark:hover:bg-gray-800'}`}>Standard</button>
-                            <button onClick={() => setMode('custom')} className={`flex-1 py-3 rounded-xl text-xs font-black uppercase transition-all ${mode === 'custom' ? 'bg-anilist-blue text-white shadow-md' : 'text-gray-500 hover:bg-gray-50 dark:hover:bg-gray-800'}`}>Custom Grid</button>
+                            <button onClick={() => { setMode('standard'); setActiveCardId(null); }} className={`flex-1 py-3 rounded-xl text-xs font-black uppercase transition-all ${mode === 'standard' ? 'bg-anilist-blue text-white shadow-md' : 'text-gray-500 hover:bg-gray-50 dark:hover:bg-gray-800'}`}>Standard</button>
+                            <button onClick={() => { setMode('custom'); setActiveCardId(null); }} className={`flex-1 py-3 rounded-xl text-xs font-black uppercase transition-all ${mode === 'custom' ? 'bg-anilist-blue text-white shadow-md' : 'text-gray-500 hover:bg-gray-50 dark:hover:bg-gray-800'}`}>Custom Grid</button>
                         </div>
 
                         {/* Layout & Export */}
                         <div className="bg-white dark:bg-[#151f2e] p-5 rounded-3xl border border-gray-100 dark:border-gray-800 shadow-xl space-y-5">
-                            {mode === 'standard' && (
+                            {mode === 'standard' ? (
                                 <div>
                                     <label className="block text-[10px] font-black text-gray-400 uppercase tracking-widest mb-3">Layout Ratio</label>
                                     <div className="flex bg-gray-100 dark:bg-[#0b1622] p-1 rounded-xl">
@@ -534,8 +755,7 @@ const Wrapped = () => {
                                         ))}
                                     </div>
                                 </div>
-                            )}
-                            {mode === 'custom' && (
+                            ) : (
                                 <div>
                                     <label className="block text-[10px] font-black text-gray-400 uppercase tracking-widest mb-3">Canvas Background</label>
                                     <div className="flex gap-2">
@@ -596,17 +816,23 @@ const Wrapped = () => {
                             )}
                         </div>
 
-                        {/* Layout Managers */}
-                        {mode === 'standard' ? (
-                            <div className="bg-white dark:bg-[#151f2e] p-5 rounded-3xl border border-gray-100 dark:border-gray-800 shadow-xl">
+                        {/* Layout Managers & Card Settings */}
+                        <div className="bg-white dark:bg-[#151f2e] p-5 rounded-3xl border border-gray-100 dark:border-gray-800 shadow-xl">
+                            {mode === 'standard' ? (
+                                <>
                                 <label className="block text-[10px] font-black text-gray-400 uppercase tracking-widest mb-3">Layout Manager</label>
-                                <div className="space-y-2">
+                                <div className="space-y-2 mb-6">
                                     {cards.map((card, idx) => (
-                                        <div key={card.id} className={`flex items-center gap-2 p-2 rounded-xl border transition-all ${card.visible ? 'bg-gray-50 dark:bg-black/20 border-gray-100 dark:border-gray-700' : 'opacity-50 border-transparent'}`}>
+                                        <div key={card.id} className={`flex items-center gap-2 p-2 rounded-xl border transition-all ${card.visible ? 'bg-gray-50 dark:bg-black/20 border-gray-100 dark:border-gray-700' : 'opacity-50 border-transparent'} ${activeCardId === card.id ? 'ring-2 ring-anilist-blue' : ''}`}>
                                             <button onClick={() => toggleCard(idx)} className={`p-1.5 rounded-lg ${card.visible ? 'text-anilist-blue bg-blue-50 dark:bg-blue-900/20' : 'text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800'}`}>
                                                 <CheckIcon />
                                             </button>
-                                            <span className="text-xs font-bold flex-1 capitalize text-gray-700 dark:text-gray-300">{card.id.replace('_', ' ')}</span>
+                                            <span 
+                                                className="text-xs font-bold flex-1 capitalize text-gray-700 dark:text-gray-300 cursor-pointer hover:text-anilist-blue"
+                                                onClick={() => setActiveCardId(card.id)}
+                                            >
+                                                {card.id.replace('_', ' ')}
+                                            </span>
                                             <div className="flex gap-1 items-center">
                                                 <button onClick={() => toggleWidth(idx)} className="text-[9px] font-black uppercase text-gray-400 hover:text-anilist-blue bg-white dark:bg-gray-800 rounded px-2 py-1 border border-gray-100 dark:border-gray-700 w-10 text-center" title="Toggle Width">
                                                     {card.width === 'full' ? 'FULL' : 'HALF'}
@@ -619,78 +845,118 @@ const Wrapped = () => {
                                         </div>
                                     ))}
                                 </div>
-                            </div>
-                        ) : (
-                            <div className="bg-white dark:bg-[#151f2e] p-5 rounded-3xl border border-gray-100 dark:border-gray-800 shadow-xl">
-                                <label className="block text-[10px] font-black text-gray-400 uppercase tracking-widest mb-3">Toolbox</label>
+                                </>
+                            ) : (
+                                <>
+                                <div className="flex justify-between items-center mb-3">
+                                    <label className="block text-[10px] font-black text-gray-400 uppercase tracking-widest">Toolbox</label>
+                                    <button 
+                                        onClick={() => setShowGrid(!showGrid)}
+                                        className={`px-2 py-1 rounded-md text-[9px] font-black uppercase tracking-wide transition-all border flex items-center gap-1 ${showGrid ? 'bg-anilist-blue text-white border-anilist-blue' : 'bg-gray-50 dark:bg-black/20 text-gray-500 border-gray-200 dark:border-gray-700 hover:text-anilist-blue'}`}
+                                    >
+                                        <GridIcon /> Grid
+                                    </button>
+                                </div>
                                 <p className="text-[10px] text-gray-400 mb-3">Click to add cards to grid. Drag cards to move. Corner to resize.</p>
-                                <div className="grid grid-cols-2 gap-2">
+                                <div className="grid grid-cols-2 gap-2 mb-6">
                                     {Object.keys(renderers).map((key) => (
                                         <button key={key} onClick={() => addCustomCard(key as CardId)} className="p-2 bg-gray-50 dark:bg-black/20 border border-gray-200 dark:border-gray-700 rounded-xl text-xs font-bold text-gray-700 dark:text-gray-300 hover:bg-anilist-blue hover:text-white transition-colors capitalize">
                                             + {key.replace('_', ' ')}
                                         </button>
                                     ))}
                                 </div>
-                                {activeCardId && (
-                                    <div className="mt-6 pt-4 border-t border-gray-100 dark:border-gray-800 animate-fade-in">
-                                        <label className="block text-[10px] font-black text-anilist-blue uppercase tracking-widest mb-3">Card Settings</label>
-                                        {(() => {
-                                            const activeItem = customLayout.find(c => c.id === activeCardId);
-                                            if (!activeItem) return null;
-                                            return (
-                                                <div className="space-y-3">
-                                                    <div>
-                                                        <label className="text-[9px] font-bold text-gray-400 uppercase">Variant</label>
-                                                        <div className="flex gap-1 mt-1">
-                                                            {(['default', 'poster', 'minimal', 'stat'] as const).map(v => (
-                                                                <button 
-                                                                    key={v} 
-                                                                    onClick={() => updateCardSetting(activeCardId, 'variant', v)} 
-                                                                    className={`flex-1 py-1 rounded text-[9px] font-bold uppercase border ${activeItem.settings?.variant === v ? 'bg-anilist-blue text-white border-anilist-blue' : 'border-gray-200 dark:border-gray-700 text-gray-500'}`}
-                                                                >
-                                                                    {v}
-                                                                </button>
-                                                            ))}
-                                                        </div>
+                                </>
+                            )}
+
+                            {/* SHARED CARD SETTINGS PANEL */}
+                            {activeCardId && (
+                                <div className="pt-4 border-t border-gray-100 dark:border-gray-800 animate-fade-in">
+                                    <label className="block text-[10px] font-black text-anilist-blue uppercase tracking-widest mb-3">Card Settings</label>
+                                    {(() => {
+                                        const activeItem = mode === 'standard' 
+                                            ? cards.find(c => c.id === activeCardId) 
+                                            : customLayout.find(c => c.id === activeCardId);
+                                        
+                                        if (!activeItem) return null;
+                                        const type = mode === 'standard' ? (activeItem as CardConfig).id : (activeItem as CustomLayoutItem).type;
+                                        const isChart = ['genres', 'studios', 'formats', 'score_dist'].includes(type);
+                                        
+                                        return (
+                                            <div className="space-y-3">
+                                                <div>
+                                                    <label className="text-[9px] font-bold text-gray-400 uppercase">Variant</label>
+                                                    <div className="flex gap-1 mt-1">
+                                                        {(['default', 'poster', 'minimal', 'stat'] as const).map(v => (
+                                                            <button 
+                                                                key={v} 
+                                                                onClick={() => updateCardSetting(activeCardId, 'variant', v)} 
+                                                                className={`flex-1 py-1 rounded text-[9px] font-bold uppercase border ${activeItem.settings?.variant === v ? 'bg-anilist-blue text-white border-anilist-blue' : 'border-gray-200 dark:border-gray-700 text-gray-500'}`}
+                                                            >
+                                                                {v}
+                                                            </button>
+                                                        ))}
                                                     </div>
+                                                </div>
+                                                
+                                                {isChart && (
                                                     <div>
-                                                        <label className="text-[9px] font-bold text-gray-400 uppercase">Opacity</label>
-                                                        <input 
-                                                            type="range" min="0" max="1" step="0.1" 
-                                                            value={activeItem.settings?.opacity ?? 1} 
-                                                            onChange={e => updateCardSetting(activeCardId, 'opacity', parseFloat(e.target.value))}
-                                                            className="w-full h-1 mt-2 accent-anilist-blue" 
+                                                        <label className="text-[9px] font-bold text-gray-400 uppercase">Chart Style</label>
+                                                        <Dropdown 
+                                                            options={[
+                                                                { label: 'Bar', value: 'bar' },
+                                                                { label: 'List', value: 'list' },
+                                                                ...(type !== 'studios' ? [
+                                                                    { label: 'Pie', value: 'pie' },
+                                                                    { label: 'Donut', value: 'doughnut' }
+                                                                ] : []),
+                                                                ...(type === 'score_dist' ? [{ label: 'Line', value: 'line' }] : [])
+                                                            ]}
+                                                            value={activeItem.settings?.chartType || 'bar'}
+                                                            onChange={(v) => updateCardSetting(activeCardId, 'chartType', v)}
                                                         />
                                                     </div>
-                                                    <div className="grid grid-cols-2 gap-2">
-                                                        <ColorPicker label="Card BG" color={activeItem.settings?.bgColor || ''} onChange={c => updateCardSetting(activeCardId, 'bgColor', c)} />
-                                                        <ColorPicker label="Text" color={activeItem.settings?.textColor || ''} onChange={c => updateCardSetting(activeCardId, 'textColor', c)} />
-                                                    </div>
-                                                    <button onClick={() => removeCustomCard(activeCardId)} className="w-full mt-2 bg-red-50 text-red-500 py-2 rounded-lg text-xs font-bold hover:bg-red-500 hover:text-white transition-all">Remove Card</button>
+                                                )}
+
+                                                <div>
+                                                    <label className="text-[9px] font-bold text-gray-400 uppercase">Opacity</label>
+                                                    <input 
+                                                        type="range" min="0" max="1" step="0.1" 
+                                                        value={activeItem.settings?.opacity ?? 1} 
+                                                        onChange={e => updateCardSetting(activeCardId, 'opacity', parseFloat(e.target.value))}
+                                                        className="w-full h-1 mt-2 accent-anilist-blue" 
+                                                    />
                                                 </div>
-                                            );
-                                        })()}
-                                    </div>
-                                )}
-                            </div>
-                        )}
+                                                <div className="grid grid-cols-2 gap-2">
+                                                    <ColorPicker label="Card BG" color={activeItem.settings?.bgColor || ''} onChange={c => updateCardSetting(activeCardId, 'bgColor', c)} />
+                                                    <ColorPicker label="Text" color={activeItem.settings?.textColor || ''} onChange={c => updateCardSetting(activeCardId, 'textColor', c)} />
+                                                </div>
+                                                {mode === 'custom' && (
+                                                    <button onClick={() => removeCustomCard(activeCardId)} className="w-full mt-2 bg-red-50 text-red-500 py-2 rounded-lg text-xs font-bold hover:bg-red-500 hover:text-white transition-all">Remove Card</button>
+                                                )}
+                                            </div>
+                                        );
+                                    })()}
+                                </div>
+                            )}
+                        </div>
                     </div>
 
                     {/* RIGHT COLUMN: PREVIEW CANVAS */}
-                    <div className="lg:col-span-8 xl:col-span-9 flex justify-center sticky top-24 overflow-x-auto">
+                    <div className="lg:col-span-8 xl:col-span-9 flex justify-center sticky top-24 overflow-x-auto" ref={previewContainerRef}>
                         <div className="w-full bg-gray-200 dark:bg-black/20 p-4 md:p-8 rounded-[3rem] border border-gray-300 dark:border-white/5 flex justify-center items-start min-h-[800px] overflow-hidden">
                             <div 
                                 ref={cardRef} 
-                                className={`relative transition-all duration-500 shadow-2xl flex flex-col font-sans origin-top`}
+                                className={`relative transition-transform duration-300 shadow-2xl flex flex-col font-sans origin-top overflow-hidden`}
                                 style={{ 
                                     backgroundColor: activeTheme.bg,
                                     color: activeTheme.text,
                                     backgroundImage: bgImage ? `url(${bgImage})` : undefined,
                                     backgroundSize: 'cover',
                                     backgroundPosition: 'center',
-                                    ...(mode === 'standard' ? containerStyle : customContainerStyle),
-                                    padding: '2.5rem',
-                                    transform: mode === 'custom' ? 'scale(0.85)' : 'none' // Slight scale for editor view
+                                    width: `${BASE_WIDTH}px`,
+                                    height: `${totalHeight}px`,
+                                    padding: `${UNIT_SIZE/4}px`, // 22.5px
+                                    transform: `scale(${previewScale})`
                                 }}
                             >
                                 {/* Background Pattern */}
@@ -699,17 +965,30 @@ const Wrapped = () => {
                                 
                                 {mode === 'standard' ? (
                                     /* STANDARD GRID */
-                                    <div className="relative z-10 grid grid-cols-2 gap-4">
+                                    <div className="relative z-10 grid grid-cols-12 gap-0">
                                         {cards.filter(c => c.visible).map((card) => {
                                             const Component = renderers[card.id];
                                             if (!Component) return null;
+                                            
+                                            // Calculate Standard Size based on Spec
+                                            const spec = CARD_SPECS[card.id];
+                                            const rows = card.width === 'full' ? spec.fullH : spec.halfH;
+                                            const heightPx = rows * UNIT_SIZE;
+                                            const colSpan = card.width === 'full' ? 'col-span-12' : 'col-span-6';
+
                                             return (
-                                                <div key={card.id} className={`${getGridClass(card.width)} min-h-[120px]`}>
+                                                <div 
+                                                    key={card.id} 
+                                                    className={`${colSpan} p-[5px] transition-all cursor-pointer ${activeCardId === card.id ? 'ring-2 ring-anilist-blue rounded-3xl z-20' : ''}`}
+                                                    style={{ height: `${heightPx}px` }}
+                                                    onClick={() => setActiveCardId(card.id)}
+                                                >
                                                     <Component 
                                                         stats={stats} 
                                                         theme={activeTheme} 
                                                         width={card.width} 
                                                         data={{ username, year, showUser }} 
+                                                        settings={card.settings}
                                                     />
                                                 </div>
                                             );
@@ -718,7 +997,7 @@ const Wrapped = () => {
                                 ) : (
                                     /* CUSTOM BENTO GRID */
                                     <div 
-                                        className="relative w-full h-[1000px]" 
+                                        className="relative w-full h-full" 
                                         ref={gridRef}
                                         onPointerMove={handlePointerMove}
                                         onPointerUp={handlePointerUp}
@@ -730,19 +1009,19 @@ const Wrapped = () => {
                                             const isResizing = resizeItem?.id === item.id;
                                             
                                             // Grid math
-                                            const pxX = (item.x / 12) * 100;
-                                            const pxY = item.y * ROW_HEIGHT;
-                                            const pxW = (item.w / 12) * 100;
-                                            const pxH = item.h * ROW_HEIGHT;
+                                            const pxX = item.x * UNIT_SIZE;
+                                            const pxY = item.y * UNIT_SIZE;
+                                            const pxW = item.w * UNIT_SIZE;
+                                            const pxH = item.h * UNIT_SIZE;
 
                                             return (
                                                 <div 
                                                     key={item.id}
                                                     className={`absolute transition-shadow ${activeCardId === item.id ? 'z-50 ring-2 ring-anilist-blue' : 'z-10'}`}
                                                     style={{
-                                                        left: `${pxX}%`,
+                                                        left: `${pxX}px`,
                                                         top: `${pxY}px`,
-                                                        width: `${pxW}%`,
+                                                        width: `${pxW}px`,
                                                         height: `${pxH}px`,
                                                         padding: '5px',
                                                         touchAction: 'none',
@@ -764,6 +1043,7 @@ const Wrapped = () => {
                                                         <div className={`absolute top-2 right-2 flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity ${isDragging ? 'opacity-100' : ''}`}>
                                                             <div 
                                                                 className="p-1.5 bg-white text-black rounded-lg shadow cursor-move"
+                                                                style={{ touchAction: 'none' }}
                                                                 onPointerDown={(e) => handlePointerDown(e, item, 'drag')}
                                                             >
                                                                 <DragHandleIcon />
@@ -773,23 +1053,34 @@ const Wrapped = () => {
                                                         {/* Resize Handle */}
                                                         <div 
                                                             className="absolute bottom-2 right-2 p-1 bg-white text-black rounded-full shadow cursor-se-resize opacity-0 group-hover:opacity-100 transition-opacity"
+                                                            style={{ touchAction: 'none' }}
                                                             onPointerDown={(e) => handlePointerDown(e, item, 'resize')}
                                                         >
                                                             <ResizeHandleIcon />
+                                                        </div>
+
+                                                        {/* Scale Handle */}
+                                                        <div 
+                                                            className="absolute bottom-2 left-2 p-1 bg-white text-black rounded-full shadow cursor-sw-resize opacity-0 group-hover:opacity-100 transition-opacity"
+                                                            style={{ touchAction: 'none' }}
+                                                            onPointerDown={(e) => handlePointerDown(e, item, 'scale')}
+                                                            title="Scale (Maintain Ratio)"
+                                                        >
+                                                            <ScaleIcon />
                                                         </div>
                                                     </div>
                                                 </div>
                                             );
                                         })}
-                                        {/* Grid Helper Lines (only when dragging) */}
-                                        {(dragItem || resizeItem) && (
-                                            <div className="absolute inset-0 pointer-events-none" style={{ backgroundImage: `linear-gradient(to right, rgba(0,0,0,0.05) 1px, transparent 1px), linear-gradient(to bottom, rgba(0,0,0,0.05) 1px, transparent 1px)`, backgroundSize: `${100/12}% ${ROW_HEIGHT}px` }}></div>
+                                        {/* Grid Helper Lines (only when dragging or grid enabled) */}
+                                        {(dragItem || resizeItem || showGrid) && (
+                                            <div className="absolute inset-0 pointer-events-none z-0" style={{ backgroundImage: `linear-gradient(to right, rgba(128,128,128,0.2) 1px, transparent 1px), linear-gradient(to bottom, rgba(128,128,128,0.2) 1px, transparent 1px)`, backgroundSize: `${UNIT_SIZE}px ${UNIT_SIZE}px` }}></div>
                                         )}
                                     </div>
                                 )}
 
                                 {/* Footer */}
-                                <div className="mt-8 text-center opacity-30 text-[10px] font-black uppercase tracking-[0.3em] relative z-10">
+                                <div className="mt-8 text-center opacity-30 text-[10px] font-black uppercase tracking-[0.3em] relative z-10 absolute bottom-4 w-full">
                                     Generated by Profile Pulse
                                 </div>
                             </div>
