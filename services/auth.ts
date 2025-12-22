@@ -2,7 +2,7 @@
 
 // TODO: Replace with your Anilist Client ID
 // You can get this from https://anilist.co/settings/developer
-const CLIENT_ID = '12345'; 
+const CLIENT_ID = '33504'; 
 
 // Temporary feature toggle
 export const IS_LOGIN_ENABLED = true;
@@ -24,6 +24,8 @@ export const clearAuthHash = () => {
 
 export const fetchAuthenticatedUser = async (token: string) => {
   if (!IS_LOGIN_ENABLED) return null;
+  // We must fetch ALL data required by the Home view (statistics, favourites, etc.)
+  // otherwise the app will crash when trying to render the dashboard.
   const query = `
     query {
       Viewer {
@@ -31,6 +33,61 @@ export const fetchAuthenticatedUser = async (token: string) => {
         name
         avatar {
           large
+          medium
+        }
+        bannerImage
+        siteUrl
+        mediaListOptions {
+          scoreFormat
+        }
+        favourites {
+          anime (page: 1, perPage: 6) {
+            nodes {
+              id
+              title { english romaji }
+              coverImage { medium }
+            }
+          }
+          manga (page: 1, perPage: 6) {
+            nodes {
+              id
+              title { english romaji }
+              coverImage { medium }
+            }
+          }
+          characters (page: 1, perPage: 6) {
+            nodes {
+              id
+              name { full }
+              image { medium }
+            }
+          }
+        }
+        statistics {
+          anime {
+            count
+            minutesWatched
+            episodesWatched
+            genres (limit: 5, sort: COUNT_DESC) {
+              genre
+              count
+              minutesWatched
+            }
+            studios (limit: 5, sort: COUNT_DESC) {
+              studio { name }
+              count
+              minutesWatched
+            }
+          }
+          manga {
+            count
+            chaptersRead
+            volumesRead
+            genres (limit: 5, sort: COUNT_DESC) {
+              genre
+              count
+            }
+          }
         }
       }
     }

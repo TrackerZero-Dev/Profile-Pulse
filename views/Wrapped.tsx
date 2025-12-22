@@ -38,8 +38,10 @@ const DEFAULT_THEMES: Record<string, ThemeConfig> = {
 
 // --- CONSTANTS ---
 const BASE_WIDTH = 1080;
+const PADDING = 25; // Safe zone
+const GRID_WIDTH = BASE_WIDTH - (PADDING * 2); // 1030px available for content
 const GRID_COLS = 12;
-const UNIT_SIZE = BASE_WIDTH / GRID_COLS; // 90px
+const UNIT_SIZE = GRID_WIDTH / GRID_COLS; // ~85.83px
 
 const LAYOUT_SPECS = {
     portrait: { rows: 20, label: 'Portrait (3:5)' },
@@ -474,7 +476,7 @@ const Wrapped = () => {
     useEffect(() => {
         const handleResize = () => {
             if (previewContainerRef.current && cardRef.current) {
-                const availableWidth = previewContainerRef.current.offsetWidth - 64; // Padding
+                const availableWidth = previewContainerRef.current.offsetWidth - 32; // Reduced Padding for mobile width
                 const scale = Math.min(availableWidth / BASE_WIDTH, 1);
                 setPreviewScale(scale);
             }
@@ -707,7 +709,7 @@ const Wrapped = () => {
     };
 
     const currentLayoutSpec = LAYOUT_SPECS[aspectRatio];
-    const totalHeight = currentLayoutSpec.rows * UNIT_SIZE;
+    const totalHeight = (currentLayoutSpec.rows * UNIT_SIZE) + (PADDING * 2);
 
     // We constrain the custom items to the grid boundaries when rendering
     const validCustomLayout = customLayout.map(item => ({
@@ -976,7 +978,7 @@ const Wrapped = () => {
                     {/* RIGHT COLUMN: PREVIEW CANVAS */}
                     <div className="lg:col-span-8 xl:col-span-9 flex justify-center sticky top-24 overflow-x-auto" ref={previewContainerRef}>
                         <div 
-                            className="w-full bg-gray-200 dark:bg-black/20 p-4 md:p-8 rounded-[3rem] border border-gray-300 dark:border-white/5 flex justify-center items-start overflow-hidden transition-all duration-300"
+                            className="w-full bg-gray-200 dark:bg-black/20 p-2 md:p-8 rounded-[3rem] border border-gray-300 dark:border-white/5 flex justify-center items-start overflow-hidden transition-all duration-300"
                             style={{ minHeight: `${(totalHeight * previewScale) + 100}px` }} 
                         >
                             <div 
@@ -990,6 +992,8 @@ const Wrapped = () => {
                                     backgroundPosition: 'center',
                                     width: `${BASE_WIDTH}px`,
                                     height: `${totalHeight}px`,
+                                    padding: `${PADDING}px`,
+                                    boxSizing: 'border-box',
                                     transform: `scale(${previewScale})`
                                 }}
                             >
@@ -997,122 +1001,125 @@ const Wrapped = () => {
                                 {!bgImage && <div className="absolute inset-0 opacity-[0.03] pointer-events-none" style={{ backgroundImage: 'radial-gradient(circle at 2px 2px, currentColor 1px, transparent 0)', backgroundSize: '24px 24px' }}></div>}
                                 <div className="absolute top-0 right-0 w-[500px] h-[500px] opacity-5 blur-3xl rounded-full -translate-y-1/2 translate-x-1/3" style={{ background: `linear-gradient(to bottom right, ${activeTheme.accent}, transparent)` }}></div>
                                 
-                                {mode === 'standard' ? (
-                                    /* STANDARD GRID */
-                                    <div className="relative z-10 grid gap-0" style={{ display: 'grid', gridTemplateColumns: 'repeat(12, 1fr)' }}>
-                                        {cards.filter(c => c.visible).map((card) => {
-                                            const Component = renderers[card.id];
-                                            if (!Component) return null;
-                                            
-                                            // Calculate Standard Size based on Spec
-                                            const spec = CARD_SPECS[card.id];
-                                            const rows = card.width === 'full' ? spec.fullH : spec.halfH;
-                                            const heightPx = rows * UNIT_SIZE;
-                                            const colSpan = getGridClass(card.width);
+                                {/* Inner Content Wrapper to Enforce Padding */}
+                                <div className="relative w-full h-full z-10">
+                                    {mode === 'standard' ? (
+                                        /* STANDARD GRID */
+                                        <div className="relative z-10 grid gap-0 h-full w-full" style={{ display: 'grid', gridTemplateColumns: 'repeat(12, 1fr)' }}>
+                                            {cards.filter(c => c.visible).map((card) => {
+                                                const Component = renderers[card.id];
+                                                if (!Component) return null;
+                                                
+                                                // Calculate Standard Size based on Spec
+                                                const spec = CARD_SPECS[card.id];
+                                                const rows = card.width === 'full' ? spec.fullH : spec.halfH;
+                                                const heightPx = rows * UNIT_SIZE;
+                                                const colSpan = getGridClass(card.width);
 
-                                            return (
-                                                <div 
-                                                    key={card.id} 
-                                                    className={`${colSpan} p-[5px] transition-all cursor-pointer ${activeCardId === card.id ? 'ring-2 ring-anilist-blue rounded-3xl z-20' : ''}`}
-                                                    style={{ height: `${heightPx}px`, opacity: card.settings.opacity ?? 1 }}
-                                                    onClick={() => setActiveCardId(card.id)}
-                                                >
-                                                    <Component 
-                                                        stats={stats} 
-                                                        theme={activeTheme} 
-                                                        width={card.width} 
-                                                        data={{ username, year, showUser }} 
-                                                        settings={card.settings}
-                                                    />
-                                                </div>
-                                            );
-                                        })}
-                                    </div>
-                                ) : (
-                                    /* CUSTOM BENTO GRID */
-                                    <div 
-                                        className="relative w-full h-full" 
-                                        ref={gridRef}
-                                        onPointerMove={handlePointerMove}
-                                        onPointerUp={handlePointerUp}
-                                        onPointerLeave={handlePointerUp}
-                                    >
-                                        {validCustomLayout.map(item => {
-                                            const Component = renderers[item.type];
-                                            const isDragging = dragItem?.id === item.id;
-                                            const isResizing = resizeItem?.id === item.id;
-                                            
-                                            // Grid math
-                                            const pxX = item.x * UNIT_SIZE;
-                                            const pxY = item.y * UNIT_SIZE;
-                                            const pxW = item.w * UNIT_SIZE;
-                                            const pxH = item.h * UNIT_SIZE;
-
-                                            return (
-                                                <div 
-                                                    key={item.id}
-                                                    className={`absolute transition-shadow ${activeCardId === item.id ? 'z-50 ring-2 ring-anilist-blue' : 'z-10'}`}
-                                                    style={{
-                                                        left: `${pxX}px`,
-                                                        top: `${pxY}px`,
-                                                        width: `${pxW}px`,
-                                                        height: `${pxH}px`,
-                                                        padding: '5px',
-                                                        touchAction: 'none',
-                                                        opacity: item.settings.opacity,
-                                                        transition: isDragging || isResizing ? 'none' : 'all 0.2s ease-out'
-                                                    }}
-                                                    onPointerDown={() => setActiveCardId(item.id)}
-                                                >
-                                                    <div className="w-full h-full relative group">
+                                                return (
+                                                    <div 
+                                                        key={card.id} 
+                                                        className={`${colSpan} p-[5px] transition-all cursor-pointer ${activeCardId === card.id ? 'ring-2 ring-anilist-blue rounded-3xl z-20' : ''}`}
+                                                        style={{ height: `${heightPx}px`, opacity: card.settings.opacity ?? 1 }}
+                                                        onClick={() => setActiveCardId(card.id)}
+                                                    >
                                                         <Component 
                                                             stats={stats} 
                                                             theme={activeTheme} 
-                                                            width="custom" 
-                                                            data={{ username, year, showUser }}
-                                                            settings={item.settings}
+                                                            width={card.width} 
+                                                            data={{ username, year, showUser }} 
+                                                            settings={card.settings}
                                                         />
-                                                        
-                                                        {/* Controls Overlay */}
-                                                        <div className={`absolute top-2 right-2 flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity ${isDragging ? 'opacity-100' : ''}`}>
+                                                    </div>
+                                                );
+                                            })}
+                                        </div>
+                                    ) : (
+                                        /* CUSTOM BENTO GRID */
+                                        <div 
+                                            className="relative w-full h-full" 
+                                            ref={gridRef}
+                                            onPointerMove={handlePointerMove}
+                                            onPointerUp={handlePointerUp}
+                                            onPointerLeave={handlePointerUp}
+                                        >
+                                            {validCustomLayout.map(item => {
+                                                const Component = renderers[item.type];
+                                                const isDragging = dragItem?.id === item.id;
+                                                const isResizing = resizeItem?.id === item.id;
+                                                
+                                                // Grid math
+                                                const pxX = item.x * UNIT_SIZE;
+                                                const pxY = item.y * UNIT_SIZE;
+                                                const pxW = item.w * UNIT_SIZE;
+                                                const pxH = item.h * UNIT_SIZE;
+
+                                                return (
+                                                    <div 
+                                                        key={item.id}
+                                                        className={`absolute transition-shadow ${activeCardId === item.id ? 'z-50 ring-2 ring-anilist-blue' : 'z-10'}`}
+                                                        style={{
+                                                            left: `${pxX}px`,
+                                                            top: `${pxY}px`,
+                                                            width: `${pxW}px`,
+                                                            height: `${pxH}px`,
+                                                            padding: '5px',
+                                                            touchAction: 'none',
+                                                            opacity: item.settings.opacity,
+                                                            transition: isDragging || isResizing ? 'none' : 'all 0.2s ease-out'
+                                                        }}
+                                                        onPointerDown={() => setActiveCardId(item.id)}
+                                                    >
+                                                        <div className="w-full h-full relative group">
+                                                            <Component 
+                                                                stats={stats} 
+                                                                theme={activeTheme} 
+                                                                width="custom" 
+                                                                data={{ username, year, showUser }}
+                                                                settings={item.settings}
+                                                            />
+                                                            
+                                                            {/* Controls Overlay */}
+                                                            <div className={`absolute top-2 right-2 flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity ${isDragging ? 'opacity-100' : ''}`}>
+                                                                <div 
+                                                                    className="p-1.5 bg-white text-black rounded-lg shadow cursor-move"
+                                                                    style={{ touchAction: 'none' }}
+                                                                    onPointerDown={(e) => handlePointerDown(e, item, 'drag')}
+                                                                >
+                                                                    <DragHandleIcon />
+                                                                </div>
+                                                            </div>
+                                                            
+                                                            {/* Resize Handle */}
                                                             <div 
-                                                                className="p-1.5 bg-white text-black rounded-lg shadow cursor-move"
+                                                                className="absolute bottom-2 right-2 p-1 bg-white text-black rounded-full shadow cursor-se-resize opacity-0 group-hover:opacity-100 transition-opacity"
                                                                 style={{ touchAction: 'none' }}
-                                                                onPointerDown={(e) => handlePointerDown(e, item, 'drag')}
+                                                                onPointerDown={(e) => handlePointerDown(e, item, 'resize')}
                                                             >
-                                                                <DragHandleIcon />
+                                                                <ResizeHandleIcon />
+                                                            </div>
+
+                                                            {/* Scale Handle */}
+                                                            <div 
+                                                                className="absolute bottom-2 left-2 p-1 bg-white text-black rounded-full shadow cursor-sw-resize opacity-0 group-hover:opacity-100 transition-opacity"
+                                                                style={{ touchAction: 'none' }}
+                                                                onPointerDown={(e) => handlePointerDown(e, item, 'scale')}
+                                                                title="Scale (Maintain Ratio)"
+                                                            >
+                                                                <ScaleIcon />
                                                             </div>
                                                         </div>
-                                                        
-                                                        {/* Resize Handle */}
-                                                        <div 
-                                                            className="absolute bottom-2 right-2 p-1 bg-white text-black rounded-full shadow cursor-se-resize opacity-0 group-hover:opacity-100 transition-opacity"
-                                                            style={{ touchAction: 'none' }}
-                                                            onPointerDown={(e) => handlePointerDown(e, item, 'resize')}
-                                                        >
-                                                            <ResizeHandleIcon />
-                                                        </div>
-
-                                                        {/* Scale Handle */}
-                                                        <div 
-                                                            className="absolute bottom-2 left-2 p-1 bg-white text-black rounded-full shadow cursor-sw-resize opacity-0 group-hover:opacity-100 transition-opacity"
-                                                            style={{ touchAction: 'none' }}
-                                                            onPointerDown={(e) => handlePointerDown(e, item, 'scale')}
-                                                            title="Scale (Maintain Ratio)"
-                                                        >
-                                                            <ScaleIcon />
-                                                        </div>
                                                     </div>
-                                                </div>
-                                            );
-                                        })}
-                                    </div>
-                                )}
+                                                );
+                                            })}
+                                        </div>
+                                    )}
 
-                                {/* Grid Helper Lines - Global Overlay */}
-                                {(dragItem || resizeItem || showGrid) && (
-                                    <div className="absolute inset-0 pointer-events-none z-[60] opacity-40" style={{ backgroundImage: `linear-gradient(to right, rgba(128,128,128,0.5) 1px, transparent 1px), linear-gradient(to bottom, rgba(128,128,128,0.5) 1px, transparent 1px)`, backgroundSize: `${UNIT_SIZE}px ${UNIT_SIZE}px` }}></div>
-                                )}
+                                    {/* Grid Helper Lines - Inside Safe Zone */}
+                                    {(dragItem || resizeItem || showGrid) && (
+                                        <div className="absolute inset-0 pointer-events-none z-[60] opacity-40" style={{ backgroundImage: `linear-gradient(to right, rgba(128,128,128,0.5) 1px, transparent 1px), linear-gradient(to bottom, rgba(128,128,128,0.5) 1px, transparent 1px)`, backgroundSize: `${UNIT_SIZE}px ${UNIT_SIZE}px` }}></div>
+                                    )}
+                                </div>
 
                                 {/* Footer */}
                                 <div className="mt-8 text-center opacity-30 text-[10px] font-black uppercase tracking-[0.3em] relative z-10 absolute bottom-4 w-full left-0">
