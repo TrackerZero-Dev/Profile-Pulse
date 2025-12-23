@@ -1,10 +1,10 @@
 
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { useApp } from '../context/AppContext';
-import { fetchUserMediaList, fetchAnilistUser } from '../services/anilist';
+import { fetchUserMediaList, fetchAnilistUser, searchAnilistUsers, AnilistSearchResult } from '../services/anilist';
 import { processStats, WrappedStats } from '../services/wrappedStats';
 import { toPng } from 'html-to-image';
-import { CheckIcon, TrashIcon, SettingsIcon } from '../components/Icons';
+import { CheckIcon, TrashIcon, SettingsIcon, CloseIcon } from '../components/Icons';
 import ColorPicker from '../components/ColorPicker';
 import Dropdown from '../components/Dropdown';
 import { dbService } from '../services/db';
@@ -68,6 +68,10 @@ const ScaleIcon = () => <svg width="12" height="12" viewBox="0 0 24 24" fill="no
 const MoveUpIcon = () => <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="18 15 12 9 6 15"></polyline></svg>;
 const MoveDownIcon = () => <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>;
 const GridIcon = () => <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect><line x1="3" y1="9" x2="21" y2="9"></line><line x1="3" y1="15" x2="21" y2="15"></line><line x1="9" y1="3" x2="9" y2="21"></line><line x1="15" y1="3" x2="15" y2="21"></line></svg>;
+const FitScreenIcon = () => <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"></path></svg>;
+const AlignLeftIcon = () => <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="17" y1="10" x2="3" y2="10"></line><line x1="21" y1="6" x2="3" y2="6"></line><line x1="21" y1="14" x2="3" y2="14"></line><line x1="17" y1="18" x2="3" y2="18"></line></svg>;
+const AlignCenterIcon = () => <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="21" y1="10" x2="3" y2="10"></line><line x1="21" y1="6" x2="3" y2="6"></line><line x1="21" y1="14" x2="3" y2="14"></line><line x1="21" y1="18" x2="3" y2="18"></line></svg>; 
+const AlignRightIcon = () => <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="21" y1="10" x2="7" y2="10"></line><line x1="21" y1="6" x2="3" y2="6"></line><line x1="21" y1="14" x2="3" y2="14"></line><line x1="21" y1="18" x2="7" y2="18"></line></svg>;
 
 const MoveButton = ({ onClick, dir, disabled }: { onClick: () => void, dir: 'up' | 'down', disabled: boolean }) => (
     <button 
@@ -168,6 +172,7 @@ interface CardSettings {
     opacity: number;
     bgColor?: string;
     textColor?: string;
+    alignment?: 'left' | 'center' | 'right';
 }
 
 interface WrappedCardProps {
@@ -178,9 +183,15 @@ interface WrappedCardProps {
     settings?: CardSettings;
 }
 
+const getFlexAlign = (align?: string) => {
+    if (align === 'left') return 'items-start text-left';
+    if (align === 'right') return 'items-end text-right';
+    return 'items-center text-center';
+};
+
 const renderers: Record<string, React.FC<WrappedCardProps>> = {
     header: ({ data, theme, width, settings }) => (
-        <div className={`flex flex-col justify-center ${width === 'half' ? 'items-center text-center' : 'items-start'} p-6 h-full w-full`} style={{ color: settings?.textColor || theme.text }}>
+        <div className={`flex flex-col justify-center ${getFlexAlign(settings?.alignment || (width === 'half' ? 'center' : 'left'))} p-6 h-full w-full`} style={{ color: settings?.textColor || theme.text }}>
             <h2 className="text-4xl font-black uppercase tracking-tighter leading-none mb-2">
                 {data.year === 'all' ? 'All Time' : data.year}
                 <br/>
@@ -190,7 +201,7 @@ const renderers: Record<string, React.FC<WrappedCardProps>> = {
         </div>
     ),
     persona: ({ stats, theme, width, settings }) => (
-        <div className={`flex flex-col justify-center ${width === 'half' ? 'items-center text-center' : 'items-end text-right'} p-6 h-full w-full`}>
+        <div className={`flex flex-col justify-center ${getFlexAlign(settings?.alignment || (width === 'half' ? 'center' : 'right'))} p-6 h-full w-full`}>
             <div className="text-[10px] font-black uppercase tracking-widest opacity-50 mb-2" style={{ color: settings?.textColor || theme.text }}>Profile Pulse</div>
             <div className="text-sm font-bold px-4 py-2 rounded-xl inline-block shadow-sm border border-black/5" style={{ backgroundColor: theme.barBg, color: theme.accent }}>
                 {stats.personaTitle}
@@ -198,23 +209,23 @@ const renderers: Record<string, React.FC<WrappedCardProps>> = {
         </div>
     ),
     hero: ({ stats, theme, settings }) => (
-        <div className={`rounded-3xl p-6 border flex flex-col justify-center items-center text-center h-full w-full shadow-sm relative overflow-hidden`} style={{ backgroundColor: settings?.bgColor || theme.cardBg, borderColor: theme.border }}>
+        <div className={`rounded-3xl p-6 border flex flex-col justify-center ${getFlexAlign(settings?.alignment || 'center')} h-full w-full shadow-sm relative overflow-hidden`} style={{ backgroundColor: settings?.bgColor || theme.cardBg, borderColor: theme.border }}>
             {settings?.variant === 'poster' && stats.topAnime && (
                 <>
                     <img src={stats.topAnime.media.bannerImage || stats.topAnime.media.coverImage.large} className="absolute inset-0 w-full h-full object-cover opacity-20 blur-sm" alt="" crossOrigin="anonymous"/>
                     <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent"></div>
                 </>
             )}
-            <div className={`relative z-10 ${settings?.variant === 'poster' ? 'text-white' : ''}`}>
+            <div className={`relative z-10 ${settings?.variant === 'poster' ? 'text-white' : ''} w-full`}>
                 <div className="text-7xl font-black tracking-tighter mb-2" style={{ color: settings?.variant === 'poster' ? 'white' : theme.accent }}>{stats.totalDays}</div>
                 <div className="text-xs font-bold uppercase tracking-widest opacity-60" style={{ color: settings?.variant === 'poster' ? 'rgba(255,255,255,0.7)' : (settings?.textColor || theme.text) }}>Days Watched</div>
-                <div className="flex gap-8 mt-6 w-full justify-center">
-                    <div className="text-center">
+                <div className={`flex gap-8 mt-6 w-full ${settings?.alignment === 'left' ? 'justify-start' : settings?.alignment === 'right' ? 'justify-end' : 'justify-center'}`}>
+                    <div className={settings?.alignment === 'left' ? 'text-left' : settings?.alignment === 'right' ? 'text-right' : 'text-center'}>
                         <div className="text-2xl font-bold" style={{ color: settings?.variant === 'poster' ? 'white' : (settings?.textColor || theme.text) }}>{stats.totalAnime}</div>
                         <div className="text-[10px] uppercase opacity-50 font-bold tracking-wider" style={{ color: settings?.variant === 'poster' ? 'rgba(255,255,255,0.7)' : (settings?.textColor || theme.text) }}>Anime</div>
                     </div>
                     <div className="w-px opacity-10" style={{ backgroundColor: theme.text }}></div>
-                    <div className="text-center">
+                    <div className={settings?.alignment === 'left' ? 'text-left' : settings?.alignment === 'right' ? 'text-right' : 'text-center'}>
                         <div className="text-2xl font-bold" style={{ color: settings?.variant === 'poster' ? 'white' : (settings?.textColor || theme.text) }}>{stats.totalEpisodes}</div>
                         <div className="text-[10px] uppercase opacity-50 font-bold tracking-wider" style={{ color: settings?.variant === 'poster' ? 'rgba(255,255,255,0.7)' : (settings?.textColor || theme.text) }}>Episodes</div>
                     </div>
@@ -226,7 +237,7 @@ const renderers: Record<string, React.FC<WrappedCardProps>> = {
         const type = settings?.chartType || 'bar';
         return (
             <div className={`rounded-3xl p-6 border flex flex-col justify-center h-full w-full shadow-sm`} style={{ backgroundColor: settings?.bgColor || theme.cardBg, borderColor: theme.border }}>
-                <div className="text-xs font-black uppercase tracking-widest opacity-50 mb-5" style={{ color: settings?.textColor || theme.text }}>Top Genres</div>
+                <div className={`text-xs font-black uppercase tracking-widest opacity-50 mb-5 ${settings?.alignment === 'center' ? 'text-center' : settings?.alignment === 'right' ? 'text-right' : 'text-left'}`} style={{ color: settings?.textColor || theme.text }}>Top Genres</div>
                 {(type === 'pie' || type === 'doughnut') ? (
                     <PieChart 
                         data={stats.topGenres.slice(0, 5).map(g => ({ label: g.name, value: g.count }))} 
@@ -267,7 +278,7 @@ const renderers: Record<string, React.FC<WrappedCardProps>> = {
         const type = settings?.chartType || 'list';
         return (
             <div className={`rounded-3xl p-6 border flex flex-col justify-center h-full w-full shadow-sm`} style={{ backgroundColor: settings?.bgColor || theme.cardBg, borderColor: theme.border }}>
-                <div className="text-xs font-black uppercase tracking-widest opacity-50 mb-5" style={{ color: settings?.textColor || theme.text }}>Top Studios</div>
+                <div className={`text-xs font-black uppercase tracking-widest opacity-50 mb-5 ${settings?.alignment === 'center' ? 'text-center' : settings?.alignment === 'right' ? 'text-right' : 'text-left'}`} style={{ color: settings?.textColor || theme.text }}>Top Studios</div>
                 <div className="space-y-3">
                     {stats.topStudios.slice(0, 5).map((s, i) => (
                         type === 'bar' ? (
@@ -298,7 +309,7 @@ const renderers: Record<string, React.FC<WrappedCardProps>> = {
         const type = settings?.chartType || 'bar';
         return (
             <div className={`rounded-3xl p-6 border flex flex-col justify-center h-full w-full shadow-sm`} style={{ backgroundColor: settings?.bgColor || theme.cardBg, borderColor: theme.border }}>
-                <div className="text-xs font-black uppercase tracking-widest opacity-50 mb-5" style={{ color: settings?.textColor || theme.text }}>Formats</div>
+                <div className={`text-xs font-black uppercase tracking-widest opacity-50 mb-5 ${settings?.alignment === 'center' ? 'text-center' : settings?.alignment === 'right' ? 'text-right' : 'text-left'}`} style={{ color: settings?.textColor || theme.text }}>Formats</div>
                 {(type === 'pie' || type === 'doughnut') ? (
                     <PieChart 
                         data={stats.topFormats.map(f => ({ label: f.name, value: f.count }))} 
@@ -341,7 +352,7 @@ const renderers: Record<string, React.FC<WrappedCardProps>> = {
                 
                 {!isPoster && <img src={stats.topAnime.media.coverImage.large} className="w-24 h-36 object-cover rounded-2xl shadow-md flex-shrink-0 z-10" alt="" crossOrigin="anonymous" />}
                 
-                <div className={`flex flex-col ${isPoster ? 'justify-end p-4 h-full w-full' : 'justify-center py-2'} z-10 min-w-0 pr-2`}>
+                <div className={`flex flex-col ${isPoster ? 'justify-end p-4 h-full w-full' : 'justify-center py-2'} z-10 min-w-0 pr-2 ${settings?.alignment === 'center' ? 'items-center text-center' : settings?.alignment === 'right' ? 'items-end text-right' : 'items-start text-left'}`}>
                     {!isPoster && <div className="text-[10px] font-black uppercase tracking-widest opacity-50 mb-2" style={{ color: settings?.textColor || theme.text }}>Highest Rated</div>}
                     <div className={`font-black leading-tight mb-3 line-clamp-2 ${width === 'full' ? 'text-2xl' : 'text-xl'}`} style={{ color: isPoster ? 'white' : (settings?.textColor || theme.text) }}>{stats.topAnime.media.title.english || stats.topAnime.media.title.romaji}</div>
                     <div className="flex items-center gap-3">
@@ -424,15 +435,26 @@ const Wrapped = () => {
     const [bgImage, setBgImage] = useState<string | null>(null);
     const [showGrid, setShowGrid] = useState(false);
     
-    // Standard Mode Cards - Updated Defaults to fit 20 rows
-    const defaultSettings: CardSettings = { variant: 'default', opacity: 1 };
+    // Search States
+    const [suggestions, setSuggestions] = useState<AnilistSearchResult[]>([]);
+    const [isSearching, setIsSearching] = useState(false);
+    const [showDropdown, setShowDropdown] = useState(false);
+    const [recentSearches, setRecentSearches] = useState<AnilistSearchResult[]>([]);
+    const dropdownRef = useRef<HTMLDivElement>(null);
+
+    // Scaling State for Mobile View
+    const [fitToScreen, setFitToScreen] = useState(false);
+    const [scale, setScale] = useState(1);
+
+    // Standard Mode Cards - Improved Defaults
+    const defaultSettings: CardSettings = { variant: 'default', opacity: 1, alignment: 'left' };
     const [cards, setCards] = useState<CardConfig[]>([
-        { id: 'header', visible: true, width: 'half', settings: { ...defaultSettings } },
-        { id: 'persona', visible: true, width: 'half', settings: { ...defaultSettings } },
-        { id: 'hero', visible: true, width: 'full', settings: { ...defaultSettings } },
+        { id: 'header', visible: true, width: 'half', settings: { ...defaultSettings, alignment: 'left' } },
+        { id: 'persona', visible: true, width: 'half', settings: { ...defaultSettings, alignment: 'right' } },
+        { id: 'hero', visible: true, width: 'full', settings: { ...defaultSettings, alignment: 'center' } },
         { id: 'genres', visible: true, width: 'full', settings: { ...defaultSettings } },
-        { id: 'top_anime', visible: true, width: 'full', settings: { ...defaultSettings } },
-        { id: 'formats', visible: true, width: 'full', settings: { ...defaultSettings } }, // Fits perfectly
+        { id: 'top_anime', visible: true, width: 'full', settings: { ...defaultSettings, variant: 'poster', alignment: 'left' } },
+        { id: 'formats', visible: true, width: 'full', settings: { ...defaultSettings } }, 
         { id: 'studios', visible: false, width: 'full', settings: { ...defaultSettings } },
         { id: 'score_dist', visible: false, width: 'full', settings: { ...defaultSettings } }
     ]);
@@ -454,38 +476,58 @@ const Wrapped = () => {
     // Enforce Standard Mode Overflows
     useEffect(() => {
         if (mode !== 'standard') return;
-        
-        const spec = LAYOUT_SPECS[aspectRatio];
-        const maxRows = spec.rows;
-        
-        let currentRows = 0;
-        const newCards = [...cards];
-        
-        newCards.forEach((card) => {
-            if (card.visible) {
-                const cardH = card.width === 'full' ? CARD_SPECS[card.id].fullH : CARD_SPECS[card.id].halfH;
-                const nextRow = Math.ceil(currentRows); 
-            }
-        });
+        // Logic to possibly push overflowing cards could go here, but omitted for simplicity
     }, [mode, aspectRatio]);
+
+    // Calculate "Fit to Screen" Scale
+    useEffect(() => {
+        if (!fitToScreen) {
+            setScale(1);
+            return;
+        }
+        
+        const handleResize = () => {
+            if (previewContainerRef.current) {
+                const parentWidth = previewContainerRef.current.clientWidth;
+                // Add padding buffer (48px)
+                const availableWidth = Math.max(300, parentWidth - 48);
+                const newScale = Math.min(1, availableWidth / BASE_WIDTH);
+                setScale(newScale);
+            }
+        };
+
+        handleResize(); // Initial calc
+        window.addEventListener('resize', handleResize);
+        return () => window.removeEventListener('resize', handleResize);
+    }, [fitToScreen]);
 
     useEffect(() => {
         if (currentUser) {
             setUsername(currentUser.name);
         }
-        // Load custom layout from DB
+        
+        // Load settings and data
         const load = async () => {
-            const saved = await dbService.getSetting<CustomLayoutItem[]>('wrapped_layout');
-            if (saved) {
-                setCustomLayout(saved);
+            const savedLayout = await dbService.getSetting<CustomLayoutItem[]>('wrapped_layout');
+            const savedCustomTheme = await dbService.getSetting<ThemeConfig>('custom_theme_config');
+            const savedRecents = localStorage.getItem('recent_searches_wrapped');
+
+            if (savedLayout) {
+                setCustomLayout(savedLayout);
             } else {
-                // Initial Default Custom Layout
-                const defaults: CustomLayoutItem[] = [
-                    { id: 'c1', type: 'header', x: 0, y: 0, w: 12, h: 3, settings: { variant: 'default', opacity: 1 } },
-                    { id: 'c2', type: 'hero', x: 0, y: 3, w: 6, h: 6, settings: { variant: 'default', opacity: 1 } },
-                    { id: 'c3', type: 'genres', x: 6, y: 3, w: 6, h: 5, settings: { variant: 'default', opacity: 1 } },
-                ];
-                setCustomLayout(defaults);
+                setCustomLayout([
+                    { id: 'c1', type: 'header', x: 0, y: 0, w: 12, h: 3, settings: { variant: 'default', opacity: 1, alignment: 'left' } },
+                    { id: 'c2', type: 'hero', x: 0, y: 3, w: 6, h: 6, settings: { variant: 'default', opacity: 1, alignment: 'center' } },
+                    { id: 'c3', type: 'genres', x: 6, y: 3, w: 6, h: 5, settings: { variant: 'default', opacity: 1, alignment: 'left' } },
+                ]);
+            }
+
+            if (savedCustomTheme) {
+                setCustomTheme(savedCustomTheme);
+            }
+
+            if (savedRecents) {
+                setRecentSearches(JSON.parse(savedRecents));
             }
         };
         load();
@@ -501,15 +543,70 @@ const Wrapped = () => {
         }
     }, [customLayout]);
 
-    const handleGenerate = async () => {
-        if (!username.trim()) return;
+    // Auto-save Custom Theme
+    useEffect(() => {
+        if (themeKey === 'custom') {
+            const timer = setTimeout(() => {
+                dbService.setSetting('custom_theme_config', customTheme);
+            }, 1000);
+            return () => clearTimeout(timer);
+        }
+    }, [customTheme, themeKey]);
+
+    // Search Logic
+    useEffect(() => {
+        const timer = setTimeout(async () => {
+            if (username.length >= 2 && isSearching) {
+                const results = await searchAnilistUsers(username);
+                setSuggestions(results);
+                setShowDropdown(results.length > 0);
+            } else {
+                setSuggestions([]);
+                setShowDropdown(false);
+            }
+        }, 300);
+        return () => clearTimeout(timer);
+    }, [username, isSearching]);
+
+    useEffect(() => {
+        const handleClickOutside = (event: MouseEvent) => {
+            if (dropdownRef.current && !dropdownRef.current.contains(event.target as Node)) {
+                setShowDropdown(false);
+            }
+        };
+        document.addEventListener('mousedown', handleClickOutside);
+        return () => document.removeEventListener('mousedown', handleClickOutside);
+    }, []);
+
+    const handleSearchInput = (e: React.ChangeEvent<HTMLInputElement>) => {
+        setUsername(e.target.value);
+        setIsSearching(true);
+    };
+
+    const selectUser = (user: AnilistSearchResult) => {
+        setUsername(user.name);
+        setShowDropdown(false);
+        setIsSearching(false);
+        
+        // Add to recents
+        const newRecents = [user, ...recentSearches.filter(r => r.id !== user.id)].slice(0, 5);
+        setRecentSearches(newRecents);
+        localStorage.setItem('recent_searches_wrapped', JSON.stringify(newRecents));
+        
+        handleGenerate(user.name);
+    };
+
+    const handleGenerate = async (targetName?: string) => {
+        const userToFetch = targetName || username;
+        if (!userToFetch.trim()) return;
+        
         setLoading(true);
         setStats(null);
         try {
-            const userProfile = await fetchAnilistUser(username);
+            const userProfile = await fetchAnilistUser(userToFetch);
             if (!userProfile) throw new Error("User not found");
             
-            const list = await fetchUserMediaList(username);
+            const list = await fetchUserMediaList(userToFetch);
             const processed = processStats(list, year as any, userProfile.mediaListOptions.scoreFormat);
             setStats(processed);
         } catch (e) {
@@ -522,23 +619,21 @@ const Wrapped = () => {
     const handleDownload = async () => {
         if (!cardRef.current) return;
         try {
-            // Temporarily reset transform to get full resolution capture
             const originalTransform = cardRef.current.style.transform;
             cardRef.current.style.transform = 'none';
             
-            const scale = 2;
+            const scaleFactor = 2;
             const node = cardRef.current;
             const param = { 
                 cacheBust: true, 
-                pixelRatio: scale, 
+                pixelRatio: scaleFactor, 
                 width: node.offsetWidth,
                 height: node.offsetHeight,
-                style: { transform: 'none' } // Force no transform in clone
+                style: { transform: 'none' }
             };
             
             const dataUrl = await toPng(node, param as any);
             
-            // Restore transform
             cardRef.current.style.transform = originalTransform;
 
             const link = document.createElement('a');
@@ -586,16 +681,14 @@ const Wrapped = () => {
     // --- Custom Grid Logic ---
     const addCustomCard = (type: CardId) => {
         const id = `c_${Date.now()}`;
-        // Default specs from configuration
         const specs = CARD_SPECS[type];
         const w = 6;
-        const h = specs.halfH; // Default to half size for easy placement
+        const h = specs.halfH; 
 
         setCustomLayout(prev => {
-            // Find first empty spot logic omitted for simplicity, just appending
             const newLayout = [...prev, { 
                 id, type, x: 0, y: 0, w, h, 
-                settings: { variant: 'default' as const, opacity: 1 } 
+                settings: { variant: 'default' as const, opacity: 1, alignment: 'left' } 
             }];
             return newLayout;
         });
@@ -617,7 +710,7 @@ const Wrapped = () => {
     // Drag Handlers
     const handlePointerDown = (e: React.PointerEvent, item: CustomLayoutItem, type: 'drag' | 'resize' | 'scale') => {
         e.stopPropagation();
-        e.preventDefault(); // Helps prevent scrolling on touch
+        e.preventDefault(); 
         const startX = e.clientX;
         const startY = e.clientY;
         if (type === 'drag') {
@@ -631,14 +724,15 @@ const Wrapped = () => {
     };
 
     const handlePointerMove = (e: React.PointerEvent) => {
+        const currentScale = fitToScreen ? scale : 1;
+
         if (dragItem) {
-            const dx = (e.clientX - dragItem.startX) / UNIT_SIZE;
-            const dy = (e.clientY - dragItem.startY) / UNIT_SIZE;
+            const dx = ((e.clientX - dragItem.startX) / UNIT_SIZE) / currentScale;
+            const dy = ((e.clientY - dragItem.startY) / UNIT_SIZE) / currentScale;
             
             const newX = Math.round(dragItem.initX + dx);
             const newY = Math.round(dragItem.initY + dy);
 
-            // Clamp X, Unbounded Y (but constrained by container)
             const clampedX = Math.max(0, Math.min(GRID_COLS - 1, newX));
             const clampedY = Math.max(0, newY);
 
@@ -652,15 +746,14 @@ const Wrapped = () => {
             });
         }
         if (resizeItem) {
-            const dx = (e.clientX - resizeItem.startX) / UNIT_SIZE;
-            const dy = (e.clientY - resizeItem.startY) / UNIT_SIZE;
+            const dx = ((e.clientX - resizeItem.startX) / UNIT_SIZE) / currentScale;
+            const dy = ((e.clientY - resizeItem.startY) / UNIT_SIZE) / currentScale;
 
             let newW = Math.max(2, Math.round(resizeItem.initW + dx));
             let newH = Math.max(2, Math.round(resizeItem.initH + dy));
 
             if (resizeItem.maintainRatio) {
                 const ratio = resizeItem.initW / resizeItem.initH;
-                // Simple proportional scaling based on width
                 newH = Math.max(2, Math.round(newW / ratio));
             }
 
@@ -685,10 +778,9 @@ const Wrapped = () => {
     const currentLayoutSpec = LAYOUT_SPECS[aspectRatio];
     const totalHeight = (currentLayoutSpec.rows * UNIT_SIZE) + (PADDING * 2);
 
-    // We constrain the custom items to the grid boundaries when rendering
     const validCustomLayout = customLayout.map(item => ({
         ...item,
-        y: Math.min(item.y, currentLayoutSpec.rows - item.h) // Simple clamp attempt, might overlap
+        y: Math.min(item.y, currentLayoutSpec.rows - item.h) 
     }));
 
     return (
@@ -700,33 +792,72 @@ const Wrapped = () => {
                     <p className="text-gray-500 dark:text-gray-400 font-medium">{t('wrappedSub')}</p>
                 </div>
 
-                <div className="bg-white dark:bg-[#151f2e] p-6 rounded-3xl shadow-xl border border-gray-100 dark:border-gray-800 flex flex-col md:flex-row gap-4 items-center justify-center w-full max-w-3xl">
-                    <input 
-                        type="text" 
-                        value={username} 
-                        onChange={(e) => setUsername(e.target.value)} 
-                        placeholder={t('findUser')}
-                        className="bg-gray-100 dark:bg-[#0b1622] text-gray-800 dark:text-white px-4 py-3 rounded-xl outline-none border border-transparent focus:border-anilist-blue w-full md:w-48 font-bold"
-                    />
-                    <select 
-                        value={year} 
-                        onChange={(e) => setYear(e.target.value === 'all' ? 'all' : parseInt(e.target.value))}
-                        className="bg-gray-100 dark:bg-[#0b1622] text-gray-800 dark:text-white px-4 py-3 rounded-xl outline-none border border-transparent focus:border-anilist-blue w-full md:w-32 font-bold cursor-pointer"
-                    >
-                        <option value={2025}>2025</option>
-                        <option value={2024}>2024</option>
-                        <option value={2023}>2023</option>
-                        <option value={2022}>2022</option>
-                        <option value={2021}>2021</option>
-                        <option value="all">{t('allTime')}</option>
-                    </select>
-                    <button 
-                        onClick={handleGenerate} 
-                        disabled={loading || !username}
-                        className="bg-anilist-blue text-white px-8 py-3 rounded-xl font-black uppercase shadow-lg hover:bg-blue-500 active:scale-95 transition-all w-full md:w-auto disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
-                    >
-                        {loading ? <div className="w-4 h-4 border-2 border-white/50 border-t-white rounded-full animate-spin"></div> : t('generate')}
-                    </button>
+                <div className="relative w-full max-w-3xl" ref={dropdownRef}>
+                    <div className="bg-white dark:bg-[#151f2e] p-4 rounded-3xl shadow-xl border border-gray-100 dark:border-gray-800 flex flex-col md:flex-row gap-4 items-center justify-center z-20 relative">
+                        <div className="relative w-full md:w-auto flex-1">
+                            <input 
+                                type="text" 
+                                value={username} 
+                                onChange={handleSearchInput} 
+                                onFocus={() => { if (username.length >= 2 || recentSearches.length > 0) setShowDropdown(true); }}
+                                placeholder={t('findUser')}
+                                className="bg-gray-100 dark:bg-[#0b1622] text-gray-800 dark:text-white px-4 py-3 rounded-xl outline-none border border-transparent focus:border-anilist-blue w-full font-bold transition-all"
+                            />
+                            {/* Search Dropdown */}
+                            {showDropdown && (
+                                <div className="absolute top-full left-0 w-full mt-2 bg-white dark:bg-[#151f2e] border border-gray-200 dark:border-gray-800 rounded-2xl shadow-2xl z-50 overflow-hidden animate-fade-in">
+                                    <div className="p-2 space-y-1">
+                                        {suggestions.length > 0 ? (
+                                            <>
+                                                <div className="px-3 py-1 text-[9px] font-black text-gray-400 uppercase tracking-widest">{t('anilistResults')}</div>
+                                                {suggestions.map(user => (
+                                                    <button key={user.id} onClick={() => selectUser(user)} className="w-full flex items-center gap-4 p-3 hover:bg-anilist-blue/10 rounded-xl transition-all duration-300 group text-left">
+                                                        <img src={user.avatar.medium} alt="" className="w-8 h-8 rounded-lg shadow-sm" />
+                                                        <span className="font-bold text-gray-700 dark:text-gray-200 group-hover:text-anilist-blue">{user.name}</span>
+                                                    </button>
+                                                ))}
+                                            </>
+                                        ) : recentSearches.length > 0 && !isSearching ? (
+                                            <>
+                                                <div className="px-3 py-1 text-[9px] font-black text-gray-400 uppercase tracking-widest flex justify-between items-center">
+                                                    <span>Recent</span>
+                                                    <button onClick={() => { setRecentSearches([]); localStorage.removeItem('recent_searches_wrapped'); }} className="hover:text-red-500">Clear</button>
+                                                </div>
+                                                {recentSearches.map(user => (
+                                                    <button key={user.id} onClick={() => selectUser(user)} className="w-full flex items-center gap-4 p-3 hover:bg-gray-100 dark:hover:bg-black/20 rounded-xl transition-all text-left">
+                                                        <img src={user.avatar.medium} alt="" className="w-8 h-8 rounded-lg grayscale opacity-70" />
+                                                        <span className="font-bold text-gray-500 dark:text-gray-400">{user.name}</span>
+                                                    </button>
+                                                ))}
+                                            </>
+                                        ) : (
+                                            <div className="p-4 text-center text-xs text-gray-400">{isSearching ? t('userNotFound') : 'Type to search...'}</div>
+                                        )}
+                                    </div>
+                                </div>
+                            )}
+                        </div>
+
+                        <select 
+                            value={year} 
+                            onChange={(e) => setYear(e.target.value === 'all' ? 'all' : parseInt(e.target.value))}
+                            className="bg-gray-100 dark:bg-[#0b1622] text-gray-800 dark:text-white px-4 py-3 rounded-xl outline-none border border-transparent focus:border-anilist-blue w-full md:w-32 font-bold cursor-pointer"
+                        >
+                            <option value={2025}>2025</option>
+                            <option value={2024}>2024</option>
+                            <option value={2023}>2023</option>
+                            <option value={2022}>2022</option>
+                            <option value={2021}>2021</option>
+                            <option value="all">{t('allTime')}</option>
+                        </select>
+                        <button 
+                            onClick={() => handleGenerate()} 
+                            disabled={loading || !username}
+                            className="bg-anilist-blue text-white px-8 py-3 rounded-xl font-black uppercase shadow-lg hover:bg-blue-500 active:scale-95 transition-all w-full md:w-auto disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+                        >
+                            {loading ? <div className="w-4 h-4 border-2 border-white/50 border-t-white rounded-full animate-spin"></div> : t('generate')}
+                        </button>
+                    </div>
                 </div>
             </div>
 
@@ -744,9 +875,18 @@ const Wrapped = () => {
 
                         {/* Layout & Export */}
                         <div className="bg-white dark:bg-[#151f2e] p-5 rounded-3xl border border-gray-100 dark:border-gray-800 shadow-xl space-y-5">
+                            <div className="flex items-center justify-between">
+                                <label className="block text-[10px] font-black text-gray-400 uppercase tracking-widest">{t('layoutRatio')}</label>
+                                <button 
+                                    onClick={() => setFitToScreen(!fitToScreen)}
+                                    className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[9px] font-black uppercase tracking-wide transition-all border ${fitToScreen ? 'bg-anilist-blue text-white border-anilist-blue' : 'bg-gray-50 dark:bg-black/20 text-gray-500 border-gray-200 dark:border-gray-700 hover:text-anilist-blue'}`}
+                                >
+                                    <FitScreenIcon /> {fitToScreen ? 'Fit to Screen' : 'Actual Size'}
+                                </button>
+                            </div>
+                            
                             {mode === 'standard' ? (
                                 <div>
-                                    <label className="block text-[10px] font-black text-gray-400 uppercase tracking-widest mb-3">{t('layoutRatio')}</label>
                                     <div className="flex bg-gray-100 dark:bg-[#0b1622] p-1 rounded-xl">
                                         {(['portrait', 'square', 'landscape'] as const).map(r => (
                                             <button key={r} onClick={() => setAspectRatio(r)} className={`flex-1 py-2 rounded-lg text-[10px] font-bold uppercase transition-all ${aspectRatio === r ? 'bg-white dark:bg-[#151f2e] text-anilist-blue shadow-sm' : 'text-gray-500'}`}>
@@ -791,13 +931,20 @@ const Wrapped = () => {
                                         className={`aspect-square rounded-xl border-2 transition-all flex items-center justify-center relative overflow-hidden group ${themeKey === key ? 'border-anilist-blue ring-2 ring-anilist-blue/20' : 'border-transparent opacity-80 hover:opacity-100'}`}
                                         title={t.label}
                                     >
-                                        <div className="absolute inset-0" style={{ backgroundColor: t.bg }}></div>
-                                        <div className="absolute bottom-0 right-0 w-1/2 h-1/2 rounded-tl-lg" style={{ backgroundColor: t.cardBg }}></div>
+                                        <div className="grid grid-cols-2 w-full h-full">
+                                            <div style={{ backgroundColor: t.bg }}></div>
+                                            <div style={{ backgroundColor: t.cardBg }}></div>
+                                            <div style={{ backgroundColor: t.accent }}></div>
+                                            <div style={{ backgroundColor: t.text }}></div>
+                                        </div>
                                         {themeKey === key && <div className="absolute inset-0 bg-black/20 flex items-center justify-center text-white"><CheckIcon /></div>}
                                     </button>
                                 ))}
                                 <button 
-                                    onClick={() => setThemeKey('custom')}
+                                    onClick={() => {
+                                        setCustomTheme(activeTheme);
+                                        setThemeKey('custom');
+                                    }}
                                     className={`aspect-square rounded-xl border-2 transition-all flex items-center justify-center relative overflow-hidden group ${themeKey === 'custom' ? 'border-anilist-blue ring-2 ring-anilist-blue/20' : 'border-gray-200 dark:border-gray-700 opacity-80 hover:opacity-100'}`}
                                     title="Custom Theme"
                                 >
@@ -905,6 +1052,22 @@ const Wrapped = () => {
                                                         ))}
                                                     </div>
                                                 </div>
+
+                                                <div>
+                                                    <label className="text-[9px] font-bold text-gray-400 uppercase">Alignment</label>
+                                                    <div className="flex bg-gray-50 dark:bg-black/20 rounded-lg p-1 mt-1 border border-gray-200 dark:border-gray-700">
+                                                        {(['left', 'center', 'right'] as const).map(align => (
+                                                            <button 
+                                                                key={align}
+                                                                onClick={() => updateCardSetting(activeCardId, 'alignment', align)}
+                                                                className={`flex-1 py-1 flex items-center justify-center rounded transition-all ${ (activeItem.settings?.alignment || 'center') === align ? 'bg-white dark:bg-gray-700 shadow text-anilist-blue' : 'text-gray-400' }`}
+                                                                title={align}
+                                                            >
+                                                                {align === 'left' ? <AlignLeftIcon /> : align === 'right' ? <AlignRightIcon /> : <AlignCenterIcon />}
+                                                            </button>
+                                                        ))}
+                                                    </div>
+                                                </div>
                                                 
                                                 {isChart && (
                                                     <div>
@@ -950,151 +1113,153 @@ const Wrapped = () => {
                     </div>
 
                     {/* RIGHT COLUMN (Preview 1st on Mobile, 2nd on PC) */}
-                    <div className="order-1 lg:order-2 lg:col-span-8 xl:col-span-9 flex justify-center overflow-x-auto" ref={previewContainerRef}>
-                        <div 
-                            className="bg-gray-200 dark:bg-black/20 p-8 rounded-[3rem] border border-gray-300 dark:border-white/5 flex justify-center items-start inline-block min-w-min" 
-                        >
+                    <div className="order-1 lg:order-2 lg:col-span-8 xl:col-span-9 overflow-x-auto pb-4 custom-scrollbar" ref={previewContainerRef}>
+                        <div className="w-max mx-auto px-4">
                             <div 
-                                ref={cardRef} 
-                                className={`relative transition-transform duration-300 shadow-2xl flex flex-col font-sans overflow-hidden flex-shrink-0`}
-                                style={{ 
-                                    backgroundColor: activeTheme.bg,
-                                    color: activeTheme.text,
-                                    backgroundImage: bgImage ? `url(${bgImage})` : undefined,
-                                    backgroundSize: 'cover',
-                                    backgroundPosition: 'center',
-                                    width: `${BASE_WIDTH}px`,
-                                    height: `${totalHeight}px`,
-                                    padding: `${PADDING}px`,
-                                    boxSizing: 'border-box',
+                                className="bg-gray-200 dark:bg-black/20 p-8 rounded-[3rem] border border-gray-300 dark:border-white/5 transition-all duration-300"
+                                style={{
+                                    width: fitToScreen ? '100%' : 'auto',
+                                    transform: fitToScreen ? 'none' : undefined,
+                                    height: fitToScreen ? (totalHeight * scale) + 64 : 'auto' 
                                 }}
                             >
-                                {/* Background Pattern */}
-                                {!bgImage && <div className="absolute inset-0 opacity-[0.03] pointer-events-none" style={{ backgroundImage: 'radial-gradient(circle at 2px 2px, currentColor 1px, transparent 0)', backgroundSize: '24px 24px' }}></div>}
-                                <div className="absolute top-0 right-0 w-[500px] h-[500px] opacity-5 blur-3xl rounded-full -translate-y-1/2 translate-x-1/3" style={{ background: `linear-gradient(to bottom right, ${activeTheme.accent}, transparent)` }}></div>
-                                
-                                {/* Inner Content Wrapper to Enforce Padding */}
-                                <div className="relative w-full h-full z-10">
-                                    {mode === 'standard' ? (
-                                        /* STANDARD GRID */
-                                        <div className="relative z-10 grid gap-0 h-full w-full" style={{ display: 'grid', gridTemplateColumns: 'repeat(12, 1fr)' }}>
-                                            {cards.filter(c => c.visible).map((card) => {
-                                                const Component = renderers[card.id];
-                                                if (!Component) return null;
-                                                
-                                                // Calculate Standard Size based on Spec
-                                                const spec = CARD_SPECS[card.id];
-                                                const rows = card.width === 'full' ? spec.fullH : spec.halfH;
-                                                const heightPx = rows * UNIT_SIZE;
-                                                const colSpan = getGridClass(card.width);
+                                <div 
+                                    ref={cardRef} 
+                                    className={`relative transition-transform duration-300 shadow-2xl flex flex-col font-sans overflow-hidden flex-shrink-0`}
+                                    style={{ 
+                                        backgroundColor: activeTheme.bg,
+                                        color: activeTheme.text,
+                                        backgroundImage: bgImage ? `url(${bgImage})` : undefined,
+                                        backgroundSize: 'cover',
+                                        backgroundPosition: 'center',
+                                        width: `${BASE_WIDTH}px`,
+                                        height: `${totalHeight}px`,
+                                        padding: `${PADDING}px`,
+                                        boxSizing: 'border-box',
+                                        transform: fitToScreen ? `scale(${scale})` : 'none',
+                                        transformOrigin: 'top left'
+                                    }}
+                                >
+                                    {/* Background Pattern */}
+                                    {!bgImage && <div className="absolute inset-0 opacity-[0.03] pointer-events-none" style={{ backgroundImage: 'radial-gradient(circle at 2px 2px, currentColor 1px, transparent 0)', backgroundSize: '24px 24px' }}></div>}
+                                    <div className="absolute top-0 right-0 w-[500px] h-[500px] opacity-5 blur-3xl rounded-full -translate-y-1/2 translate-x-1/3" style={{ background: `linear-gradient(to bottom right, ${activeTheme.accent}, transparent)` }}></div>
+                                    
+                                    {/* Inner Content Wrapper to Enforce Padding */}
+                                    <div className="relative w-full h-full z-10">
+                                        {mode === 'standard' ? (
+                                            /* STANDARD GRID */
+                                            <div className="relative z-10 grid gap-0 h-full w-full" style={{ display: 'grid', gridTemplateColumns: 'repeat(12, 1fr)' }}>
+                                                {cards.filter(c => c.visible).map((card) => {
+                                                    const Component = renderers[card.id];
+                                                    if (!Component) return null;
+                                                    
+                                                    const spec = CARD_SPECS[card.id];
+                                                    const rows = card.width === 'full' ? spec.fullH : spec.halfH;
+                                                    const heightPx = rows * UNIT_SIZE;
+                                                    const colSpan = getGridClass(card.width);
 
-                                                return (
-                                                    <div 
-                                                        key={card.id} 
-                                                        className={`${colSpan} p-[5px] transition-all cursor-pointer ${activeCardId === card.id ? 'ring-2 ring-anilist-blue rounded-3xl z-20' : ''}`}
-                                                        style={{ height: `${heightPx}px`, opacity: card.settings.opacity ?? 1 }}
-                                                        onClick={() => setActiveCardId(card.id)}
-                                                    >
-                                                        <Component 
-                                                            stats={stats} 
-                                                            theme={activeTheme} 
-                                                            width={card.width} 
-                                                            data={{ username, year, showUser }} 
-                                                            settings={card.settings}
-                                                        />
-                                                    </div>
-                                                );
-                                            })}
-                                        </div>
-                                    ) : (
-                                        /* CUSTOM BENTO GRID */
-                                        <div 
-                                            className="relative w-full h-full" 
-                                            ref={gridRef}
-                                            onPointerMove={handlePointerMove}
-                                            onPointerUp={handlePointerUp}
-                                            onPointerLeave={handlePointerUp}
-                                        >
-                                            {validCustomLayout.map(item => {
-                                                const Component = renderers[item.type];
-                                                const isDragging = dragItem?.id === item.id;
-                                                const isResizing = resizeItem?.id === item.id;
-                                                
-                                                // Grid math
-                                                const pxX = item.x * UNIT_SIZE;
-                                                const pxY = item.y * UNIT_SIZE;
-                                                const pxW = item.w * UNIT_SIZE;
-                                                const pxH = item.h * UNIT_SIZE;
-
-                                                return (
-                                                    <div 
-                                                        key={item.id}
-                                                        className={`absolute transition-shadow ${activeCardId === item.id ? 'z-50 ring-2 ring-anilist-blue' : 'z-10'}`}
-                                                        style={{
-                                                            left: `${pxX}px`,
-                                                            top: `${pxY}px`,
-                                                            width: `${pxW}px`,
-                                                            height: `${pxH}px`,
-                                                            padding: '5px',
-                                                            opacity: item.settings.opacity,
-                                                            transition: isDragging || isResizing ? 'none' : 'all 0.2s ease-out'
-                                                        }}
-                                                        onPointerDown={() => setActiveCardId(item.id)}
-                                                    >
-                                                        <div className="w-full h-full relative group">
+                                                    return (
+                                                        <div 
+                                                            key={card.id} 
+                                                            className={`${colSpan} p-[5px] transition-all cursor-pointer ${activeCardId === card.id ? 'ring-2 ring-anilist-blue rounded-3xl z-20' : ''}`}
+                                                            style={{ height: `${heightPx}px`, opacity: card.settings.opacity ?? 1 }}
+                                                            onClick={() => setActiveCardId(card.id)}
+                                                        >
                                                             <Component 
                                                                 stats={stats} 
                                                                 theme={activeTheme} 
-                                                                width="custom" 
-                                                                data={{ username, year, showUser }}
-                                                                settings={item.settings}
+                                                                width={card.width} 
+                                                                data={{ username, year, showUser }} 
+                                                                settings={card.settings}
                                                             />
-                                                            
-                                                            {/* Controls Overlay */}
-                                                            <div className={`absolute top-2 right-2 flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity ${isDragging ? 'opacity-100' : ''}`}>
+                                                        </div>
+                                                    );
+                                                })}
+                                            </div>
+                                        ) : (
+                                            /* CUSTOM BENTO GRID */
+                                            <div 
+                                                className="relative w-full h-full" 
+                                                ref={gridRef}
+                                                onPointerMove={handlePointerMove}
+                                                onPointerUp={handlePointerUp}
+                                                onPointerLeave={handlePointerUp}
+                                            >
+                                                {validCustomLayout.map(item => {
+                                                    const Component = renderers[item.type];
+                                                    const isDragging = dragItem?.id === item.id;
+                                                    const isResizing = resizeItem?.id === item.id;
+                                                    
+                                                    const pxX = item.x * UNIT_SIZE;
+                                                    const pxY = item.y * UNIT_SIZE;
+                                                    const pxW = item.w * UNIT_SIZE;
+                                                    const pxH = item.h * UNIT_SIZE;
+
+                                                    return (
+                                                        <div 
+                                                            key={item.id}
+                                                            className={`absolute transition-shadow ${activeCardId === item.id ? 'z-50 ring-2 ring-anilist-blue' : 'z-10'}`}
+                                                            style={{
+                                                                left: `${pxX}px`,
+                                                                top: `${pxY}px`,
+                                                                width: `${pxW}px`,
+                                                                height: `${pxH}px`,
+                                                                padding: '5px',
+                                                                opacity: item.settings.opacity,
+                                                                transition: isDragging || isResizing ? 'none' : 'all 0.2s ease-out'
+                                                            }}
+                                                            onPointerDown={() => setActiveCardId(item.id)}
+                                                        >
+                                                            <div className="w-full h-full relative group">
+                                                                <Component 
+                                                                    stats={stats} 
+                                                                    theme={activeTheme} 
+                                                                    width="custom" 
+                                                                    data={{ username, year, showUser }}
+                                                                    settings={item.settings}
+                                                                />
+                                                                
+                                                                <div className={`absolute top-2 right-2 flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity ${isDragging ? 'opacity-100' : ''}`}>
+                                                                    <div 
+                                                                        className="p-1.5 bg-white text-black rounded-lg shadow cursor-move"
+                                                                        style={{ touchAction: 'none' }}
+                                                                        onPointerDown={(e) => handlePointerDown(e, item, 'drag')}
+                                                                    >
+                                                                        <DragHandleIcon />
+                                                                    </div>
+                                                                </div>
+                                                                
                                                                 <div 
-                                                                    className="p-1.5 bg-white text-black rounded-lg shadow cursor-move"
+                                                                    className="absolute bottom-2 right-2 p-1 bg-white text-black rounded-full shadow cursor-se-resize opacity-0 group-hover:opacity-100 transition-opacity"
                                                                     style={{ touchAction: 'none' }}
-                                                                    onPointerDown={(e) => handlePointerDown(e, item, 'drag')}
+                                                                    onPointerDown={(e) => handlePointerDown(e, item, 'resize')}
                                                                 >
-                                                                    <DragHandleIcon />
+                                                                    <ResizeHandleIcon />
+                                                                </div>
+
+                                                                <div 
+                                                                    className="absolute bottom-2 left-2 p-1 bg-white text-black rounded-full shadow cursor-sw-resize opacity-0 group-hover:opacity-100 transition-opacity"
+                                                                    style={{ touchAction: 'none' }}
+                                                                    onPointerDown={(e) => handlePointerDown(e, item, 'scale')}
+                                                                    title="Scale (Maintain Ratio)"
+                                                                >
+                                                                    <ScaleIcon />
                                                                 </div>
                                                             </div>
-                                                            
-                                                            {/* Resize Handle */}
-                                                            <div 
-                                                                className="absolute bottom-2 right-2 p-1 bg-white text-black rounded-full shadow cursor-se-resize opacity-0 group-hover:opacity-100 transition-opacity"
-                                                                style={{ touchAction: 'none' }}
-                                                                onPointerDown={(e) => handlePointerDown(e, item, 'resize')}
-                                                            >
-                                                                <ResizeHandleIcon />
-                                                            </div>
-
-                                                            {/* Scale Handle */}
-                                                            <div 
-                                                                className="absolute bottom-2 left-2 p-1 bg-white text-black rounded-full shadow cursor-sw-resize opacity-0 group-hover:opacity-100 transition-opacity"
-                                                                style={{ touchAction: 'none' }}
-                                                                onPointerDown={(e) => handlePointerDown(e, item, 'scale')}
-                                                                title="Scale (Maintain Ratio)"
-                                                            >
-                                                                <ScaleIcon />
-                                                            </div>
                                                         </div>
-                                                    </div>
-                                                );
-                                            })}
-                                        </div>
-                                    )}
+                                                    );
+                                                })}
+                                            </div>
+                                        )}
 
-                                    {/* Grid Helper Lines - Inside Safe Zone */}
-                                    {(dragItem || resizeItem || showGrid) && (
-                                        <div className="absolute inset-0 pointer-events-none z-[60] opacity-40" style={{ backgroundImage: `linear-gradient(to right, rgba(128,128,128,0.5) 1px, transparent 1px), linear-gradient(to bottom, rgba(128,128,128,0.5) 1px, transparent 1px)`, backgroundSize: `${UNIT_SIZE}px ${UNIT_SIZE}px` }}></div>
-                                    )}
-                                </div>
+                                        {(dragItem || resizeItem || showGrid) && (
+                                            <div className="absolute inset-0 pointer-events-none z-[60] opacity-40" style={{ backgroundImage: `linear-gradient(to right, rgba(128,128,128,0.5) 1px, transparent 1px), linear-gradient(to bottom, rgba(128,128,128,0.5) 1px, transparent 1px)`, backgroundSize: `${UNIT_SIZE}px ${UNIT_SIZE}px` }}></div>
+                                        )}
+                                    </div>
 
-                                {/* Footer */}
-                                <div className="mt-8 text-center opacity-30 text-[10px] font-black uppercase tracking-[0.3em] relative z-10 absolute bottom-4 w-full left-0">
-                                    {t('generatedBy')}
+                                    <div className="mt-8 text-center opacity-30 text-[10px] font-black uppercase tracking-[0.3em] relative z-10 absolute bottom-4 w-full left-0">
+                                        {t('generatedBy')}
+                                    </div>
                                 </div>
                             </div>
                         </div>
