@@ -70,13 +70,19 @@ export const processStats = (entries: MediaListEntry[], year: number | 'all', sc
             scoreDist[bucket] = (scoreDist[bucket] || 0) + 1;
         }
 
-        entry.media.genres.forEach(g => {
-            genreMap[g] = (genreMap[g] || 0) + 1;
-        });
+        // Safety check for genres
+        if (entry.media.genres && Array.isArray(entry.media.genres)) {
+            entry.media.genres.forEach(g => {
+                genreMap[g] = (genreMap[g] || 0) + 1;
+            });
+        }
 
-        entry.media.studios.nodes.forEach(s => {
-            studioMap[s.name] = (studioMap[s.name] || 0) + 1;
-        });
+        // Safety check for studios
+        if (entry.media.studios?.nodes && Array.isArray(entry.media.studios.nodes)) {
+            entry.media.studios.nodes.forEach(s => {
+                studioMap[s.name] = (studioMap[s.name] || 0) + 1;
+            });
+        }
 
         if (entry.media.format) {
             formatMap[entry.media.format] = (formatMap[entry.media.format] || 0) + 1;

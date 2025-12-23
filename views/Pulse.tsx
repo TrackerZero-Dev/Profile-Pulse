@@ -633,18 +633,20 @@ const Pulse = () => {
 
   return (
     <div className="w-full space-y-0" key={language}>
-        {/* ... Header and Preview Sticky ... */}
-        <div className="max-w-6xl mx-auto p-6 flex items-center justify-between">
-            <div className="flex items-center gap-4">
-                <button onClick={() => setViewMode('selection')} className="text-anilist-blue hover:underline text-sm font-bold">← {t('availableTools')}</button>
-                <div className="flex items-center gap-2">
-                    <span className="w-2 h-2 rounded-full bg-anilist-blue"></span>
-                    <h2 className="text-2xl font-black text-gray-800 dark:text-white uppercase tracking-tighter">{isStatic ? t('staticPulse') : `${pulseData?.user_id || 'User'}'s ${t('dynamicPulse')}`}</h2>
+        {/* Header Section with Scroll Fix */}
+        <div className="w-full overflow-x-auto no-scrollbar border-b border-transparent">
+            <div className="max-w-6xl mx-auto p-6 flex items-center justify-between min-w-max gap-8">
+                <div className="flex items-center gap-4">
+                    <button onClick={() => setViewMode('selection')} className="text-anilist-blue hover:underline text-sm font-bold whitespace-nowrap">← {t('availableTools')}</button>
+                    <div className="flex items-center gap-2">
+                        <span className="w-2 h-2 rounded-full bg-anilist-blue flex-shrink-0"></span>
+                        <h2 className="text-2xl font-black text-gray-800 dark:text-white uppercase tracking-tighter whitespace-nowrap">{isStatic ? t('staticPulse') : `${pulseData?.user_id || 'User'}'s ${t('dynamicPulse')}`}</h2>
+                    </div>
                 </div>
-            </div>
-            <div className="flex items-center gap-4">
-                <button onClick={() => handleSaveBadge(false)} className="bg-white/50 dark:bg-anilist-gray border border-gray-200 dark:border-anilist-highlight px-4 py-2 rounded-xl text-xs font-bold text-anilist-blue hover:bg-anilist-blue hover:text-white transition-all shadow-sm uppercase tracking-tighter">{t('manualSave')}</button>
-                {isDynamic && <button onClick={() => { localStorage.removeItem('pulse_access_key'); setPulseData(null); }} className="text-red-400 font-bold text-xs uppercase hover:underline">{t('switchUser')}</button>}
+                <div className="flex items-center gap-4 ml-4">
+                    <button onClick={() => handleSaveBadge(false)} className="bg-white/50 dark:bg-anilist-gray border border-gray-200 dark:border-anilist-highlight px-4 py-2 rounded-xl text-xs font-bold text-anilist-blue hover:bg-anilist-blue hover:text-white transition-all shadow-sm uppercase tracking-tighter whitespace-nowrap">{t('manualSave')}</button>
+                    {isDynamic && <button onClick={() => { localStorage.removeItem('pulse_access_key'); setPulseData(null); }} className="text-red-400 font-bold text-xs uppercase hover:underline whitespace-nowrap">{t('switchUser')}</button>}
+                </div>
             </div>
         </div>
 

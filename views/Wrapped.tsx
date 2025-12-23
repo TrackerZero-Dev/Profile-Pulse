@@ -424,9 +424,6 @@ const Wrapped = () => {
     const [bgImage, setBgImage] = useState<string | null>(null);
     const [showGrid, setShowGrid] = useState(false);
     
-    // Zoom / Scale State
-    const [previewScale, setPreviewScale] = useState(1);
-    
     // Standard Mode Cards - Updated Defaults to fit 20 rows
     const defaultSettings: CardSettings = { variant: 'default', opacity: 1 };
     const [cards, setCards] = useState<CardConfig[]>([
@@ -470,29 +467,6 @@ const Wrapped = () => {
                 const nextRow = Math.ceil(currentRows); 
             }
         });
-    }, [mode, aspectRatio]);
-
-    // --- ZOOM LOGIC ---
-    useEffect(() => {
-        const handleResize = () => {
-            if (previewContainerRef.current && cardRef.current) {
-                const availableWidth = previewContainerRef.current.offsetWidth - 32; // Reduced Padding for mobile width
-                const scale = Math.min(availableWidth / BASE_WIDTH, 1);
-                setPreviewScale(scale);
-            }
-        };
-
-        window.addEventListener('resize', handleResize);
-        handleResize(); // Initial call
-        
-        // Resize observer for container changes
-        const observer = new ResizeObserver(handleResize);
-        if (previewContainerRef.current) observer.observe(previewContainerRef.current);
-
-        return () => {
-            window.removeEventListener('resize', handleResize);
-            observer.disconnect();
-        };
     }, [mode, aspectRatio]);
 
     useEffect(() => {
@@ -658,8 +632,8 @@ const Wrapped = () => {
 
     const handlePointerMove = (e: React.PointerEvent) => {
         if (dragItem) {
-            const dx = (e.clientX - dragItem.startX) / (UNIT_SIZE * previewScale);
-            const dy = (e.clientY - dragItem.startY) / (UNIT_SIZE * previewScale);
+            const dx = (e.clientX - dragItem.startX) / UNIT_SIZE;
+            const dy = (e.clientY - dragItem.startY) / UNIT_SIZE;
             
             const newX = Math.round(dragItem.initX + dx);
             const newY = Math.round(dragItem.initY + dy);
@@ -678,8 +652,8 @@ const Wrapped = () => {
             });
         }
         if (resizeItem) {
-            const dx = (e.clientX - resizeItem.startX) / (UNIT_SIZE * previewScale);
-            const dy = (e.clientY - resizeItem.startY) / (UNIT_SIZE * previewScale);
+            const dx = (e.clientX - resizeItem.startX) / UNIT_SIZE;
+            const dy = (e.clientY - resizeItem.startY) / UNIT_SIZE;
 
             let newW = Math.max(2, Math.round(resizeItem.initW + dx));
             let newH = Math.max(2, Math.round(resizeItem.initH + dy));
@@ -759,8 +733,8 @@ const Wrapped = () => {
             {stats && (
                 <div className="w-full max-w-[1600px] mx-auto grid grid-cols-1 lg:grid-cols-12 gap-8 animate-fade-in-up items-start">
                     
-                    {/* LEFT COLUMN: SETTINGS */}
-                    <div className="lg:col-span-4 xl:col-span-3 space-y-6">
+                    {/* LEFT COLUMN (Settings on PC, 2nd on Mobile) */}
+                    <div className="order-2 lg:order-1 lg:col-span-4 xl:col-span-3 space-y-6">
                         
                         {/* Mode Switcher */}
                         <div className="bg-white dark:bg-[#151f2e] p-2 rounded-2xl border border-gray-100 dark:border-gray-800 shadow-lg flex">
@@ -975,15 +949,14 @@ const Wrapped = () => {
                         </div>
                     </div>
 
-                    {/* RIGHT COLUMN: PREVIEW CANVAS */}
-                    <div className="lg:col-span-8 xl:col-span-9 flex justify-center sticky top-24 overflow-x-auto" ref={previewContainerRef}>
+                    {/* RIGHT COLUMN (Preview 1st on Mobile, 2nd on PC) */}
+                    <div className="order-1 lg:order-2 lg:col-span-8 xl:col-span-9 flex justify-center overflow-x-auto" ref={previewContainerRef}>
                         <div 
-                            className="w-full bg-gray-200 dark:bg-black/20 p-2 md:p-8 rounded-[3rem] border border-gray-300 dark:border-white/5 flex justify-center items-start overflow-hidden transition-all duration-300"
-                            style={{ minHeight: `${(totalHeight * previewScale) + 100}px` }} 
+                            className="bg-gray-200 dark:bg-black/20 p-8 rounded-[3rem] border border-gray-300 dark:border-white/5 flex justify-center items-start inline-block min-w-min" 
                         >
                             <div 
                                 ref={cardRef} 
-                                className={`relative transition-transform duration-300 shadow-2xl flex flex-col font-sans origin-top overflow-hidden`}
+                                className={`relative transition-transform duration-300 shadow-2xl flex flex-col font-sans overflow-hidden flex-shrink-0`}
                                 style={{ 
                                     backgroundColor: activeTheme.bg,
                                     color: activeTheme.text,
@@ -994,7 +967,6 @@ const Wrapped = () => {
                                     height: `${totalHeight}px`,
                                     padding: `${PADDING}px`,
                                     boxSizing: 'border-box',
-                                    transform: `scale(${previewScale})`
                                 }}
                             >
                                 {/* Background Pattern */}
@@ -1064,7 +1036,6 @@ const Wrapped = () => {
                                                             width: `${pxW}px`,
                                                             height: `${pxH}px`,
                                                             padding: '5px',
-                                                            touchAction: 'none',
                                                             opacity: item.settings.opacity,
                                                             transition: isDragging || isResizing ? 'none' : 'all 0.2s ease-out'
                                                         }}
