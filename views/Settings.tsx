@@ -1,26 +1,12 @@
 
 import React, { useState } from 'react';
 import { useApp } from '../context/AppContext';
-import { TrashIcon, SunIcon, MoonIcon, MinusIcon, PlusIcon, WorldIcon } from '../components/Icons';
+import { TrashIcon, SunIcon, MoonIcon, MinusIcon, PlusIcon } from '../components/Icons';
 import { dbService } from '../services/db';
-import { Language } from '../services/translations';
 
 const Settings = () => {
-  const { theme, toggleTheme, zoom, setZoom, t, showToast, language, setLanguage } = useApp();
+  const { theme, toggleTheme, zoom, setZoom, t, showToast } = useApp();
   const [pruneDays, setPruneDays] = useState(30);
-
-  const langs: {code: Language, label: string}[] = [
-    { code: 'en', label: 'English' },
-    { code: 'ar', label: 'العربية' },
-    { code: 'es', label: 'Español' },
-    { code: 'pt', label: 'Português' },
-    { code: 'fr', label: 'Français' },
-    { code: 'de', label: 'Deutsch' },
-    { code: 'it', label: 'Italiano' },
-    { code: 'ru', label: 'Русский' },
-    { code: 'zh', label: '简体中文' },
-    { code: 'ja', label: '日本語' }
-  ];
 
   const handleClearData = async () => {
     if (confirm(t('clearDataDesc'))) {
@@ -81,7 +67,7 @@ const Settings = () => {
   const stats = [
       { label: 'Theme', value: theme === 'dark' ? t('darkMode') : 'Light Mode' },
       { label: 'Scale', value: `${zoom}%` },
-      { label: 'Language', value: document.documentElement.lang.toUpperCase() }
+      { label: 'Version', value: 'v1.2.6' }
   ];
 
   return (
@@ -133,25 +119,6 @@ const Settings = () => {
                             <button onClick={incrementZoom} className="w-10 h-10 flex items-center justify-center bg-white dark:bg-anilist-gray rounded-full shadow-sm text-gray-500 active:scale-90 border border-gray-100 dark:border-gray-800 hover:text-anilist-blue transition-colors">
                                 <PlusIcon />
                             </button>
-                        </div>
-                    </div>
-
-                    {/* Language Settings */}
-                    <div className="space-y-4">
-                        <div>
-                            <p className="font-bold text-gray-700 dark:text-gray-200">{t('language')}</p>
-                            <p className="text-xs text-gray-500">{t('languageDesc')}</p>
-                        </div>
-                        <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
-                            {langs.map(l => (
-                                <button 
-                                    key={l.code}
-                                    onClick={() => setLanguage(l.code)}
-                                    className={`px-3 py-2 rounded-xl text-xs font-bold transition-all border ${language === l.code ? 'bg-anilist-blue text-white border-anilist-blue shadow-md' : 'bg-white dark:bg-anilist-dark border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-400 hover:border-anilist-blue'}`}
-                                >
-                                    {l.label}
-                                </button>
-                            ))}
                         </div>
                     </div>
                 </div>

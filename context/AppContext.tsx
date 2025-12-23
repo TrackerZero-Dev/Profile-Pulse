@@ -1,6 +1,7 @@
+
 import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
 import { AnilistUser } from '../services/anilist';
-import { getAuthTokenFromUrl, clearAuthHash, fetchAuthenticatedUser } from '../services/auth';
+import { getAuthTokenFromUrl, clearAuthHash, fetchAuthenticatedUser, IS_LOGIN_ENABLED } from '../services/auth';
 import { translations, Language } from '../services/translations';
 import { CheckIcon, CloseIcon } from '../components/Icons';
 import { dbService } from '../services/db';
@@ -82,21 +83,27 @@ export const AppProvider = ({ children }: { children?: ReactNode }) => {
         }
 
         // Auth initialization
-        let token = localStorage.getItem('anilist_token');
-        const urlToken = getAuthTokenFromUrl();
-        if (urlToken) {
-          token = urlToken;
-          localStorage.setItem('anilist_token', token);
-          clearAuthHash();
-        }
-
-        if (token) {
-          const user = await fetchAuthenticatedUser(token);
-          if (user) {
-            setCurrentUser(user as unknown as AnilistUser);
-          } else {
+        if (!IS_LOGIN_ENABLED) {
+            // Force logout if feature is disabled
             localStorage.removeItem('anilist_token');
-          }
+            setCurrentUser(null);
+        } else {
+            let token = localStorage.getItem('anilist_token');
+            const urlToken = getAuthTokenFromUrl();
+            if (urlToken) {
+              token = urlToken;
+              localStorage.setItem('anilist_token', token);
+              clearAuthHash();
+            }
+
+            if (token) {
+              const user = await fetchAuthenticatedUser(token);
+              if (user) {
+                setCurrentUser(user as unknown as AnilistUser);
+              } else {
+                localStorage.removeItem('anilist_token');
+              }
+            }
         }
       } catch (e) {
         console.error("Initialization failed", e);

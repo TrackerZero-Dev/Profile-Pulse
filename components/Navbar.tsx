@@ -1,55 +1,14 @@
 
 import React, { useState } from 'react';
 import { useApp } from '../context/AppContext';
-import { SunIcon, MoonIcon, MenuIcon, CloseIcon, WorldIcon, SettingsIcon } from './Icons';
+import { SunIcon, MoonIcon, MenuIcon, CloseIcon, SettingsIcon } from './Icons';
 import { ANILIST_AUTH_URL, IS_LOGIN_ENABLED } from '../services/auth';
-import { Language } from '../services/translations';
 
 const Navbar = ({ activePage }: { activePage: 'home' | 'pulse' | 'settings' | 'markdown' }) => {
-  const { theme, toggleTheme, currentUser, logout, language, setLanguage, t, setCurrentPage, currentPage } = useApp();
+  const { theme, toggleTheme, currentUser, logout, t, setCurrentPage, currentPage } = useApp();
   const [isMenuOpen, setIsMenuOpen] = useState(false);
-  const [showLangMenu, setShowLangMenu] = useState(false);
   
   const closeMenu = () => setIsMenuOpen(false);
-
-  const langs: {code: Language, label: string}[] = [
-    { code: 'en', label: 'English' },
-    { code: 'ar', label: 'العربية' },
-    { code: 'es', label: 'Español' },
-    { code: 'pt', label: 'Português' },
-    { code: 'fr', label: 'Français' },
-    { code: 'de', label: 'Deutsch' },
-    { code: 'it', label: 'Italiano' },
-    { code: 'ru', label: 'Русский' },
-    { code: 'zh', label: '简体中文' },
-    { code: 'ja', label: '日本語' }
-  ];
-
-  const LanguageSwitcher = ({ isMobile = false }) => (
-    <div className="relative">
-      <button 
-        onClick={() => setShowLangMenu(!showLangMenu)} 
-        className={`flex items-center gap-2 text-gray-400 hover:text-anilist-blue transition-colors uppercase text-[10px] font-black ${isMobile ? 'p-2' : ''}`}
-      >
-        <WorldIcon />
-        {language}
-      </button>
-      {showLangMenu && (
-        <div className={`absolute top-full mt-2 bg-white dark:bg-anilist-gray border border-gray-200 dark:border-anilist-highlight rounded-xl shadow-2xl overflow-hidden min-w-[140px] animate-scale-in z-[60] ${language === 'ar' ? 'left-0' : 'right-0'}`}>
-          {langs.map(l => (
-            <button 
-              key={l.code} 
-              onClick={() => { setLanguage(l.code); setShowLangMenu(false); }} 
-              className={`w-full text-left px-4 py-2.5 text-xs hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors ${language === l.code ? 'text-anilist-blue font-bold bg-blue-50 dark:bg-blue-900/10' : 'text-gray-600 dark:text-gray-400'}`}
-              style={{ direction: l.code === 'ar' ? 'rtl' : 'ltr' }}
-            >
-              {l.label}
-            </button>
-          ))}
-        </div>
-      )}
-    </div>
-  );
 
   const navigateTo = (page: any) => {
       setCurrentPage(page);
@@ -79,8 +38,6 @@ const Navbar = ({ activePage }: { activePage: 'home' | 'pulse' | 'settings' | 'm
             <button onClick={() => navigateTo('markdown')} className={`${currentPage === 'markdown' ? 'text-anilist-blue' : 'text-gray-400 hover:text-gray-600 dark:hover:text-gray-300'} transition-colors`}>{t('markdownStudio')}</button>
             <button onClick={() => navigateTo('wrapped')} className={`${currentPage === 'wrapped' ? 'text-anilist-blue' : 'text-gray-400 hover:text-gray-600 dark:hover:text-gray-300'} transition-colors`}>{t('wrapped')}</button>
             
-            <LanguageSwitcher />
-
             <button onClick={toggleTheme} className="p-2 rounded-full hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors text-anilist-blue" title="Toggle Theme">
               {theme === 'dark' ? <SunIcon /> : <MoonIcon />}
             </button>
@@ -103,7 +60,6 @@ const Navbar = ({ activePage }: { activePage: 'home' | 'pulse' | 'settings' | 'm
 
           {/* Mobile Actions */}
           <div className="flex items-center gap-1 md:hidden">
-            <LanguageSwitcher isMobile={true} />
             <button onClick={toggleTheme} className="p-2 text-anilist-blue">
               {theme === 'dark' ? <SunIcon /> : <MoonIcon />}
             </button>
