@@ -1,3 +1,4 @@
+
 import React, { useState, useEffect, useMemo } from 'react';
 import { useApp } from '../context/AppContext';
 import { CopyIcon, TrashIcon } from '../components/Icons';
@@ -78,12 +79,12 @@ const MarkdownStudio = () => {
                 <div className={`flex-1 flex flex-col h-full ${activeTab === 'preview' ? 'hidden md:flex' : 'flex'}`}>
                     <div className="flex items-center justify-between mb-3">
                         <span className="text-[10px] font-black uppercase text-gray-400 tracking-widest">{t('editor')}</span>
-                        <span className="text-[9px] font-bold text-anilist-blue bg-blue-50 dark:bg-blue-900/20 px-2 py-0.5 rounded">{markdown.length} chars</span>
+                        <span className="text-[9px] font-bold text-anilist-blue bg-blue-50 dark:bg-blue-900/20 px-2 py-0.5 rounded">{markdown.length} {t('chars')}</span>
                     </div>
                     <textarea 
                         value={markdown} 
                         onChange={(e) => setMarkdown(e.target.value)} 
-                        placeholder="Write your Anilist bio here..." 
+                        placeholder={t('writeBio')} 
                         className="flex-1 w-full bg-white dark:bg-anilist-gray border border-gray-100 dark:border-anilist-highlight rounded-3xl p-6 md:p-8 text-sm font-mono text-gray-800 dark:text-gray-200 outline-none focus:border-anilist-blue shadow-2xl resize-none transition-all"
                     />
                     <p className="mt-4 text-[10px] text-gray-400 italic">{t('markdownHint')}</p>
@@ -93,14 +94,14 @@ const MarkdownStudio = () => {
                 <div className={`flex-1 flex flex-col h-full ${activeTab === 'editor' ? 'hidden md:flex' : 'flex'}`}>
                     <div className="flex items-center justify-between mb-3">
                         <span className="text-[10px] font-black uppercase text-gray-400 tracking-widest">{t('preview')}</span>
-                        <span className="text-[9px] font-bold text-green-500 bg-green-50 dark:bg-green-900/20 px-2 py-0.5 rounded">1:1 Render</span>
+                        <span className="text-[9px] font-bold text-green-500 bg-green-50 dark:bg-green-900/20 px-2 py-0.5 rounded">{t('render11')}</span>
                     </div>
                     
                     {/* Mimic Anilist Container Styling */}
                     <div className="flex-1 bg-[#0b1622] rounded-3xl p-8 shadow-2xl overflow-y-auto border border-white/5 custom-scrollbar">
                         <div 
                             className="anilist-markdown-render text-[#bcbedc] text-sm leading-relaxed" 
-                            dangerouslySetInnerHTML={{ __html: renderedHtml || `<div class="opacity-30 text-center py-20 uppercase font-black tracking-widest">Nothing to preview</div>` }} 
+                            dangerouslySetInnerHTML={{ __html: renderedHtml || `<div class="opacity-30 text-center py-20 uppercase font-black tracking-widest">${t('nothingPreview')}</div>` }} 
                         />
                     </div>
                 </div>

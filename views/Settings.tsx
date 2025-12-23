@@ -1,3 +1,4 @@
+
 import React, { useState } from 'react';
 import { useApp } from '../context/AppContext';
 import { TrashIcon, SunIcon, MoonIcon, MinusIcon, PlusIcon, WorldIcon } from '../components/Icons';
@@ -68,7 +69,7 @@ const Settings = () => {
   };
 
   const handlePrune = async () => {
-      if (confirm(`This will delete all manual badge drafts older than ${pruneDays} days. Recent auto-saves are not affected. Continue?`)) {
+      if (confirm(t('pruneDraftsDesc'))) {
           const count = await dbService.pruneDrafts(pruneDays);
           showToast(`Pruned ${count} old records`, 'info');
       }
@@ -78,7 +79,7 @@ const Settings = () => {
   const decrementZoom = () => setZoom(Math.max(50, zoom - 5));
 
   const stats = [
-      { label: 'Theme', value: theme === 'dark' ? 'Dark Mode' : 'Light Mode' },
+      { label: 'Theme', value: theme === 'dark' ? t('darkMode') : 'Light Mode' },
       { label: 'Scale', value: `${zoom}%` },
       { label: 'Language', value: document.documentElement.lang.toUpperCase() }
   ];
@@ -87,7 +88,7 @@ const Settings = () => {
     <div className="max-w-3xl mx-auto py-12 px-6 animate-fade-in-up pb-24">
       <div className="flex items-center gap-4 mb-8">
           <div className="w-12 h-12 bg-anilist-blue/10 text-anilist-blue rounded-2xl flex items-center justify-center">
-              <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V11a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
+              <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1 0-2.83 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V11a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
           </div>
           <h1 className="text-4xl font-black text-gray-800 dark:text-white tracking-tighter uppercase">{t('settings')}</h1>
       </div>
@@ -105,8 +106,8 @@ const Settings = () => {
                     {/* Theme Toggle */}
                     <div className="flex items-center justify-between group">
                         <div>
-                            <p className="font-bold text-gray-700 dark:text-gray-200">Dark Mode</p>
-                            <p className="text-xs text-gray-500">Switch between light and dark themes</p>
+                            <p className="font-bold text-gray-700 dark:text-gray-200">{t('darkMode')}</p>
+                            <p className="text-xs text-gray-500">{t('darkModeDesc')}</p>
                         </div>
                         <button onClick={toggleTheme} className="w-14 h-8 bg-gray-100 dark:bg-anilist-dark rounded-full relative p-1 transition-colors border border-gray-200 dark:border-gray-700">
                             <div className={`w-6 h-6 rounded-full flex items-center justify-center transition-all shadow-md ${theme === 'dark' ? 'translate-x-6 bg-anilist-blue text-white' : 'translate-x-0 bg-white text-gray-500'}`}>
@@ -120,7 +121,7 @@ const Settings = () => {
                         <div className="flex items-center justify-between">
                             <div>
                                 <p className="font-bold text-gray-700 dark:text-gray-200">{t('zoom')}</p>
-                                <p className="text-xs text-gray-500">Adjust the interface scale</p>
+                                <p className="text-xs text-gray-500">{t('zoomDesc')}</p>
                             </div>
                             <span className="text-sm font-black text-anilist-blue">{zoom}%</span>
                         </div>
@@ -139,7 +140,7 @@ const Settings = () => {
                     <div className="space-y-4">
                         <div>
                             <p className="font-bold text-gray-700 dark:text-gray-200">{t('language')}</p>
-                            <p className="text-xs text-gray-500">Select your preferred display language</p>
+                            <p className="text-xs text-gray-500">{t('languageDesc')}</p>
                         </div>
                         <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
                             {langs.map(l => (
@@ -170,19 +171,19 @@ const Settings = () => {
         <div className="bg-white dark:bg-anilist-gray rounded-[2.5rem] border border-gray-100 dark:border-anilist-highlight shadow-xl p-8 space-y-6">
              <h3 className="text-lg font-bold text-gray-800 dark:text-white flex items-center gap-2">
                 <span className="w-1.5 h-6 bg-green-500 rounded-full"></span>
-                Data Management
+                {t('exportData')}
             </h3>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2">
                 <div className="space-y-4 p-5 rounded-2xl bg-gray-50 dark:bg-anilist-dark/50 border border-gray-100 dark:border-gray-800">
                     <div>
-                        <p className="font-bold text-gray-700 dark:text-gray-200 text-sm">Backup & Portability</p>
-                        <p className="text-[10px] text-gray-500 mt-1">Export your settings and badge collection as a JSON file.</p>
+                        <p className="font-bold text-gray-700 dark:text-gray-200 text-sm">{t('backupPortability')}</p>
+                        <p className="text-[10px] text-gray-500 mt-1">{t('exportDesc')}</p>
                     </div>
                     <div className="flex gap-2">
-                        <button onClick={handleExport} className="flex-1 bg-white dark:bg-anilist-gray border border-gray-200 dark:border-gray-700 py-2 rounded-xl text-xs font-bold text-anilist-blue hover:bg-anilist-blue hover:text-white transition-all">Export</button>
+                        <button onClick={handleExport} className="flex-1 bg-white dark:bg-anilist-gray border border-gray-200 dark:border-gray-700 py-2 rounded-xl text-xs font-bold text-anilist-blue hover:bg-anilist-blue hover:text-white transition-all">{t('exportJson')}</button>
                         <label className="flex-1 bg-white dark:bg-anilist-gray border border-gray-200 dark:border-gray-700 py-2 rounded-xl text-xs font-bold text-anilist-blue hover:bg-anilist-blue hover:text-white transition-all text-center cursor-pointer">
-                            Import
+                            {t('importJson')}
                             <input type="file" accept=".json" onChange={handleImport} className="hidden" />
                         </label>
                     </div>
@@ -190,8 +191,8 @@ const Settings = () => {
 
                 <div className="space-y-4 p-5 rounded-2xl bg-gray-50 dark:bg-anilist-dark/50 border border-gray-100 dark:border-gray-800">
                     <div>
-                        <p className="font-bold text-gray-700 dark:text-gray-200 text-sm">Prune Drafts</p>
-                        <p className="text-[10px] text-gray-500 mt-1">Remove manual drafts older than the specified days.</p>
+                        <p className="font-bold text-gray-700 dark:text-gray-200 text-sm">{t('pruneDrafts')}</p>
+                        <p className="text-[10px] text-gray-500 mt-1">{t('pruneDesc')}</p>
                     </div>
                     <div className="flex items-center gap-3">
                         <input 
@@ -202,7 +203,7 @@ const Settings = () => {
                             onChange={e => setPruneDays(parseInt(e.target.value))}
                             className="w-16 bg-white dark:bg-anilist-gray border border-gray-200 dark:border-gray-700 p-2 rounded-xl text-xs font-bold outline-none"
                         />
-                        <button onClick={handlePrune} className="flex-1 bg-orange-50 dark:bg-orange-900/20 text-orange-500 border border-orange-100 dark:border-orange-900/30 py-2 rounded-xl text-xs font-bold hover:bg-orange-500 hover:text-white transition-all">Prune Records</button>
+                        <button onClick={handlePrune} className="flex-1 bg-orange-50 dark:bg-orange-900/20 text-orange-500 border border-orange-100 dark:border-orange-900/30 py-2 rounded-xl text-xs font-bold hover:bg-orange-500 hover:text-white transition-all">{t('pruneBtn')}</button>
                     </div>
                 </div>
             </div>
@@ -240,7 +241,7 @@ const Settings = () => {
         </div>
         
         <div className="text-center pt-4">
-            <p className="text-[10px] font-black uppercase tracking-widest text-gray-400">Profile Pulse v1.2.6</p>
+            <p className="text-[10px] font-black uppercase tracking-widest text-gray-400">{t('version')}</p>
         </div>
       </div>
     </div>

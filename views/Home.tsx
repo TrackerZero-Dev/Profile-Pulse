@@ -85,11 +85,12 @@ const Home = () => {
   const [showDropdown, setShowDropdown] = useState(false);
   const [recentSearches, setRecentSearches] = useState<AnilistSearchResult[]>([]);
   const [isSticky, setIsSticky] = useState(false);
+  const [viewSelf, setViewSelf] = useState(false);
   
   const dropdownRef = useRef<HTMLFormElement>(null);
   const markerRef = useRef<HTMLDivElement>(null);
 
-  const displayedUser = searchedUser || (IS_LOGIN_ENABLED ? currentUser : null);
+  const displayedUser = searchedUser || (viewSelf && currentUser ? currentUser : null);
 
   useEffect(() => {
     const handleScroll = () => {
@@ -136,6 +137,7 @@ const Home = () => {
     const query = targetName || username;
     if (!query.trim()) return;
     setLoading(true); setError(''); setShowDropdown(false);
+    setViewSelf(false);
     try {
       const data = await fetchAnilistUser(query);
       if (data) {
@@ -146,10 +148,10 @@ const Home = () => {
         setRecentSearches(newRecent);
         localStorage.setItem('recent_searches_pp', JSON.stringify(newRecent));
       } else {
-        setError('User not found');
+        setError(t('userNotFound'));
       }
     } catch (err) {
-      setError('Anilist API unavailable');
+      setError(t('apiUnavailable'));
     } finally {
       setLoading(false);
     }
@@ -159,22 +161,23 @@ const Home = () => {
     setSearchedUser(null);
     setUsername('');
     setSuggestions([]);
+    setViewSelf(false);
   };
 
   const minutesToDays = (min: number) => (min / 1440).toFixed(1);
 
   const getComparison = (metric: 'anime' | 'manga' | 'minutes') => {
     if (!currentUser || !searchedUser || currentUser.id === searchedUser.id) return undefined;
-    if (!currentUser.statistics.anime || !searchedUser.statistics.anime) return undefined;
+    if (!currentUser.statistics?.anime || !searchedUser.statistics?.anime) return undefined;
     
     let diff = 0;
-    if (metric === 'anime') diff = searchedUser.statistics.anime.count - currentUser.statistics.anime.count;
-    if (metric === 'manga' && currentUser.statistics.manga && searchedUser.statistics.manga) diff = searchedUser.statistics.manga.count - currentUser.statistics.manga.count;
-    if (metric === 'minutes') diff = searchedUser.statistics.anime.minutesWatched - currentUser.statistics.anime.minutesWatched;
+    if (metric === 'anime') diff = (searchedUser.statistics.anime?.count || 0) - (currentUser.statistics.anime?.count || 0);
+    if (metric === 'manga' && currentUser.statistics.manga && searchedUser.statistics.manga) diff = (searchedUser.statistics.manga?.count || 0) - (currentUser.statistics.manga?.count || 0);
+    if (metric === 'minutes') diff = (searchedUser.statistics.anime?.minutesWatched || 0) - (currentUser.statistics.anime?.minutesWatched || 0);
     
     const label = metric === 'minutes' ? minutesToDays(Math.abs(diff)) + ' ' + t('days') : Math.abs(diff).toString();
     return {
-      diff: `${label} ${diff >= 0 ? 'more' : 'less'}`,
+      diff: `${label} ${diff >= 0 ? t('more') : t('less')}`,
       better: diff >= 0
     };
   };
@@ -200,7 +203,7 @@ const Home = () => {
         </svg>
       </div>
 
-      <div className={`w-full max-w-2xl px-6 text-center transition-all duration-1000 ${displayedUser ? 'mt-8 scale-90 opacity-60' : 'mt-20 md:mt-32 scale-100 opacity-100'}`}>
+      <div className={`w-full max-w-2xl px-6 text-center transition-all duration-1000 ${displayedUser ? 'mt-8 scale-90 opacity-60 hidden md:block' : 'mt-20 md:mt-32 scale-100 opacity-100'}`}>
         {!displayedUser && (
           <div className="animate-fade-in">
             <div className="inline-flex items-center gap-2 bg-blue-50 dark:bg-blue-900/20 px-3 py-1 rounded-full text-[10px] font-black text-anilist-blue uppercase tracking-widest mb-6 border border-blue-100 dark:border-blue-900/50 shadow-sm animate-pulse-soft">
@@ -213,6 +216,17 @@ const Home = () => {
             <p className="text-lg text-gray-500 dark:text-gray-400 mb-10 max-w-md mx-auto animate-fade-in-up animate-delay-100">
               {t('heroSubtitle')}
             </p>
+            {IS_LOGIN_ENABLED && currentUser && (
+              <div className="animate-fade-in-up animate-delay-200">
+                <button 
+                    onClick={() => setViewSelf(true)}
+                    className="group relative inline-flex items-center justify-center px-8 py-3 font-black text-white transition-all duration-200 bg-anilist-blue text-sm uppercase tracking-wider rounded-2xl hover:bg-blue-500 hover:scale-105 shadow-lg shadow-blue-500/30"
+                >
+                    <span className="mr-2">⚡</span> {t('myAccount')} Dashboard
+                </button>
+                <p className="mt-3 text-[10px] font-bold text-gray-400 uppercase tracking-widest">{t('loggedInAs')} {currentUser.name}</p>
+              </div>
+            )}
           </div>
         )}
       </div>
@@ -226,12 +240,12 @@ const Home = () => {
               <input type="text" placeholder={t('findUser')} value={username} onChange={(e) => { setUsername(e.target.value); if (searchedUser) setSearchedUser(null); }} className={`relative w-full bg-white dark:bg-anilist-gray border-2 border-gray-100 dark:border-anilist-highlight focus:border-anilist-blue rounded-2xl py-4 px-6 text-lg text-gray-900 dark:text-white outline-none shadow-2xl transition-all duration-500 ${isSticky ? 'py-3 text-base shadow-sm' : ''}`} />
               <div className={`absolute right-2 top-2 bottom-2 flex gap-1 ${isSticky ? 'right-1.5 top-1.5 bottom-1.5' : ''}`}>
                   {username && <button type="button" onClick={handleClearSearch} className="text-gray-400 hover:text-gray-600 px-3 transition-colors active:scale-90">✕</button>}
-                  <button type="submit" disabled={loading} className="bg-anilist-blue hover:bg-blue-400 text-white font-black py-2 px-6 rounded-xl transition-all duration-300 shadow-lg active:scale-95 disabled:opacity-50">GO</button>
+                  <button type="submit" disabled={loading} className="bg-anilist-blue hover:bg-blue-400 text-white font-black py-2 px-6 rounded-xl transition-all duration-300 shadow-lg active:scale-95 disabled:opacity-50">{t('go')}</button>
               </div>
               {showDropdown && (
                 <div className="absolute top-full left-0 w-full mt-2 glass border border-white/20 dark:border-anilist-highlight rounded-2xl shadow-2xl z-[100] overflow-hidden animate-scale-in backdrop-blur-xl">
                   <div className="p-2 space-y-1">
-                    <div className="px-3 py-1 text-[9px] font-black text-gray-400 uppercase tracking-widest">Anilist Results</div>
+                    <div className="px-3 py-1 text-[9px] font-black text-gray-400 uppercase tracking-widest">{t('anilistResults')}</div>
                     {suggestions.map(user => (
                       <button key={user.id} onClick={() => handleSearch(user.name)} className="w-full flex items-center gap-4 p-3 hover:bg-anilist-blue/10 rounded-xl transition-all duration-300 group">
                         <img src={user.avatar.medium} alt="" className="w-10 h-10 rounded-lg shadow-sm border border-black/5" />
@@ -269,6 +283,13 @@ const Home = () => {
         </div>
       ) : displayedUser && (
         <div className="w-full max-w-4xl mt-12 px-6 animate-scale-in space-y-8">
+           {viewSelf && !searchedUser && (
+              <div className="flex justify-start">
+                  <button onClick={() => setViewSelf(false)} className="flex items-center gap-2 text-gray-500 hover:text-anilist-blue transition-colors text-[10px] font-black uppercase tracking-widest bg-gray-100 dark:bg-anilist-gray/50 px-4 py-2 rounded-xl">
+                      ← {t('backToHome')}
+                  </button>
+              </div>
+           )}
            <div className="relative h-48 md:h-80 w-full rounded-[3rem] overflow-hidden bg-gray-200 dark:bg-anilist-gray shadow-inner group">
               {displayedUser.bannerImage ? (
                 <img src={displayedUser.bannerImage} alt="Banner" className="w-full h-full object-cover transition-transform duration-[2000ms] group-hover:scale-110" />
@@ -303,7 +324,7 @@ const Home = () => {
               )}
 
               {/* Genres & Studios Breakdown */}
-              {displayedUser.statistics?.anime && (
+              {displayedUser.statistics?.anime && displayedUser.statistics.anime.genres && (
                 <div className="mt-12 grid grid-cols-1 md:grid-cols-2 gap-12">
                     <div className="space-y-4">
                         <h4 className="text-[10px] font-black uppercase text-gray-400 tracking-widest">{t('topGenres')}</h4>
@@ -313,42 +334,48 @@ const Home = () => {
                             ))}
                         </div>
                     </div>
-                    <div className="space-y-4">
-                        <h4 className="text-[10px] font-black uppercase text-gray-400 tracking-widest">Fav Studios</h4>
-                        <div className="space-y-2">
-                            {displayedUser.statistics.anime.studios.map((s, idx) => (
-                                <div key={s.studio.name} className="flex items-center justify-between group">
-                                    <span className="text-xs font-bold text-gray-700 dark:text-gray-300 group-hover:text-anilist-blue transition-colors truncate">{s.studio.name}</span>
-                                    <div className="flex-1 border-b border-dotted border-gray-200 dark:border-gray-800 mx-2" />
-                                    <span className="text-[10px] font-black text-gray-400">{s.count} titles</span>
-                                </div>
-                            ))}
-                        </div>
-                    </div>
+                    {displayedUser.statistics.anime.studios && (
+                      <div className="space-y-4">
+                          <h4 className="text-[10px] font-black uppercase text-gray-400 tracking-widest">Fav Studios</h4>
+                          <div className="space-y-2">
+                              {displayedUser.statistics.anime.studios.map((s, idx) => (
+                                  <div key={s.studio.name} className="flex items-center justify-between group">
+                                      <span className="text-xs font-bold text-gray-700 dark:text-gray-300 group-hover:text-anilist-blue transition-colors truncate">{s.studio.name}</span>
+                                      <div className="flex-1 border-b border-dotted border-gray-200 dark:border-gray-800 mx-2" />
+                                      <span className="text-[10px] font-black text-gray-400">{s.count} titles</span>
+                                  </div>
+                              ))}
+                          </div>
+                      </div>
+                    )}
                 </div>
               )}
 
               {/* Favourites Section */}
               <div className="mt-16 space-y-12">
-                 <div className="space-y-6">
-                    <div className="flex items-center justify-between">
-                        <h4 className="text-[10px] font-black uppercase text-gray-400 tracking-widest">{t('animeFavs')}</h4>
-                        <span className="w-12 h-px bg-gray-100 dark:bg-gray-800 flex-1 ml-4" />
-                    </div>
-                    <div className="flex gap-4 overflow-x-auto no-scrollbar pb-2">
-                        {displayedUser.favourites.anime.nodes.map(node => <FavoriteCard key={node.id} item={node} />)}
-                    </div>
-                 </div>
+                 {displayedUser.favourites?.anime?.nodes && displayedUser.favourites.anime.nodes.length > 0 && (
+                   <div className="space-y-6">
+                      <div className="flex items-center justify-between">
+                          <h4 className="text-[10px] font-black uppercase text-gray-400 tracking-widest">{t('animeFavs')}</h4>
+                          <span className="w-12 h-px bg-gray-100 dark:bg-gray-800 flex-1 ml-4" />
+                      </div>
+                      <div className="flex gap-4 overflow-x-auto no-scrollbar pb-2">
+                          {displayedUser.favourites.anime.nodes.map(node => <FavoriteCard key={node.id} item={node} />)}
+                      </div>
+                   </div>
+                 )}
 
-                 <div className="space-y-6">
-                    <div className="flex items-center justify-between">
-                        <h4 className="text-[10px] font-black uppercase text-gray-400 tracking-widest">{t('mangaFavs')}</h4>
-                        <span className="w-12 h-px bg-gray-100 dark:bg-gray-800 flex-1 ml-4" />
-                    </div>
-                    <div className="flex gap-4 overflow-x-auto no-scrollbar pb-2">
-                        {displayedUser.favourites.manga.nodes.map(node => <FavoriteCard key={node.id} item={node} />)}
-                    </div>
-                 </div>
+                 {displayedUser.favourites?.manga?.nodes && displayedUser.favourites.manga.nodes.length > 0 && (
+                   <div className="space-y-6">
+                      <div className="flex items-center justify-between">
+                          <h4 className="text-[10px] font-black uppercase text-gray-400 tracking-widest">{t('mangaFavs')}</h4>
+                          <span className="w-12 h-px bg-gray-100 dark:bg-gray-800 flex-1 ml-4" />
+                      </div>
+                      <div className="flex gap-4 overflow-x-auto no-scrollbar pb-2">
+                          {displayedUser.favourites.manga.nodes.map(node => <FavoriteCard key={node.id} item={node} />)}
+                      </div>
+                   </div>
+                 )}
               </div>
 
               {/* Tools Section */}
@@ -360,7 +387,7 @@ const Home = () => {
                     </h3>
                 </div>
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                  <a href="/pulse" className="p-10 rounded-[3rem] border-2 border-transparent hover:border-anilist-blue bg-gray-50 dark:bg-anilist-dark shadow-inner hover:shadow-2xl transition-all duration-500 group active:scale-[0.98] relative overflow-hidden">
+                  <a href="/pulse" className="p-10 rounded-[3rem] border-2 border-transparent hover:border-anilist-blue bg-gray-5 dark:bg-anilist-dark shadow-inner hover:shadow-2xl transition-all duration-500 group active:scale-[0.98] relative overflow-hidden">
                     <div className="absolute -top-4 -right-4 p-4 opacity-[0.03] group-hover:opacity-100 group-hover:-translate-x-2 group-hover:translate-y-2 transition-all duration-700"><ActivityIcon /></div>
                     <div className="flex items-center justify-between mb-6">
                       <div className="w-14 h-14 bg-gradient-to-br from-anilist-blue to-cyan-400 rounded-3xl flex items-center justify-center text-white shadow-xl group-hover:rotate-6 transition-all duration-500">

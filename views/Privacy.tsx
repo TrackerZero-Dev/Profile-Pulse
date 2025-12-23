@@ -1,3 +1,4 @@
+
 import React from 'react';
 import { useApp } from '../context/AppContext';
 
@@ -55,7 +56,7 @@ const Privacy = () => {
         </section>
 
         <div className="pt-8 border-t border-gray-100 dark:border-gray-800 text-[10px] font-bold uppercase tracking-widest text-gray-400">
-          {t('lastUpdated')}: February 2025
+          {t('lastUpdated')}: December 2025
         </div>
       </div>
     </div>

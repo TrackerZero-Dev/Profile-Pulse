@@ -772,7 +772,7 @@ const Wrapped = () => {
                         <div className="bg-white dark:bg-[#151f2e] p-5 rounded-3xl border border-gray-100 dark:border-gray-800 shadow-xl space-y-5">
                             {mode === 'standard' ? (
                                 <div>
-                                    <label className="block text-[10px] font-black text-gray-400 uppercase tracking-widest mb-3">Layout Ratio</label>
+                                    <label className="block text-[10px] font-black text-gray-400 uppercase tracking-widest mb-3">{t('layoutRatio')}</label>
                                     <div className="flex bg-gray-100 dark:bg-[#0b1622] p-1 rounded-xl">
                                         {(['portrait', 'square', 'landscape'] as const).map(r => (
                                             <button key={r} onClick={() => setAspectRatio(r)} className={`flex-1 py-2 rounded-lg text-[10px] font-bold uppercase transition-all ${aspectRatio === r ? 'bg-white dark:bg-[#151f2e] text-anilist-blue shadow-sm' : 'text-gray-500'}`}>
@@ -783,10 +783,10 @@ const Wrapped = () => {
                                 </div>
                             ) : (
                                 <div>
-                                    <label className="block text-[10px] font-black text-gray-400 uppercase tracking-widest mb-3">Canvas Background</label>
+                                    <label className="block text-[10px] font-black text-gray-400 uppercase tracking-widest mb-3">{t('canvasBg')}</label>
                                     <div className="flex gap-2">
                                         <label className="flex-1 cursor-pointer bg-gray-100 dark:bg-[#0b1622] p-3 rounded-xl text-center text-xs font-bold hover:bg-gray-200 dark:hover:bg-gray-800 transition-colors">
-                                            Upload Image
+                                            {t('uploadImage')}
                                             <input type="file" accept="image/*" className="hidden" onChange={handleBgUpload} />
                                         </label>
                                         {bgImage && <button onClick={() => setBgImage(null)} className="p-3 bg-red-100 text-red-500 rounded-xl"><TrashIcon size={16}/></button>}
@@ -795,7 +795,7 @@ const Wrapped = () => {
                             )}
                             
                             <div className="flex items-center justify-between">
-                                <span className="text-xs font-bold text-gray-600 dark:text-gray-300">Show Username</span>
+                                <span className="text-xs font-bold text-gray-600 dark:text-gray-300">{t('showUsername')}</span>
                                 <button onClick={() => setShowUser(!showUser)} className={`w-10 h-5 rounded-full relative transition-colors ${showUser ? 'bg-anilist-blue' : 'bg-gray-300 dark:bg-gray-700'}`}>
                                     <div className={`absolute top-1 w-3 h-3 rounded-full bg-white transition-transform ${showUser ? 'left-6' : 'left-1'}`} />
                                 </button>
@@ -808,7 +808,7 @@ const Wrapped = () => {
 
                         {/* Themes */}
                         <div className="bg-white dark:bg-[#151f2e] p-5 rounded-3xl border border-gray-100 dark:border-gray-800 shadow-xl">
-                            <label className="block text-[10px] font-black text-gray-400 uppercase tracking-widest mb-3">Theme</label>
+                            <label className="block text-[10px] font-black text-gray-400 uppercase tracking-widest mb-3">{t('theme')}</label>
                             <div className="grid grid-cols-4 gap-2 mb-4">
                                 {(Object.entries(DEFAULT_THEMES)).map(([key, t]) => (
                                     <button 
@@ -847,12 +847,12 @@ const Wrapped = () => {
                             {mode === 'standard' ? (
                                 <>
                                 <div className="flex justify-between items-center mb-3">
-                                    <label className="block text-[10px] font-black text-gray-400 uppercase tracking-widest">Layout Manager</label>
+                                    <label className="block text-[10px] font-black text-gray-400 uppercase tracking-widest">{t('layoutManager')}</label>
                                     <button 
                                         onClick={() => setShowGrid(!showGrid)}
                                         className={`px-2 py-1 rounded-md text-[9px] font-black uppercase tracking-wide transition-all border flex items-center gap-1 ${showGrid ? 'bg-anilist-blue text-white border-anilist-blue' : 'bg-gray-50 dark:bg-black/20 text-gray-500 border-gray-200 dark:border-gray-700 hover:text-anilist-blue'}`}
                                     >
-                                        <GridIcon /> Grid
+                                        <GridIcon /> {t('grid')}
                                     </button>
                                 </div>
                                 <div className="space-y-2 mb-6">
@@ -883,12 +883,12 @@ const Wrapped = () => {
                             ) : (
                                 <>
                                 <div className="flex justify-between items-center mb-3">
-                                    <label className="block text-[10px] font-black text-gray-400 uppercase tracking-widest">Toolbox</label>
+                                    <label className="block text-[10px] font-black text-gray-400 uppercase tracking-widest">{t('toolbox')}</label>
                                     <button 
                                         onClick={() => setShowGrid(!showGrid)}
                                         className={`px-2 py-1 rounded-md text-[9px] font-black uppercase tracking-wide transition-all border flex items-center gap-1 ${showGrid ? 'bg-anilist-blue text-white border-anilist-blue' : 'bg-gray-50 dark:bg-black/20 text-gray-500 border-gray-200 dark:border-gray-700 hover:text-anilist-blue'}`}
                                     >
-                                        <GridIcon /> Grid
+                                        <GridIcon /> {t('grid')}
                                     </button>
                                 </div>
                                 <p className="text-[10px] text-gray-400 mb-3">Click to add cards to grid. Drag cards to move. Corner to resize.</p>
@@ -905,7 +905,7 @@ const Wrapped = () => {
                             {/* SHARED CARD SETTINGS PANEL */}
                             {activeCardId && (
                                 <div className="pt-4 border-t border-gray-100 dark:border-gray-800 animate-fade-in">
-                                    <label className="block text-[10px] font-black text-anilist-blue uppercase tracking-widest mb-3">Card Settings</label>
+                                    <label className="block text-[10px] font-black text-anilist-blue uppercase tracking-widest mb-3">{t('cardSettings')}</label>
                                     {(() => {
                                         const activeItem = mode === 'standard' 
                                             ? cards.find(c => c.id === activeCardId) 
@@ -934,7 +934,7 @@ const Wrapped = () => {
                                                 
                                                 {isChart && (
                                                     <div>
-                                                        <label className="text-[9px] font-bold text-gray-400 uppercase">Chart Style</label>
+                                                        <label className="text-[9px] font-bold text-gray-400 uppercase">{t('chartStyle')}</label>
                                                         <Dropdown 
                                                             options={[
                                                                 { label: 'Bar', value: 'bar' },
@@ -952,7 +952,7 @@ const Wrapped = () => {
                                                 )}
 
                                                 <div>
-                                                    <label className="text-[9px] font-bold text-gray-400 uppercase">Opacity</label>
+                                                    <label className="text-[9px] font-bold text-gray-400 uppercase">{t('opacity')}</label>
                                                     <input 
                                                         type="range" min="0" max="1" step="0.1" 
                                                         value={activeItem.settings?.opacity ?? 1} 
@@ -965,7 +965,7 @@ const Wrapped = () => {
                                                     <ColorPicker label="Text" color={activeItem.settings?.textColor || ''} onChange={c => updateCardSetting(activeCardId, 'textColor', c)} />
                                                 </div>
                                                 {mode === 'custom' && (
-                                                    <button onClick={() => removeCustomCard(activeCardId)} className="w-full mt-2 bg-red-50 text-red-500 py-2 rounded-lg text-xs font-bold hover:bg-red-500 hover:text-white transition-all">Remove Card</button>
+                                                    <button onClick={() => removeCustomCard(activeCardId)} className="w-full mt-2 bg-red-50 text-red-500 py-2 rounded-lg text-xs font-bold hover:bg-red-500 hover:text-white transition-all">{t('removeCard')}</button>
                                                 )}
                                             </div>
                                         );
@@ -1123,7 +1123,7 @@ const Wrapped = () => {
 
                                 {/* Footer */}
                                 <div className="mt-8 text-center opacity-30 text-[10px] font-black uppercase tracking-[0.3em] relative z-10 absolute bottom-4 w-full left-0">
-                                    Generated by Profile Pulse
+                                    {t('generatedBy')}
                                 </div>
                             </div>
                         </div>
