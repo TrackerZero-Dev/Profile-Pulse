@@ -436,17 +436,43 @@ const Pulse = () => {
     const key = localStorage.getItem('pulse_access_key') || pulseData.access_key;
     if (!key) return;
     setSaveStatus('saving');
+    
+    // Use raw fetch to pass custom headers for RLS/Middleware check which Supabase JS client doesn't support easily in update()
     try {
-      const { error } = await supabase.from('pulses').update({
+      const updateData = {
         color: rightColor, right_color: rightColor, left_color: leftColor, left_text_color: leftTextColor, right_text_color: rightTextColor,
         min_digits: minDigits, style: localStyle, label: localLabel, display_metric: localMetric, animation_type: localAnim, cycle_interval: cycleInterval,
         left_font_family: leftStyle.fontFamily, left_is_bold: leftStyle.isBold, left_is_italic: leftStyle.isItalic, left_is_underline: leftStyle.isUnderline, left_is_strikethrough: leftStyle.isStrikethrough,
         right_font_family: rightStyle.fontFamily, right_is_bold: rightStyle.isBold, right_is_italic: rightStyle.isItalic, right_is_underline: rightStyle.isUnderline, right_is_strikethrough: rightStyle.isStrikethrough,
         render_left: renderLeft, render_right: renderRight, left_icon_start: iconLS || null, left_icon_end: iconLE || null, right_icon_start: iconRS || null, right_icon_end: iconRE || null,
-      }, { headers: { 'x-pulse-access-key': key } }).eq('username', pulseData.user_id);
-      if (error) throw error;
-      setSaveStatus('saved'); showToast(t('saveSettings') + ' - Success', 'success'); setTimeout(() => setSaveStatus('idle'), 2000);
-    } catch (e) { setSaveStatus('error'); showToast('Error saving - Check permissions', 'error'); }
+      };
+
+      // Access internal config from supabase client
+      const sbUrl = (supabase as any).supabaseUrl;
+      const sbKey = (supabase as any).supabaseKey;
+
+      const response = await fetch(`${sbUrl}/rest/v1/pulses?username=eq.${encodeURIComponent(pulseData.user_id)}`, {
+          method: 'PATCH',
+          headers: {
+              'apikey': sbKey,
+              'Authorization': `Bearer ${sbKey}`,
+              'Content-Type': 'application/json',
+              'x-pulse-access-key': key,
+              'Prefer': 'return=minimal'
+          },
+          body: JSON.stringify(updateData)
+      });
+
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      
+      setSaveStatus('saved'); 
+      showToast(t('saveSettings') + ' - Success', 'success'); 
+      setTimeout(() => setSaveStatus('idle'), 2000);
+    } catch (e) { 
+      console.error(e);
+      setSaveStatus('error'); 
+      showToast('Error saving - Check permissions', 'error'); 
+    }
   };
 
   const applyTheme = (t: typeof PRESET_THEMES[0]) => {

@@ -3,7 +3,7 @@ import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { useApp } from '../context/AppContext';
 import { fetchUserMediaList, fetchAnilistUser } from '../services/anilist';
 import { processStats, WrappedStats } from '../services/wrappedStats';
-import { toPng } from 'https://esm.sh/html-to-image@1.11.11';
+import { toPng } from 'html-to-image';
 import { CheckIcon, TrashIcon, SettingsIcon } from '../components/Icons';
 import ColorPicker from '../components/ColorPicker';
 import Dropdown from '../components/Dropdown';
@@ -621,7 +621,7 @@ const Wrapped = () => {
             // Find first empty spot logic omitted for simplicity, just appending
             const newLayout = [...prev, { 
                 id, type, x: 0, y: 0, w, h, 
-                settings: { variant: 'default', opacity: 1 } 
+                settings: { variant: 'default' as const, opacity: 1 } 
             }];
             return newLayout;
         });

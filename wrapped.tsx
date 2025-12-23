@@ -6,6 +6,7 @@ import Layout from './components/Layout';
 import Wrapped from './views/Wrapped';
 import Privacy from './views/Privacy';
 import Terms from './views/Terms';
+import './index.css';
 
 const AppContent = () => {
   return (

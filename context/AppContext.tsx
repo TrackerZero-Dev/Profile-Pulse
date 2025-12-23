@@ -12,7 +12,7 @@ interface Toast {
   type: 'success' | 'error' | 'info';
 }
 
-type Page = 'home' | 'pulse' | 'privacy' | 'terms' | 'settings' | 'markdown';
+type Page = 'home' | 'pulse' | 'privacy' | 'terms' | 'settings' | 'markdown' | 'wrapped';
 
 interface AppContextType {
   theme: 'light' | 'dark';
@@ -44,6 +44,7 @@ export const AppProvider = ({ children }: { children?: ReactNode }) => {
       if (path === '/terms') return 'terms';
       if (path === '/settings') return 'settings';
       if (path === '/markdown') return 'markdown';
+      if (path === '/wrapped') return 'wrapped';
       return 'home';
   });
   const [currentUser, setCurrentUser] = useState<AnilistUser | null>(null);

@@ -68,131 +68,22 @@
       }
     </script>
 
-    <!-- Tailwind CSS -->
-    <script src="https://cdn.tailwindcss.com"></script>
-    <script>
-      tailwind.config = {
-        darkMode: 'class',
-        theme: {
-          extend: {
-            colors: {
-              anilist: {
-                dark: '#0b1622',
-                blue: '#3db4f2',
-                gray: '#151f2e',
-                text: '#bcbedc',
-                highlight: '#2b2d42',
-                'light-bg': '#edf1f5',
-                'light-card': '#ffffff',
-                'light-text': '#5c728a'
-              }
-            },
-            fontFamily: {
-              sans: ['Overpass', 'ui-sans-serif', 'system-ui', '-apple-system', 'BlinkMacSystemFont', 'Segoe UI', 'Roboto', 'Helvetica Neue', 'Arial', 'sans-serif'],
-            },
-            animation: {
-              'fade-in': 'fadeIn 0.5s cubic-bezier(0.4, 0, 0.2, 1) forwards',
-              'fade-in-up': 'fadeInUp 0.6s cubic-bezier(0.34, 1.56, 0.64, 1) forwards',
-              'scale-in': 'scaleIn 0.4s cubic-bezier(0.34, 1.56, 0.64, 1) forwards',
-              'pulse-soft': 'pulseSoft 3s ease-in-out infinite',
-              'bounce-slow': 'bounceSlow 3s ease-in-out infinite',
-            },
-            keyframes: {
-              fadeIn: {
-                '0%': { opacity: '0' },
-                '100%': { opacity: '1' },
-              },
-              fadeInUp: {
-                '0%': { opacity: '0', transform: 'translateY(20px)' },
-                '100%': { opacity: '1', transform: 'translateY(0)' },
-              },
-              scaleIn: {
-                '0%': { opacity: '0', transform: 'scale(0.95)' },
-                '100%': { opacity: '1', transform: 'scale(1)' },
-              },
-              pulseSoft: {
-                '0%, 100%': { opacity: '1', transform: 'scale(1)' },
-                '50%': { opacity: '0.9', transform: 'scale(0.98)' },
-              },
-              bounceSlow: {
-                '0%, 100%': { transform: 'translateY(0)' },
-                '50%': { transform: 'translateY(-5px)' },
-              }
-            }
-          }
-        }
-      }
-    </script>
     <!-- Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;700;800&display=swap" rel="stylesheet">
     <link href="https://fonts.googleapis.com/css2?family=Bangers&family=Chewy&family=Cinzel:wght@400;700&family=Creepster&family=Dancing+Script:wght@400;700&family=Lobster&family=Orbitron:wght@400;700&family=Rye&family=VT323&family=Press+Start+2P&display=swap" rel="stylesheet">
     
-    <style>
-      body { font-family: 'Overpass', sans-serif; overflow-x: hidden; }
-      
-      .pulse-bg {
-        background-image: radial-gradient(circle at 2px 2px, rgba(61, 180, 242, 0.05) 1px, transparent 0);
-        background-size: 40px 40px;
-      }
-      
-      @keyframes pulse-heartbeat {
-        0% { transform: scale(1); opacity: 0.1; }
-        15% { transform: scale(1.05); opacity: 0.15; }
-        30% { transform: scale(1); opacity: 0.1; }
-        45% { transform: scale(1.08); opacity: 0.2; }
-        100% { transform: scale(1); opacity: 0.1; }
-      }
-      
-      .heartbeat-svg {
-        animation: pulse-heartbeat 6s cubic-bezier(0.4, 0, 0.2, 1) infinite;
-      }
-
-      .glass {
-        background: rgba(255, 255, 255, 0.7);
-        backdrop-filter: blur(12px);
-        -webkit-backdrop-filter: blur(12px);
-      }
-      .dark .glass {
-        background: rgba(21, 31, 46, 0.7);
-      }
-
-      .no-scrollbar::-webkit-scrollbar {
-        display: none;
-      }
-      .no-scrollbar {
-        -ms-overflow-style: none;
-        scrollbar-width: none;
-      }
-
-      /* Mobile Sticky Header Styles */
-      .sticky-search-active {
-        background: rgba(255, 255, 255, 0.85);
-        backdrop-filter: blur(24px);
-        -webkit-backdrop-filter: blur(24px);
-        box-shadow: 0 4px 30px rgba(0, 0, 0, 0.05);
-        padding-top: 0.75rem;
-        padding-bottom: 0.75rem;
-      }
-      .dark .sticky-search-active {
-        background: rgba(11, 22, 34, 0.85);
-      }
-
-      .animate-delay-100 { animation-delay: 100ms; }
-      .animate-delay-200 { animation-delay: 200ms; }
-      .animate-delay-300 { animation-delay: 300ms; }
-      .animate-delay-500 { animation-delay: 500ms; }
-    </style>
-  <script type="importmap">
+<script type="importmap">
 {
   "imports": {
-    "react-dom/": "https://esm.sh/react-dom@^19.2.3/",
+    "html-to-image": "https://esm.sh/html-to-image@^1.11.13",
     "react/": "https://esm.sh/react@^19.2.3/",
     "react": "https://esm.sh/react@^19.2.3",
-    "@supabase/supabase-js": "https://esm.sh/@supabase/supabase-js@2",
+    "@supabase/supabase-js": "https://esm.sh/@supabase/supabase-js@^2.89.0",
     "vite": "https://esm.sh/vite@^7.3.0",
     "@vitejs/plugin-react": "https://esm.sh/@vitejs/plugin-react@^5.1.2",
+    "react-dom/": "https://esm.sh/react-dom@^19.2.3/",
     "path": "https://esm.sh/path@^0.12.7"
   }
 }

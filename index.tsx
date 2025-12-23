@@ -1,3 +1,4 @@
+
 import React from 'react';
 import { createRoot } from 'react-dom/client';
 import { AppProvider, useApp } from './context/AppContext';
@@ -5,6 +6,7 @@ import Layout from './components/Layout';
 import Home from './views/Home';
 import Privacy from './views/Privacy';
 import Terms from './views/Terms';
+import './index.css';
 
 const AppContent = () => {
   const { currentPage } = useApp();
