@@ -1,3 +1,4 @@
+
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import Modal from './Modal';
 
@@ -190,7 +191,7 @@ const ColorPicker: React.FC<ColorPickerProps> = ({ color, onChange, label, align
       </button>
 
       {isOpen && (
-        <div className={`absolute top-full mt-2 w-56 bg-white dark:bg-anilist-gray border border-gray-200 dark:border-anilist-highlight rounded-2xl shadow-2xl z-[60] overflow-hidden animate-fade-in ${align === 'right' ? 'right-0' : 'left-0'}`}>
+        <div className={`absolute top-full mt-2 w-56 bg-white dark:bg-anilist-gray border border-gray-200 dark:border-anilist-highlight rounded-2xl shadow-2xl z-[9999] overflow-hidden animate-fade-in ${align === 'right' ? 'right-0' : 'left-0'}`}>
           <div className="p-3 max-h-64 overflow-y-auto custom-scrollbar">
             <button
                 onClick={() => { onChange('transparent'); setIsOpen(false); }}

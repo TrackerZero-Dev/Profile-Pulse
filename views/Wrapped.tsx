@@ -49,14 +49,14 @@ const LAYOUT_SPECS = {
     landscape: { rows: 8, label: 'Landscape (3:2)' }
 };
 
-// Card Box Definitions (Height in Rows)
+// Card Box Definitions (Height in Rows) - Updated to Base-4 System
 const CARD_SPECS: Record<string, { fullH: number, halfH: number }> = {
-    header: { fullH: 3, halfH: 3 },
-    persona: { fullH: 2, halfH: 3 },
-    hero: { fullH: 6, halfH: 6 },
+    header: { fullH: 2, halfH: 2 },
+    persona: { fullH: 2, halfH: 2 },
+    hero: { fullH: 4, halfH: 4 },
     top_anime: { fullH: 4, halfH: 4 },
-    genres: { fullH: 5, halfH: 5 },
-    studios: { fullH: 5, halfH: 5 },
+    genres: { fullH: 4, halfH: 4 },
+    studios: { fullH: 4, halfH: 4 },
     score_dist: { fullH: 4, halfH: 4 },
     formats: { fullH: 2, halfH: 2 }
 };
@@ -178,7 +178,7 @@ interface CardSettings {
 interface WrappedCardProps {
     stats: WrappedStats;
     theme: ThemeConfig;
-    width: 'full' | 'half' | 'custom';
+    width: 'full' | 'half' | 'third' | 'quarter' | 'custom';
     data: any;
     settings?: CardSettings;
 }
@@ -284,8 +284,8 @@ const renderers: Record<string, React.FC<WrappedCardProps>> = {
                         type === 'bar' ? (
                             <div key={s.name} className="space-y-1">
                                 <div className="flex justify-between text-xs font-bold" style={{ color: settings?.textColor || theme.text }}>
-                                    <span>{s.name}</span>
-                                    <span>{s.count}</span>
+                                    <span>(s.name)</span>
+                                    <span>(s.count)</span>
                                 </div>
                                 <div className="w-full h-1.5 rounded-full overflow-hidden" style={{ backgroundColor: theme.barBg }}>
                                     <div className="h-full rounded-full" style={{ width: `${(s.count / stats.totalAnime) * 100}%`, backgroundColor: theme.barFill }}></div>
@@ -405,7 +405,7 @@ type CardId = 'header' | 'hero' | 'genres' | 'studios' | 'top_anime' | 'score_di
 interface CardConfig {
     id: CardId;
     visible: boolean;
-    width: 'full' | 'half'; 
+    width: 'full' | 'half' | 'third' | 'quarter'; 
     settings: CardSettings;
 }
 
@@ -418,6 +418,16 @@ interface CustomLayoutItem {
     h: number; // Height in rows
     settings: CardSettings;
 }
+
+const FeatureItem = ({ icon, title, desc }: { icon: string, title: string, desc: string }) => (
+  <div className="flex gap-4 items-start p-4 bg-white/50 dark:bg-anilist-gray/50 rounded-2xl border border-gray-100 dark:border-anilist-highlight">
+      <div className="w-10 h-10 rounded-xl bg-blue-50 dark:bg-blue-900/20 text-anilist-blue flex items-center justify-center text-xl flex-shrink-0">{icon}</div>
+      <div>
+          <h4 className="font-bold text-gray-800 dark:text-white text-sm">{title}</h4>
+          <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">{desc}</p>
+      </div>
+  </div>
+);
 
 const Wrapped = () => {
     const { t, currentUser, showToast } = useApp();
@@ -476,7 +486,6 @@ const Wrapped = () => {
     // Enforce Standard Mode Overflows
     useEffect(() => {
         if (mode !== 'standard') return;
-        // Logic to possibly push overflowing cards could go here, but omitted for simplicity
     }, [mode, aspectRatio]);
 
     // Calculate "Fit to Screen" Scale
@@ -489,14 +498,13 @@ const Wrapped = () => {
         const handleResize = () => {
             if (previewContainerRef.current) {
                 const parentWidth = previewContainerRef.current.clientWidth;
-                // Add padding buffer (48px)
-                const availableWidth = Math.max(300, parentWidth - 48);
+                const availableWidth = Math.max(300, parentWidth - 110);
                 const newScale = Math.min(1, availableWidth / BASE_WIDTH);
                 setScale(newScale);
             }
         };
 
-        handleResize(); // Initial calc
+        handleResize();
         window.addEventListener('resize', handleResize);
         return () => window.removeEventListener('resize', handleResize);
     }, [fitToScreen]);
@@ -516,9 +524,9 @@ const Wrapped = () => {
                 setCustomLayout(savedLayout);
             } else {
                 setCustomLayout([
-                    { id: 'c1', type: 'header', x: 0, y: 0, w: 12, h: 3, settings: { variant: 'default', opacity: 1, alignment: 'left' } },
-                    { id: 'c2', type: 'hero', x: 0, y: 3, w: 6, h: 6, settings: { variant: 'default', opacity: 1, alignment: 'center' } },
-                    { id: 'c3', type: 'genres', x: 6, y: 3, w: 6, h: 5, settings: { variant: 'default', opacity: 1, alignment: 'left' } },
+                    { id: 'c1', type: 'header', x: 0, y: 0, w: 12, h: 3, settings: { variant: 'default' as const, opacity: 1, alignment: 'left' as const } },
+                    { id: 'c2', type: 'hero', x: 0, y: 3, w: 6, h: 6, settings: { variant: 'default' as const, opacity: 1, alignment: 'center' as const } },
+                    { id: 'c3', type: 'genres', x: 6, y: 3, w: 6, h: 5, settings: { variant: 'default' as const, opacity: 1, alignment: 'left' as const } },
                 ]);
             }
 
@@ -674,7 +682,14 @@ const Wrapped = () => {
 
     const toggleWidth = (index: number) => {
         const newCards = [...cards];
-        newCards[index].width = newCards[index].width === 'full' ? 'half' : 'full';
+        const current = newCards[index].width;
+        const sequence: Record<string, 'full' | 'half' | 'third' | 'quarter'> = {
+            'full': 'half',
+            'half': 'third',
+            'third': 'quarter',
+            'quarter': 'full'
+        };
+        newCards[index].width = sequence[current] || 'full';
         setCards(newCards);
     };
 
@@ -688,7 +703,7 @@ const Wrapped = () => {
         setCustomLayout(prev => {
             const newLayout = [...prev, { 
                 id, type, x: 0, y: 0, w, h, 
-                settings: { variant: 'default' as const, opacity: 1, alignment: 'left' } 
+                settings: { variant: 'default' as const, opacity: 1, alignment: 'left' as const } 
             }];
             return newLayout;
         });
@@ -771,8 +786,14 @@ const Wrapped = () => {
 
     const activeTheme = themeKey === 'custom' ? customTheme : DEFAULT_THEMES[themeKey];
 
-    const getGridClass = (width: 'full' | 'half') => {
-        return width === 'full' ? 'col-span-12' : 'col-span-6';
+    const getGridClass = (width: 'full' | 'half' | 'third' | 'quarter') => {
+        switch(width) {
+            case 'full': return 'col-span-12';
+            case 'half': return 'col-span-6';
+            case 'third': return 'col-span-4';
+            case 'quarter': return 'col-span-3';
+            default: return 'col-span-12';
+        }
     };
 
     const currentLayoutSpec = LAYOUT_SPECS[aspectRatio];
@@ -785,11 +806,19 @@ const Wrapped = () => {
 
     return (
         <div className="min-h-[calc(100vh-73px)] w-full bg-gray-50 dark:bg-[#0b1622] flex flex-col py-8 px-4 transition-colors">
-            {/* Header Area ... */}
-            <div className="w-full max-w-7xl mx-auto mb-8 flex flex-col items-center">
-                <div className="text-center mb-8">
-                    <h1 className="text-5xl font-black text-gray-800 dark:text-white tracking-tighter uppercase mb-2">{t('wrappedHero')}</h1>
-                    <p className="text-gray-500 dark:text-gray-400 font-medium">{t('wrappedSub')}</p>
+            {/* Header Area */}
+            <div className={`w-full max-w-7xl mx-auto flex flex-col items-center transition-all duration-700 ${stats ? 'mb-8' : 'mb-20 mt-12 md:mt-24'}`}>
+                <div className={`text-center transition-all duration-700 ${stats ? 'mb-6 scale-90' : 'mb-12 scale-100'}`}>
+                    <div className={`${stats ? 'hidden' : 'inline-flex'} items-center gap-2 bg-blue-50 dark:bg-blue-900/20 px-3 py-1 rounded-full text-[10px] font-black text-anilist-blue uppercase tracking-widest mb-6 border border-blue-100 dark:border-blue-900/50 shadow-sm animate-pulse-soft`}>
+                        <span className="w-1.5 h-1.5 rounded-full bg-anilist-blue"></span>
+                        {t('wrappedDesc').split(' ')[0]} Infographics
+                    </div>
+                    <h1 className={`${stats ? 'text-4xl' : 'text-5xl md:text-7xl'} font-black text-gray-800 dark:text-white tracking-tighter uppercase mb-3 leading-none transition-all`}>
+                        {t('wrappedHero').split(' ')[0]} <span className="text-anilist-blue">{t('wrappedHero').split(' ').slice(1).join(' ')}</span>
+                    </h1>
+                    <p className={`${stats ? 'text-sm' : 'text-lg'} text-gray-500 dark:text-gray-400 font-medium max-w-lg mx-auto`}>
+                        {t('wrappedSub')}
+                    </p>
                 </div>
 
                 <div className="relative w-full max-w-3xl" ref={dropdownRef}>
@@ -859,6 +888,32 @@ const Wrapped = () => {
                         </button>
                     </div>
                 </div>
+
+                {/* Detailed Description Block - Disappears on stats */}
+                {!stats && !loading && (
+                    <div className="mt-20 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 w-full max-w-6xl animate-fade-in-up">
+                        <FeatureItem 
+                            icon="📊" 
+                            title="Deep Insights" 
+                            desc="Visualize genre spread, top studios, scoring patterns, and watch-time milestones." 
+                        />
+                        <FeatureItem 
+                            icon="📐" 
+                            title="Bento Layouts" 
+                            desc="Choose between a clean standard grid or a modular custom Bento grid with drag & drop." 
+                        />
+                        <FeatureItem 
+                            icon="🎨" 
+                            title="Theme Creator" 
+                            desc="Select from 12+ premium presets or create your own custom theme with advanced color control." 
+                        />
+                        <FeatureItem 
+                            icon="🖼️" 
+                            title="HQ Export" 
+                            desc="Download your summary as a high-resolution PNG perfect for social media or your profile bio." 
+                        />
+                    </div>
+                )}
             </div>
 
             {stats && (
@@ -989,8 +1044,8 @@ const Wrapped = () => {
                                                 {card.id.replace('_', ' ')}
                                             </span>
                                             <div className="flex gap-1 items-center">
-                                                <button onClick={() => toggleWidth(idx)} className="text-[9px] font-black uppercase text-gray-400 hover:text-anilist-blue bg-white dark:bg-gray-800 rounded px-2 py-1 border border-gray-100 dark:border-gray-700 w-10 text-center" title="Toggle Width">
-                                                    {card.width === 'full' ? 'FULL' : 'HALF'}
+                                                <button onClick={() => toggleWidth(idx)} className="text-[9px] font-black uppercase text-gray-400 hover:text-anilist-blue bg-white dark:bg-gray-800 rounded px-2 py-1 border border-gray-100 dark:border-gray-700 w-12 text-center" title="Toggle Width">
+                                                    {card.width.toUpperCase()}
                                                 </button>
                                                 <div className="flex flex-col gap-0.5">
                                                     <MoveButton onClick={() => moveCard(idx, 'up')} dir="up" disabled={idx === 0} />
@@ -1098,8 +1153,8 @@ const Wrapped = () => {
                                                     />
                                                 </div>
                                                 <div className="grid grid-cols-2 gap-2">
-                                                    <ColorPicker label="Card BG" color={activeItem.settings?.bgColor || ''} onChange={c => updateCardSetting(activeCardId, 'bgColor', c)} />
-                                                    <ColorPicker label="Text" color={activeItem.settings?.textColor || ''} onChange={c => updateCardSetting(activeCardId, 'textColor', c)} />
+                                                    <ColorPicker label="Card BG" color={activeItem.settings?.bgColor || activeTheme.cardBg} onChange={c => updateCardSetting(activeCardId, 'bgColor', c)} />
+                                                    <ColorPicker label="Text" color={activeItem.settings?.textColor || activeTheme.text} onChange={c => updateCardSetting(activeCardId, 'textColor', c)} />
                                                 </div>
                                                 {mode === 'custom' && (
                                                     <button onClick={() => removeCustomCard(activeCardId)} className="w-full mt-2 bg-red-50 text-red-500 py-2 rounded-lg text-xs font-bold hover:bg-red-500 hover:text-white transition-all">{t('removeCard')}</button>
@@ -1114,11 +1169,11 @@ const Wrapped = () => {
 
                     {/* RIGHT COLUMN (Preview 1st on Mobile, 2nd on PC) */}
                     <div className="order-1 lg:order-2 lg:col-span-8 xl:col-span-9 overflow-x-auto pb-4 custom-scrollbar" ref={previewContainerRef}>
-                        <div className="w-max mx-auto px-4">
+                        <div className={`${fitToScreen ? 'w-full flex justify-center' : 'w-max'} mx-auto px-4`}>
                             <div 
                                 className="bg-gray-200 dark:bg-black/20 p-8 rounded-[3rem] border border-gray-300 dark:border-white/5 transition-all duration-300"
                                 style={{
-                                    width: fitToScreen ? '100%' : 'auto',
+                                    width: fitToScreen ? 'auto' : 'auto',
                                     transform: fitToScreen ? 'none' : undefined,
                                     height: fitToScreen ? (totalHeight * scale) + 64 : 'auto' 
                                 }}
@@ -1137,7 +1192,9 @@ const Wrapped = () => {
                                         padding: `${PADDING}px`,
                                         boxSizing: 'border-box',
                                         transform: fitToScreen ? `scale(${scale})` : 'none',
-                                        transformOrigin: 'top left'
+                                        transformOrigin: 'top left',
+                                        marginBottom: fitToScreen ? `-${totalHeight * (1 - scale)}px` : 0,
+                                        marginRight: fitToScreen ? `-${BASE_WIDTH * (1 - scale)}px` : 0
                                     }}
                                 >
                                     {/* Background Pattern */}
@@ -1168,7 +1225,7 @@ const Wrapped = () => {
                                                             <Component 
                                                                 stats={stats} 
                                                                 theme={activeTheme} 
-                                                                width={card.width} 
+                                                                width={card.width === 'full' || card.width === 'half' ? card.width : 'custom'} 
                                                                 data={{ username, year, showUser }} 
                                                                 settings={card.settings}
                                                             />
