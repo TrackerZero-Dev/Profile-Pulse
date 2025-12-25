@@ -6,7 +6,7 @@ const Footer = () => {
   const { t } = useApp();
   
   return (
-    <footer className="p-8 text-center border-t border-gray-200 dark:border-anilist-highlight/30 mt-12 bg-white/30 dark:bg-anilist-dark/30 backdrop-blur-md">
+    <footer className="p-8 text-center border-t border-gray-200 dark:border-anilist-highlight/30 mt-12 bg-white/30 dark:bg-anilist-dark/30 backdrop-blur-md relative z-10">
       <div className="max-w-6xl mx-auto flex flex-col md:flex-row items-center justify-between gap-6">
         <p className="text-gray-500 dark:text-gray-600 text-xs font-medium">
           &copy; 2025 {t('developedBy')} <a href="https://anilist.co/user/7473299" target="_blank" className="font-bold hover:text-anilist-blue transition-colors">TrackerZero</a>. {t('notAffiliated')}

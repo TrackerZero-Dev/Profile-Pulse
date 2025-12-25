@@ -4,7 +4,7 @@ import { useApp } from '../context/AppContext';
 import { fetchUserMediaList, fetchAnilistUser, searchAnilistUsers, AnilistSearchResult } from '../services/anilist';
 import { processStats, WrappedStats } from '../services/wrappedStats';
 import { toPng } from 'html-to-image';
-import { CheckIcon, TrashIcon, SettingsIcon, CloseIcon } from '../components/Icons';
+import { CheckIcon, TrashIcon, SettingsIcon, CloseIcon, CopyIcon } from '../components/Icons';
 import ColorPicker from '../components/ColorPicker';
 import Dropdown from '../components/Dropdown';
 import { dbService } from '../services/db';
@@ -36,20 +36,18 @@ const DEFAULT_THEMES: Record<string, ThemeConfig> = {
     lavender: { label: 'Lavender', bg: '#f3e8ff', text: '#581c87', accent: '#9333ea', cardBg: '#ffffff', barBg: '#f3e8ff', barFill: '#c084fc', border: '#e9d5ff' }
 };
 
-// --- CONSTANTS ---
 const BASE_WIDTH = 1080;
-const PADDING = 25; // Safe zone
-const GRID_WIDTH = BASE_WIDTH - (PADDING * 2); // 1030px available for content
+const PADDING = 30;
+const GRID_WIDTH = BASE_WIDTH - (PADDING * 2);
 const GRID_COLS = 12;
-const UNIT_SIZE = GRID_WIDTH / GRID_COLS; // ~85.83px
+const UNIT_SIZE = GRID_WIDTH / GRID_COLS;
 
 const LAYOUT_SPECS = {
-    portrait: { rows: 20, label: 'Portrait (3:5)' },
+    portrait: { rows: 18, label: 'Portrait (3:5)' },
     square: { rows: 12, label: 'Square (1:1)' },
-    landscape: { rows: 8, label: 'Landscape (3:2)' }
+    landscape: { rows: 9, label: 'Landscape (3:2)' }
 };
 
-// Card Box Definitions (Height in Rows) - Updated to Base-4 System
 const CARD_SPECS: Record<string, { fullH: number, halfH: number }> = {
     header: { fullH: 2, halfH: 2 },
     persona: { fullH: 2, halfH: 2 },
@@ -58,113 +56,14 @@ const CARD_SPECS: Record<string, { fullH: number, halfH: number }> = {
     genres: { fullH: 4, halfH: 4 },
     studios: { fullH: 4, halfH: 4 },
     score_dist: { fullH: 4, halfH: 4 },
-    formats: { fullH: 2, halfH: 2 }
+    formats: { fullH: 3, halfH: 3 }
 };
 
 // --- Icons ---
 const DragHandleIcon = () => <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="cursor-move"><circle cx="9" cy="12" r="1"/><circle cx="9" cy="5" r="1"/><circle cx="9" cy="19" r="1"/><circle cx="15" cy="12" r="1"/><circle cx="15" cy="5" r="1"/><circle cx="15" cy="19" r="1"/></svg>;
 const ResizeHandleIcon = () => <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" className="cursor-se-resize opacity-50"><line x1="22" y1="2" x2="2" y2="22"></line><line x1="22" y1="12" x2="12" y2="22"></line></svg>;
-const ScaleIcon = () => <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className="cursor-sw-resize opacity-50"><line x1="14" y1="2" x2="2" y2="14"></line><line x1="2" y1="22" x2="22" y2="2"></line><line x1="2" y1="14" x2="2" y2="22"></line><line x1="2" y1="22" x2="10" y2="22"></line></svg>;
-const MoveUpIcon = () => <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="18 15 12 9 6 15"></polyline></svg>;
-const MoveDownIcon = () => <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>;
-const GridIcon = () => <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect><line x1="3" y1="9" x2="21" y2="9"></line><line x1="3" y1="15" x2="21" y2="15"></line><line x1="9" y1="3" x2="9" y2="21"></line><line x1="15" y1="3" x2="15" y2="21"></line></svg>;
-const FitScreenIcon = () => <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"></path></svg>;
-const AlignLeftIcon = () => <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="17" y1="10" x2="3" y2="10"></line><line x1="21" y1="6" x2="3" y2="6"></line><line x1="21" y1="14" x2="3" y2="14"></line><line x1="17" y1="18" x2="3" y2="18"></line></svg>;
-const AlignCenterIcon = () => <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="21" y1="10" x2="3" y2="10"></line><line x1="21" y1="6" x2="3" y2="6"></line><line x1="21" y1="14" x2="3" y2="14"></line><line x1="21" y1="18" x2="3" y2="18"></line></svg>; 
-const AlignRightIcon = () => <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="21" y1="10" x2="7" y2="10"></line><line x1="21" y1="6" x2="3" y2="6"></line><line x1="21" y1="14" x2="3" y2="14"></line><line x1="21" y1="18" x2="7" y2="18"></line></svg>;
 
-const MoveButton = ({ onClick, dir, disabled }: { onClick: () => void, dir: 'up' | 'down', disabled: boolean }) => (
-    <button 
-        onClick={onClick} 
-        disabled={disabled}
-        className={`w-10 h-3 flex items-center justify-center rounded border border-gray-100 dark:border-gray-700 bg-white dark:bg-gray-800 transition-all ${disabled ? 'opacity-20 cursor-not-allowed' : 'hover:bg-anilist-blue hover:text-white hover:border-anilist-blue text-gray-400'}`}
-    >
-        {dir === 'up' ? <MoveUpIcon /> : <MoveDownIcon />}
-    </button>
-);
-
-// --- Helper Components for Charts ---
-
-const PieChart = ({ data, theme, hollow = false }: { data: { value: number, label: string }[], theme: ThemeConfig, hollow?: boolean }) => {
-    const total = data.reduce((sum, d) => sum + d.value, 0);
-    let currentAngle = 0;
-    const getOp = (i: number) => 1 - (i * 0.15);
-
-    return (
-        <div className="relative w-full h-40 mx-auto flex items-center justify-center">
-            <svg viewBox="0 0 120 120" className="w-full h-full overflow-visible">
-                {data.map((d, i) => {
-                    if (d.value === 0) return null;
-                    const percentage = d.value / total;
-                    const angle = percentage * 360;
-                    
-                    const x1 = 60 + 50 * Math.cos(Math.PI * currentAngle / 180);
-                    const y1 = 60 + 50 * Math.sin(Math.PI * currentAngle / 180);
-                    const x2 = 60 + 50 * Math.cos(Math.PI * (currentAngle + angle) / 180);
-                    const y2 = 60 + 50 * Math.sin(Math.PI * (currentAngle + angle) / 180);
-                    
-                    const largeArc = angle > 180 ? 1 : 0;
-                    const pathData = `M 60 60 L ${x1} ${y1} A 50 50 0 ${largeArc} 1 ${x2} ${y2} Z`;
-                    
-                    const midAngle = currentAngle + angle / 2;
-                    const rad = Math.PI * midAngle / 180;
-                    const textRadius = hollow ? 42 : 32; 
-                    const tx = 60 + textRadius * Math.cos(rad);
-                    const ty = 60 + textRadius * Math.sin(rad);
-                    
-                    let rotate = midAngle;
-                    if (rotate > 90 && rotate < 270) rotate -= 180;
-
-                    const el = (
-                        <g key={d.label}>
-                            <path d={pathData} fill={theme.accent} fillOpacity={getOp(i)} stroke={theme.cardBg} strokeWidth="1" />
-                            {percentage > 0.05 && (
-                                <text 
-                                    x={tx} 
-                                    y={ty} 
-                                    fill={theme.text} 
-                                    fontSize="4" 
-                                    fontWeight="bold" 
-                                    textAnchor="middle" 
-                                    dominantBaseline="middle"
-                                    transform={`rotate(${rotate}, ${tx}, ${ty})`}
-                                    style={{ textShadow: `0 0 2px ${theme.cardBg}` }}
-                                >
-                                    {d.label.slice(0, 10)}
-                                </text>
-                            )}
-                        </g>
-                    );
-                    currentAngle += angle;
-                    return el;
-                })}
-                {hollow && <circle cx="60" cy="60" r="30" fill={theme.cardBg} />}
-            </svg>
-        </div>
-    );
-};
-
-const LineChart = ({ data, theme }: { data: number[], theme: ThemeConfig }) => {
-    const max = Math.max(...data, 1);
-    const points = data.map((d, i) => {
-        const x = (i / (data.length - 1)) * 100;
-        const y = 100 - ((d / max) * 100);
-        return `${x},${y}`;
-    }).join(' ');
-
-    return (
-        <svg viewBox="0 0 100 100" className="w-full h-full overflow-visible" preserveAspectRatio="none">
-            <polyline fill="none" stroke={theme.accent} strokeWidth="2" points={points} vectorEffect="non-scaling-stroke" />
-            {data.map((d, i) => {
-                 const x = (i / (data.length - 1)) * 100;
-                 const y = 100 - ((d / max) * 100);
-                 return <circle key={i} cx={x} cy={y} r="3" fill={theme.cardBg} stroke={theme.accent} strokeWidth="1" />
-            })}
-        </svg>
-    );
-};
-
-// --- Renderers ---
+// --- Helper Interfaces ---
 
 interface CardSettings {
     variant: 'default' | 'poster' | 'minimal' | 'stat';
@@ -173,6 +72,17 @@ interface CardSettings {
     bgColor?: string;
     textColor?: string;
     alignment?: 'left' | 'center' | 'right';
+}
+
+// Added missing interface fix
+interface CustomLayoutItem {
+    id: string;
+    type: 'header' | 'persona' | 'hero' | 'top_anime' | 'genres' | 'studios' | 'score_dist' | 'formats';
+    x: number;
+    y: number;
+    w: number;
+    h: number;
+    settings: CardSettings;
 }
 
 interface WrappedCardProps {
@@ -190,244 +100,129 @@ const getFlexAlign = (align?: string) => {
 };
 
 const renderers: Record<string, React.FC<WrappedCardProps>> = {
-    header: ({ data, theme, width, settings }) => (
-        <div className={`flex flex-col justify-center ${getFlexAlign(settings?.alignment || (width === 'half' ? 'center' : 'left'))} p-6 h-full w-full`} style={{ color: settings?.textColor || theme.text }}>
-            <h2 className="text-4xl font-black uppercase tracking-tighter leading-none mb-2">
+    header: ({ data, theme, settings }) => (
+        <div className={`flex flex-col justify-center ${getFlexAlign(settings?.alignment || 'left')} p-6 h-full w-full`} style={{ color: settings?.textColor || theme.text }}>
+            <h2 className="text-5xl font-black uppercase tracking-tighter leading-[0.85] mb-2 animate-fade-in-up">
                 {data.year === 'all' ? 'All Time' : data.year}
                 <br/>
                 <span style={{ color: theme.accent }}>Wrapped</span>
             </h2>
-            {data.showUser && <p className="text-lg font-bold opacity-60">@{data.username}</p>}
+            {data.showUser && <p className="text-xl font-black opacity-40 italic tracking-tight">@{data.username}</p>}
         </div>
     ),
-    persona: ({ stats, theme, width, settings }) => (
-        <div className={`flex flex-col justify-center ${getFlexAlign(settings?.alignment || (width === 'half' ? 'center' : 'right'))} p-6 h-full w-full`}>
-            <div className="text-[10px] font-black uppercase tracking-widest opacity-50 mb-2" style={{ color: settings?.textColor || theme.text }}>Profile Pulse</div>
-            <div className="text-sm font-bold px-4 py-2 rounded-xl inline-block shadow-sm border border-black/5" style={{ backgroundColor: theme.barBg, color: theme.accent }}>
+    persona: ({ stats, theme, settings }) => (
+        <div className={`flex flex-col justify-center ${getFlexAlign(settings?.alignment || 'right')} p-6 h-full w-full`}>
+            <div className="text-[10px] font-black uppercase tracking-[0.3em] opacity-40 mb-3" style={{ color: settings?.textColor || theme.text }}>User Persona</div>
+            <div className="text-lg font-black px-6 py-2.5 rounded-2xl inline-block shadow-lg border border-white/10 animate-scale-in" style={{ backgroundColor: theme.barBg, color: theme.accent }}>
                 {stats.personaTitle}
             </div>
         </div>
     ),
     hero: ({ stats, theme, settings }) => (
-        <div className={`rounded-3xl p-6 border flex flex-col justify-center ${getFlexAlign(settings?.alignment || 'center')} h-full w-full shadow-sm relative overflow-hidden`} style={{ backgroundColor: settings?.bgColor || theme.cardBg, borderColor: theme.border }}>
-            {settings?.variant === 'poster' && stats.topAnime && (
-                <>
-                    <img src={stats.topAnime.media.bannerImage || stats.topAnime.media.coverImage.large} className="absolute inset-0 w-full h-full object-cover opacity-20 blur-sm" alt="" crossOrigin="anonymous"/>
-                    <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent"></div>
-                </>
-            )}
-            <div className={`relative z-10 ${settings?.variant === 'poster' ? 'text-white' : ''} w-full`}>
-                <div className="text-7xl font-black tracking-tighter mb-2" style={{ color: settings?.variant === 'poster' ? 'white' : theme.accent }}>{stats.totalDays}</div>
-                <div className="text-xs font-bold uppercase tracking-widest opacity-60" style={{ color: settings?.variant === 'poster' ? 'rgba(255,255,255,0.7)' : (settings?.textColor || theme.text) }}>Days Watched</div>
-                <div className={`flex gap-8 mt-6 w-full ${settings?.alignment === 'left' ? 'justify-start' : settings?.alignment === 'right' ? 'justify-end' : 'justify-center'}`}>
-                    <div className={settings?.alignment === 'left' ? 'text-left' : settings?.alignment === 'right' ? 'text-right' : 'text-center'}>
-                        <div className="text-2xl font-bold" style={{ color: settings?.variant === 'poster' ? 'white' : (settings?.textColor || theme.text) }}>{stats.totalAnime}</div>
-                        <div className="text-[10px] uppercase opacity-50 font-bold tracking-wider" style={{ color: settings?.variant === 'poster' ? 'rgba(255,255,255,0.7)' : (settings?.textColor || theme.text) }}>Anime</div>
-                    </div>
-                    <div className="w-px opacity-10" style={{ backgroundColor: theme.text }}></div>
-                    <div className={settings?.alignment === 'left' ? 'text-left' : settings?.alignment === 'right' ? 'text-right' : 'text-center'}>
-                        <div className="text-2xl font-bold" style={{ color: settings?.variant === 'poster' ? 'white' : (settings?.textColor || theme.text) }}>{stats.totalEpisodes}</div>
-                        <div className="text-[10px] uppercase opacity-50 font-bold tracking-wider" style={{ color: settings?.variant === 'poster' ? 'rgba(255,255,255,0.7)' : (settings?.textColor || theme.text) }}>Episodes</div>
-                    </div>
+        <div className={`rounded-[3rem] p-8 border flex flex-col justify-center ${getFlexAlign(settings?.alignment || 'center')} h-full w-full shadow-2xl relative overflow-hidden transition-all`} style={{ backgroundColor: settings?.bgColor || theme.cardBg, borderColor: theme.border }}>
+            <div className="text-8xl font-black tracking-tighter mb-1 animate-scale-in" style={{ color: theme.accent }}>{stats.totalDays}</div>
+            <div className="text-sm font-black uppercase tracking-[0.2em] opacity-50 mb-8" style={{ color: settings?.textColor || theme.text }}>Days of Anime</div>
+            <div className="flex gap-10">
+                <div>
+                    <div className="text-3xl font-black" style={{ color: settings?.textColor || theme.text }}>{stats.totalAnime}</div>
+                    <div className="text-[9px] uppercase font-black opacity-40 tracking-widest">Series</div>
+                </div>
+                <div className="w-px opacity-10 bg-current"></div>
+                <div>
+                    <div className="text-3xl font-black" style={{ color: settings?.textColor || theme.text }}>{stats.totalEpisodes}</div>
+                    <div className="text-[9px] uppercase font-black opacity-40 tracking-widest">Episodes</div>
                 </div>
             </div>
         </div>
     ),
-    genres: ({ stats, theme, settings }) => {
-        const type = settings?.chartType || 'bar';
-        return (
-            <div className={`rounded-3xl p-6 border flex flex-col justify-center h-full w-full shadow-sm`} style={{ backgroundColor: settings?.bgColor || theme.cardBg, borderColor: theme.border }}>
-                <div className={`text-xs font-black uppercase tracking-widest opacity-50 mb-5 ${settings?.alignment === 'center' ? 'text-center' : settings?.alignment === 'right' ? 'text-right' : 'text-left'}`} style={{ color: settings?.textColor || theme.text }}>Top Genres</div>
-                {(type === 'pie' || type === 'doughnut') ? (
-                    <PieChart 
-                        data={stats.topGenres.slice(0, 5).map(g => ({ label: g.name, value: g.count }))} 
-                        theme={theme} 
-                        hollow={type === 'doughnut'}
-                    />
-                ) : type === 'list' ? (
-                    <div className="space-y-2">
-                        {stats.topGenres.slice(0, 5).map((g, i) => (
-                            <div key={g.name} className="flex justify-between items-center text-xs font-bold" style={{ color: settings?.textColor || theme.text }}>
-                                <span>{i+1}. {g.name}</span>
-                                <span className="opacity-50">{g.count}</span>
-                            </div>
-                        ))}
-                    </div>
-                ) : (
-                    <div className="space-y-4">
-                        {stats.topGenres.slice(0, 5).map((g, i) => (
-                            <div key={g.name} className="relative">
-                                <div className="flex justify-between text-xs font-bold mb-1.5" style={{ color: settings?.textColor || theme.text }}>
-                                    <span className="flex items-center gap-2">
-                                        <span className={`text-[10px] opacity-40 w-3`}>{i+1}</span> 
-                                        {g.name}
-                                    </span>
-                                    <span className="opacity-60">{g.count}</span>
-                                </div>
-                                <div className={`w-full h-2 rounded-full overflow-hidden`} style={{ backgroundColor: theme.barBg }}>
-                                    <div className={`h-full rounded-full`} style={{ width: `${g.percentage}%`, backgroundColor: theme.barFill }}></div>
-                                </div>
-                            </div>
-                        ))}
-                    </div>
-                )}
-            </div>
-        );
-    },
-    studios: ({ stats, theme, settings }) => {
-        const type = settings?.chartType || 'list';
-        return (
-            <div className={`rounded-3xl p-6 border flex flex-col justify-center h-full w-full shadow-sm`} style={{ backgroundColor: settings?.bgColor || theme.cardBg, borderColor: theme.border }}>
-                <div className={`text-xs font-black uppercase tracking-widest opacity-50 mb-5 ${settings?.alignment === 'center' ? 'text-center' : settings?.alignment === 'right' ? 'text-right' : 'text-left'}`} style={{ color: settings?.textColor || theme.text }}>Top Studios</div>
-                <div className="space-y-3">
-                    {stats.topStudios.slice(0, 5).map((s, i) => (
-                        type === 'bar' ? (
-                            <div key={s.name} className="space-y-1">
-                                <div className="flex justify-between text-xs font-bold" style={{ color: settings?.textColor || theme.text }}>
-                                    <span>(s.name)</span>
-                                    <span>(s.count)</span>
-                                </div>
-                                <div className="w-full h-1.5 rounded-full overflow-hidden" style={{ backgroundColor: theme.barBg }}>
-                                    <div className="h-full rounded-full" style={{ width: `${(s.count / stats.totalAnime) * 100}%`, backgroundColor: theme.barFill }}></div>
-                                </div>
-                            </div>
-                        ) : (
-                            <div key={s.name} className="flex justify-between items-center text-xs font-bold border-b pb-2 last:border-0 last:pb-0" style={{ borderColor: theme.barBg, color: settings?.textColor || theme.text }}>
-                                <span className="flex items-center gap-3">
-                                    <span className="w-5 h-5 rounded-full flex items-center justify-center text-[9px] font-black" style={{ backgroundColor: theme.barBg, color: theme.text }}>{i+1}</span>
-                                    <span className="truncate max-w-[140px]">{s.name}</span>
-                                </span>
-                                <span style={{ color: theme.accent }}>{s.count}</span>
-                            </div>
-                        )
-                    ))}
-                </div>
-            </div>
-        );
-    },
-    formats: ({ stats, theme, settings }) => {
-        const type = settings?.chartType || 'bar';
-        return (
-            <div className={`rounded-3xl p-6 border flex flex-col justify-center h-full w-full shadow-sm`} style={{ backgroundColor: settings?.bgColor || theme.cardBg, borderColor: theme.border }}>
-                <div className={`text-xs font-black uppercase tracking-widest opacity-50 mb-5 ${settings?.alignment === 'center' ? 'text-center' : settings?.alignment === 'right' ? 'text-right' : 'text-left'}`} style={{ color: settings?.textColor || theme.text }}>Formats</div>
-                {(type === 'pie' || type === 'doughnut') ? (
-                    <PieChart 
-                        data={stats.topFormats.map(f => ({ label: f.name, value: f.count }))} 
-                        theme={theme}
-                        hollow={type === 'doughnut'}
-                    />
-                ) : (
-                    <div className="flex flex-col gap-3">
-                        {stats.topFormats.slice(0, 3).map((f, i) => (
-                            <div key={f.name} className="flex items-center gap-3">
-                                <div className="w-12 text-[10px] font-bold uppercase opacity-60 text-right" style={{ color: settings?.textColor || theme.text }}>{f.name}</div>
-                                <div className="flex-1 h-3 rounded-full overflow-hidden" style={{ backgroundColor: theme.barBg }}>
-                                    <div className="h-full rounded-full" style={{ width: `${(f.count / stats.totalAnime) * 100}%`, backgroundColor: theme.barFill }}></div>
-                                </div>
-                                <div className="w-8 text-xs font-bold" style={{ color: theme.accent }}>{f.count}</div>
-                            </div>
-                        ))}
-                    </div>
-                )}
-            </div>
-        );
-    },
-    top_anime: ({ stats, theme, width, settings }) => {
-        const getScoreDisplay = () => {
-            if (!stats.topAnime) return '';
-            const s = stats.topAnime.score;
-            if (stats.userScoreFormat === 'POINT_10' || stats.userScoreFormat === 'POINT_10_DECIMAL') return `${s}/10`;
-            if (stats.userScoreFormat === 'POINT_5') return `${s}/5`;
-            if (stats.userScoreFormat === 'POINT_3') return s === 3 ? 'Wait' : (s >= 2 ? 'Like' : 'Dislike');
-            return `${s}`;
-        };
-
-        const isPoster = settings?.variant === 'poster';
-
-        return stats.topAnime ? (
-            <div className={`rounded-3xl p-5 border flex gap-5 h-full w-full items-center shadow-sm relative overflow-hidden group`} style={{ backgroundColor: settings?.bgColor || theme.cardBg, borderColor: theme.border }}>
-                {isPoster && <img src={stats.topAnime.media.coverImage.large} className="absolute inset-0 w-full h-full object-cover opacity-100" alt="" crossOrigin="anonymous"/>}
-                {isPoster && <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/20 to-transparent"></div>}
-                {!isPoster && <div className={`absolute inset-0 opacity-5 transition-opacity`} style={{ backgroundColor: theme.barFill }}></div>}
-                
-                {!isPoster && <img src={stats.topAnime.media.coverImage.large} className="w-24 h-36 object-cover rounded-2xl shadow-md flex-shrink-0 z-10" alt="" crossOrigin="anonymous" />}
-                
-                <div className={`flex flex-col ${isPoster ? 'justify-end p-4 h-full w-full' : 'justify-center py-2'} z-10 min-w-0 pr-2 ${settings?.alignment === 'center' ? 'items-center text-center' : settings?.alignment === 'right' ? 'items-end text-right' : 'items-start text-left'}`}>
-                    {!isPoster && <div className="text-[10px] font-black uppercase tracking-widest opacity-50 mb-2" style={{ color: settings?.textColor || theme.text }}>Highest Rated</div>}
-                    <div className={`font-black leading-tight mb-3 line-clamp-2 ${width === 'full' ? 'text-2xl' : 'text-xl'}`} style={{ color: isPoster ? 'white' : (settings?.textColor || theme.text) }}>{stats.topAnime.media.title.english || stats.topAnime.media.title.romaji}</div>
-                    <div className="flex items-center gap-3">
-                        <div className={`inline-flex items-center justify-center px-3 py-1.5 rounded-lg text-white font-black text-sm shadow-sm`} style={{ backgroundColor: theme.barFill }}>
-                            {getScoreDisplay()}
+    genres: ({ stats, theme, settings }) => (
+        <div className={`rounded-[3rem] p-8 border flex flex-col justify-center h-full w-full shadow-2xl`} style={{ backgroundColor: settings?.bgColor || theme.cardBg, borderColor: theme.border }}>
+            <div className={`text-xs font-black uppercase tracking-[0.2em] opacity-40 mb-6 ${settings?.alignment === 'center' ? 'text-center' : 'text-left'}`} style={{ color: settings?.textColor || theme.text }}>Top Genres</div>
+            <div className="space-y-4">
+                {stats.topGenres.slice(0, 4).map((g, i) => (
+                    <div key={g.name}>
+                        <div className="flex justify-between text-[11px] font-black mb-2 uppercase tracking-tight" style={{ color: settings?.textColor || theme.text }}>
+                            <span className="flex items-center gap-3">
+                                <span className="opacity-30">0{i+1}</span> {g.name}
+                            </span>
+                            <span style={{ color: theme.accent }}>{g.percentage}%</span>
+                        </div>
+                        <div className="w-full h-2.5 rounded-full overflow-hidden" style={{ backgroundColor: theme.barBg }}>
+                            <div className="h-full rounded-full transition-all duration-1000 ease-out" style={{ width: `${g.percentage}%`, backgroundColor: theme.barFill }}></div>
                         </div>
                     </div>
+                ))}
+            </div>
+        </div>
+    ),
+    top_anime: ({ stats, theme, settings }) => (
+        <div className={`rounded-[3rem] p-6 border flex gap-6 h-full w-full items-center shadow-2xl relative overflow-hidden group`} style={{ backgroundColor: settings?.bgColor || theme.cardBg, borderColor: theme.border }}>
+            {settings?.variant === 'poster' && stats.topAnime && (
+                <>
+                    <img src={stats.topAnime.media.coverImage.large} className="absolute inset-0 w-full h-full object-cover scale-110 blur-sm opacity-20" alt="" crossOrigin="anonymous"/>
+                    <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent"></div>
+                </>
+            )}
+            {stats.topAnime && <img src={stats.topAnime.media.coverImage.large} className="w-28 h-40 object-cover rounded-[2rem] shadow-2xl flex-shrink-0 z-10 border border-white/10" alt="" crossOrigin="anonymous" />}
+            <div className="flex flex-col justify-center z-10 min-w-0 flex-1">
+                <div className="text-[9px] font-black uppercase tracking-[0.2em] opacity-40 mb-2" style={{ color: settings?.textColor || theme.text }}>Peak Cinema</div>
+                <div className="font-black text-2xl leading-[1.1] mb-4 line-clamp-2 uppercase tracking-tighter" style={{ color: settings?.textColor || theme.text }}>{stats.topAnime?.media.title.english || stats.topAnime?.media.title.romaji}</div>
+                <div className="inline-flex items-center justify-center px-4 py-2 rounded-xl text-white font-black text-xs shadow-lg self-start uppercase tracking-widest" style={{ backgroundColor: theme.barFill }}>
+                    Score: {stats.topAnime?.score}
                 </div>
             </div>
-        ) : <div className={`rounded-3xl p-6 border h-full w-full flex items-center justify-center opacity-50 text-xs`} style={{ backgroundColor: settings?.bgColor || theme.cardBg, borderColor: theme.border, color: settings?.textColor || theme.text }}>No Data</div>
-    },
-    score_dist: ({ stats, theme, settings }) => {
-        const type = settings?.chartType || 'bar';
-        const distValues = Object.values(stats.scoreDistribution) as number[];
-        
-        return (
-            <div className={`rounded-3xl p-6 border flex flex-col justify-center h-full w-full shadow-sm`} style={{ backgroundColor: settings?.bgColor || theme.cardBg, borderColor: theme.border }}>
-                <div className="flex justify-between items-end mb-6">
-                    <div className="text-xs font-black uppercase tracking-widest opacity-50" style={{ color: settings?.textColor || theme.text }}>Score Dist.</div>
-                    <div className="text-[10px] font-bold opacity-60 px-2 py-1 rounded" style={{ backgroundColor: theme.barBg, color: theme.text }}>Avg: <span style={{ color: theme.accent }}>{stats.avgScore}</span></div>
-                </div>
-                {type === 'line' ? (
-                    <div className="h-32">
-                        <LineChart data={distValues} theme={theme} />
-                    </div>
-                ) : (
-                    <div className="flex items-end justify-between h-32 gap-1.5">
-                        {[1,2,3,4,5,6,7,8,9,10].map(score => {
-                            const count = stats.scoreDistribution[score] || 0;
-                            const max = Math.max(...distValues, 1);
-                            const height = max > 0 ? Math.max((count / max) * 100, 5) : 5; 
-                            return (
-                                <div key={score} className="flex flex-col items-center flex-1 gap-2 group">
-                                    <div className="w-full relative h-full flex items-end">
-                                        <div className={`w-full rounded-md transition-opacity`} style={{ height: `${height}%`, backgroundColor: theme.barFill, opacity: 0.8 }}></div>
-                                    </div>
-                                    <span className="text-[9px] font-bold opacity-40" style={{ color: settings?.textColor || theme.text }}>{score}</span>
-                                </div>
-                            )
-                        })}
-                    </div>
-                )}
+        </div>
+    ),
+    score_dist: ({ stats, theme, settings }) => (
+        <div className={`rounded-[3rem] p-8 border flex flex-col justify-center h-full w-full shadow-2xl`} style={{ backgroundColor: settings?.bgColor || theme.cardBg, borderColor: theme.border }}>
+            <div className="flex justify-between items-end mb-8">
+                <div className="text-xs font-black uppercase tracking-[0.2em] opacity-40" style={{ color: settings?.textColor || theme.text }}>Score Curve</div>
+                <div className="text-[10px] font-black opacity-60 px-3 py-1 rounded-lg border border-white/5" style={{ backgroundColor: theme.barBg, color: theme.text }}>Mean: <span style={{ color: theme.accent }}>{stats.avgScore}</span></div>
             </div>
-        );
-    }
+            <div className="flex items-end justify-between h-28 gap-2">
+                {[1,2,3,4,5,6,7,8,9,10].map(score => {
+                    const count = stats.scoreDistribution[score] || 0;
+                    const max = Math.max(...Object.values(stats.scoreDistribution) as number[], 1);
+                    const height = Math.max((count / max) * 100, 4);
+                    return (
+                        <div key={score} className="flex-1 flex flex-col items-center gap-3">
+                            <div className="w-full relative h-full flex items-end">
+                                <div className="w-full rounded-lg transition-all duration-1000" style={{ height: `${height}%`, backgroundColor: theme.barFill, opacity: count > 0 ? 1 : 0.1 }}></div>
+                            </div>
+                            <span className="text-[8px] font-black opacity-30" style={{ color: settings?.textColor || theme.text }}>{score}</span>
+                        </div>
+                    )
+                })}
+            </div>
+        </div>
+    ),
+    studios: ({ stats, theme, settings }) => (
+        <div className={`rounded-[3rem] p-8 border flex flex-col justify-center h-full w-full shadow-2xl`} style={{ backgroundColor: settings?.bgColor || theme.cardBg, borderColor: theme.border }}>
+            <div className="text-xs font-black uppercase tracking-[0.2em] opacity-40 mb-6" style={{ color: settings?.textColor || theme.text }}>Main Studios</div>
+            <div className="space-y-4">
+                {stats.topStudios.slice(0, 3).map((s, i) => (
+                    <div key={s.name} className="flex items-center justify-between p-3 rounded-2xl border border-white/5" style={{ backgroundColor: theme.barBg }}>
+                        <span className="text-xs font-black truncate max-w-[160px] uppercase tracking-tight" style={{ color: theme.text }}>{s.name}</span>
+                        <span className="text-xs font-black" style={{ color: theme.accent }}>{s.count}</span>
+                    </div>
+                ))}
+            </div>
+        </div>
+    ),
+    formats: ({ stats, theme, settings }) => (
+        <div className={`rounded-[3rem] p-6 border flex flex-col justify-center h-full w-full shadow-2xl`} style={{ backgroundColor: settings?.bgColor || theme.cardBg, borderColor: theme.border }}>
+            <div className="text-[10px] font-black uppercase tracking-[0.2em] opacity-40 mb-4" style={{ color: settings?.textColor || theme.text }}>Media Formats</div>
+            <div className="flex gap-4">
+                {stats.topFormats.slice(0, 3).map(f => (
+                    <div key={f.name} className="flex-1 text-center p-3 rounded-2xl border border-white/5" style={{ backgroundColor: theme.barBg }}>
+                        <div className="text-lg font-black" style={{ color: theme.accent }}>{f.count}</div>
+                        <div className="text-[8px] font-black uppercase opacity-40 truncate">{f.name}</div>
+                    </div>
+                ))}
+            </div>
+        </div>
+    )
 };
-
-type CardId = 'header' | 'hero' | 'genres' | 'studios' | 'top_anime' | 'score_dist' | 'persona' | 'formats';
-
-interface CardConfig {
-    id: CardId;
-    visible: boolean;
-    width: 'full' | 'half' | 'third' | 'quarter'; 
-    settings: CardSettings;
-}
-
-interface CustomLayoutItem {
-    id: string; // Unique ID
-    type: CardId;
-    x: number; // Grid Column (0-11)
-    y: number; // Grid Row
-    w: number; // Width in cols
-    h: number; // Height in rows
-    settings: CardSettings;
-}
-
-const FeatureItem = ({ icon, title, desc }: { icon: string, title: string, desc: string }) => (
-  <div className="flex gap-4 items-start p-4 bg-white/50 dark:bg-anilist-gray/50 rounded-2xl border border-gray-100 dark:border-anilist-highlight">
-      <div className="w-10 h-10 rounded-xl bg-blue-50 dark:bg-blue-900/20 text-anilist-blue flex items-center justify-center text-xl flex-shrink-0">{icon}</div>
-      <div>
-          <h4 className="font-bold text-gray-800 dark:text-white text-sm">{title}</h4>
-          <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">{desc}</p>
-      </div>
-  </div>
-);
 
 const Wrapped = () => {
     const { t, currentUser, showToast } = useApp();
@@ -435,190 +230,55 @@ const Wrapped = () => {
     const [year, setYear] = useState<number | 'all'>(new Date().getFullYear());
     const [loading, setLoading] = useState(false);
     const [stats, setStats] = useState<WrappedStats | null>(null);
-    
-    // Layout State
     const [mode, setMode] = useState<'standard' | 'custom'>('standard');
     const [themeKey, setThemeKey] = useState<string>('dark');
     const [customTheme, setCustomTheme] = useState<ThemeConfig>(DEFAULT_THEMES.dark);
     const [aspectRatio, setAspectRatio] = useState<'portrait' | 'square' | 'landscape'>('portrait');
     const [showUser, setShowUser] = useState(true);
-    const [bgImage, setBgImage] = useState<string | null>(null);
     const [showGrid, setShowGrid] = useState(false);
-    
-    // Search States
-    const [suggestions, setSuggestions] = useState<AnilistSearchResult[]>([]);
-    const [isSearching, setIsSearching] = useState(false);
-    const [showDropdown, setShowDropdown] = useState(false);
-    const [recentSearches, setRecentSearches] = useState<AnilistSearchResult[]>([]);
-    const dropdownRef = useRef<HTMLDivElement>(null);
-
-    // Scaling State for Mobile View
-    const [fitToScreen, setFitToScreen] = useState(false);
+    const [fitToScreen, setFitToScreen] = useState(true);
     const [scale, setScale] = useState(1);
-
-    // Standard Mode Cards - Improved Defaults
-    const defaultSettings: CardSettings = { variant: 'default', opacity: 1, alignment: 'left' };
-    const [cards, setCards] = useState<CardConfig[]>([
-        { id: 'header', visible: true, width: 'half', settings: { ...defaultSettings, alignment: 'left' } },
-        { id: 'persona', visible: true, width: 'half', settings: { ...defaultSettings, alignment: 'right' } },
-        { id: 'hero', visible: true, width: 'full', settings: { ...defaultSettings, alignment: 'center' } },
-        { id: 'genres', visible: true, width: 'full', settings: { ...defaultSettings } },
-        { id: 'top_anime', visible: true, width: 'full', settings: { ...defaultSettings, variant: 'poster', alignment: 'left' } },
-        { id: 'formats', visible: true, width: 'full', settings: { ...defaultSettings } }, 
-        { id: 'studios', visible: false, width: 'full', settings: { ...defaultSettings } },
-        { id: 'score_dist', visible: false, width: 'full', settings: { ...defaultSettings } }
-    ]);
-
-    // Custom Grid Mode Data
-    const [customLayout, setCustomLayout] = useState<CustomLayoutItem[]>([]);
     
-    // Unified Active Card (Works for both standard and custom)
+    // Grid Items - Fixed typing issue
+    const [customLayout, setCustomLayout] = useState<CustomLayoutItem[]>([
+        { id: 'c1', type: 'header', x: 0, y: 0, w: 12, h: 2, settings: { variant: 'default', opacity: 1, alignment: 'left' } },
+        { id: 'c2', type: 'hero', x: 0, y: 2, w: 7, h: 4, settings: { variant: 'default', opacity: 1, alignment: 'center' } },
+        { id: 'c3', type: 'genres', x: 7, y: 2, w: 5, h: 4, settings: { variant: 'default', opacity: 1 } },
+        { id: 'c4', type: 'top_anime', x: 0, y: 6, w: 6, h: 4, settings: { variant: 'poster', opacity: 1 } },
+        { id: 'c5', type: 'score_dist', x: 6, y: 6, w: 6, h: 4, settings: { variant: 'default', opacity: 1 } }
+    ]);
     const [activeCardId, setActiveCardId] = useState<string | null>(null);
-
-    // Drag State
-    const [dragItem, setDragItem] = useState<{ id: string, startX: number, startY: number, initX: number, initY: number } | null>(null);
-    const [resizeItem, setResizeItem] = useState<{ id: string, startX: number, startY: number, initW: number, initH: number, maintainRatio?: boolean } | null>(null);
+    const [dragItem, setDragItem] = useState<any>(null);
+    const [resizeItem, setResizeItem] = useState<any>(null);
 
     const cardRef = useRef<HTMLDivElement>(null);
-    const gridRef = useRef<HTMLDivElement>(null);
     const previewContainerRef = useRef<HTMLDivElement>(null);
 
-    // Enforce Standard Mode Overflows
+    // Auto-scale Preview
     useEffect(() => {
-        if (mode !== 'standard') return;
-    }, [mode, aspectRatio]);
-
-    // Calculate "Fit to Screen" Scale
-    useEffect(() => {
-        if (!fitToScreen) {
-            setScale(1);
-            return;
-        }
-        
+        if (!fitToScreen || !stats) return;
         const handleResize = () => {
             if (previewContainerRef.current) {
-                const parentWidth = previewContainerRef.current.clientWidth;
-                const availableWidth = Math.max(300, parentWidth - 110);
-                const newScale = Math.min(1, availableWidth / BASE_WIDTH);
-                setScale(newScale);
+                const parentW = previewContainerRef.current.clientWidth - 40;
+                setScale(Math.min(1, parentW / BASE_WIDTH));
             }
         };
-
         handleResize();
         window.addEventListener('resize', handleResize);
         return () => window.removeEventListener('resize', handleResize);
-    }, [fitToScreen]);
+    }, [fitToScreen, stats]);
 
-    useEffect(() => {
-        if (currentUser) {
-            setUsername(currentUser.name);
-        }
-        
-        // Load settings and data
-        const load = async () => {
-            const savedLayout = await dbService.getSetting<CustomLayoutItem[]>('wrapped_layout');
-            const savedCustomTheme = await dbService.getSetting<ThemeConfig>('custom_theme_config');
-            const savedRecents = localStorage.getItem('recent_searches_wrapped');
-
-            if (savedLayout) {
-                setCustomLayout(savedLayout);
-            } else {
-                setCustomLayout([
-                    { id: 'c1', type: 'header', x: 0, y: 0, w: 12, h: 3, settings: { variant: 'default' as const, opacity: 1, alignment: 'left' as const } },
-                    { id: 'c2', type: 'hero', x: 0, y: 3, w: 6, h: 6, settings: { variant: 'default' as const, opacity: 1, alignment: 'center' as const } },
-                    { id: 'c3', type: 'genres', x: 6, y: 3, w: 6, h: 5, settings: { variant: 'default' as const, opacity: 1, alignment: 'left' as const } },
-                ]);
-            }
-
-            if (savedCustomTheme) {
-                setCustomTheme(savedCustomTheme);
-            }
-
-            if (savedRecents) {
-                setRecentSearches(JSON.parse(savedRecents));
-            }
-        };
-        load();
-    }, [currentUser]);
-
-    // Auto-save Custom Layout
-    useEffect(() => {
-        if (customLayout.length > 0) {
-            const timer = setTimeout(() => {
-                dbService.setSetting('wrapped_layout', customLayout);
-            }, 1000);
-            return () => clearTimeout(timer);
-        }
-    }, [customLayout]);
-
-    // Auto-save Custom Theme
-    useEffect(() => {
-        if (themeKey === 'custom') {
-            const timer = setTimeout(() => {
-                dbService.setSetting('custom_theme_config', customTheme);
-            }, 1000);
-            return () => clearTimeout(timer);
-        }
-    }, [customTheme, themeKey]);
-
-    // Search Logic
-    useEffect(() => {
-        const timer = setTimeout(async () => {
-            if (username.length >= 2 && isSearching) {
-                const results = await searchAnilistUsers(username);
-                setSuggestions(results);
-                setShowDropdown(results.length > 0);
-            } else {
-                setSuggestions([]);
-                setShowDropdown(false);
-            }
-        }, 300);
-        return () => clearTimeout(timer);
-    }, [username, isSearching]);
-
-    useEffect(() => {
-        const handleClickOutside = (event: MouseEvent) => {
-            if (dropdownRef.current && !dropdownRef.current.contains(event.target as Node)) {
-                setShowDropdown(false);
-            }
-        };
-        document.addEventListener('mousedown', handleClickOutside);
-        return () => document.removeEventListener('mousedown', handleClickOutside);
-    }, []);
-
-    const handleSearchInput = (e: React.ChangeEvent<HTMLInputElement>) => {
-        setUsername(e.target.value);
-        setIsSearching(true);
-    };
-
-    const selectUser = (user: AnilistSearchResult) => {
-        setUsername(user.name);
-        setShowDropdown(false);
-        setIsSearching(false);
-        
-        // Add to recents
-        const newRecents = [user, ...recentSearches.filter(r => r.id !== user.id)].slice(0, 5);
-        setRecentSearches(newRecents);
-        localStorage.setItem('recent_searches_wrapped', JSON.stringify(newRecents));
-        
-        handleGenerate(user.name);
-    };
-
-    const handleGenerate = async (targetName?: string) => {
-        const userToFetch = targetName || username;
-        if (!userToFetch.trim()) return;
-        
+    const handleGenerate = async () => {
+        if (!username) return;
         setLoading(true);
-        setStats(null);
         try {
-            const userProfile = await fetchAnilistUser(userToFetch);
+            const userProfile = await fetchAnilistUser(username);
             if (!userProfile) throw new Error("User not found");
-            
-            const list = await fetchUserMediaList(userToFetch);
-            const processed = processStats(list, year as any, userProfile.mediaListOptions.scoreFormat);
-            setStats(processed);
+            const list = await fetchUserMediaList(username);
+            setStats(processStats(list, year as any, userProfile.mediaListOptions.scoreFormat));
+            showToast("Stats generated!", "success");
         } catch (e) {
-            showToast("Failed to fetch data. Check username.", "error");
+            showToast("Failed to fetch data", "error");
         } finally {
             setLoading(false);
         }
@@ -627,698 +287,128 @@ const Wrapped = () => {
     const handleDownload = async () => {
         if (!cardRef.current) return;
         try {
-            const originalTransform = cardRef.current.style.transform;
-            cardRef.current.style.transform = 'none';
-            
-            const scaleFactor = 2;
-            const node = cardRef.current;
-            const param = { 
-                cacheBust: true, 
-                pixelRatio: scaleFactor, 
-                width: node.offsetWidth,
-                height: node.offsetHeight,
-                style: { transform: 'none' }
-            };
-            
-            const dataUrl = await toPng(node, param as any);
-            
-            cardRef.current.style.transform = originalTransform;
-
+            const dataUrl = await toPng(cardRef.current, { pixelRatio: 2, skipFonts: false });
             const link = document.createElement('a');
-            link.download = `${username}-aniwrapped-${year}-${mode}.png`;
+            link.download = `AniWrapped-${username}-${year}.png`;
             link.href = dataUrl;
             link.click();
         } catch (e) {
-            console.error(e);
             showToast("Download failed", "error");
         }
     };
 
-    const handleBgUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-        const file = e.target.files?.[0];
-        if (file) {
-            const reader = new FileReader();
-            reader.onload = (ev) => setBgImage(ev.target?.result as string);
-            reader.readAsDataURL(file);
-        }
-    };
-
-    // --- Standard Mode Logic ---
-    const moveCard = (index: number, dir: 'up' | 'down') => {
-        const newCards = [...cards];
-        if (dir === 'up' && index > 0) {
-            [newCards[index], newCards[index - 1]] = [newCards[index - 1], newCards[index]];
-        } else if (dir === 'down' && index < newCards.length - 1) {
-            [newCards[index], newCards[index + 1]] = [newCards[index + 1], newCards[index]];
-        }
-        setCards(newCards);
-    };
-
-    const toggleCard = (index: number) => {
-        const newCards = [...cards];
-        newCards[index].visible = !newCards[index].visible;
-        setCards(newCards);
-    };
-
-    const toggleWidth = (index: number) => {
-        const newCards = [...cards];
-        const current = newCards[index].width;
-        const sequence: Record<string, 'full' | 'half' | 'third' | 'quarter'> = {
-            'full': 'half',
-            'half': 'third',
-            'third': 'quarter',
-            'quarter': 'full'
-        };
-        newCards[index].width = sequence[current] || 'full';
-        setCards(newCards);
-    };
-
-    // --- Custom Grid Logic ---
-    const addCustomCard = (type: CardId) => {
-        const id = `c_${Date.now()}`;
-        const specs = CARD_SPECS[type];
-        const w = 6;
-        const h = specs.halfH; 
-
-        setCustomLayout(prev => {
-            const newLayout = [...prev, { 
-                id, type, x: 0, y: 0, w, h, 
-                settings: { variant: 'default' as const, opacity: 1, alignment: 'left' as const } 
-            }];
-            return newLayout;
-        });
-    };
-
-    const removeCustomCard = (id: string) => {
-        setCustomLayout(prev => prev.filter(c => c.id !== id));
-        if (activeCardId === id) setActiveCardId(null);
-    };
-
-    const updateCardSetting = (id: string, key: keyof CardSettings, val: any) => {
-        if (mode === 'standard') {
-            setCards(prev => prev.map(c => c.id === id ? { ...c, settings: { ...c.settings, [key]: val } } : c));
-        } else {
-            setCustomLayout(prev => prev.map(c => c.id === id ? { ...c, settings: { ...c.settings, [key]: val } } : c));
-        }
-    };
-
-    // Drag Handlers
-    const handlePointerDown = (e: React.PointerEvent, item: CustomLayoutItem, type: 'drag' | 'resize' | 'scale') => {
+    // Pointer Handlers for Grid - Fixed typing issue
+    const handlePointerDown = (e: React.PointerEvent, item: CustomLayoutItem, type: 'drag' | 'resize') => {
         e.stopPropagation();
-        e.preventDefault(); 
+        setActiveCardId(item.id);
         const startX = e.clientX;
         const startY = e.clientY;
-        if (type === 'drag') {
-            setDragItem({ id: item.id, startX, startY, initX: item.x, initY: item.y });
-        } else if (type === 'resize') {
-            setResizeItem({ id: item.id, startX, startY, initW: item.w, initH: item.h, maintainRatio: false });
-        } else if (type === 'scale') {
-            setResizeItem({ id: item.id, startX, startY, initW: item.w, initH: item.h, maintainRatio: true });
-        }
+        if (type === 'drag') setDragItem({ id: item.id, startX, startY, initX: item.x, initY: item.y });
+        else setResizeItem({ id: item.id, startX, startY, initW: item.w, initH: item.h });
         (e.target as HTMLElement).setPointerCapture(e.pointerId);
     };
 
     const handlePointerMove = (e: React.PointerEvent) => {
-        const currentScale = fitToScreen ? scale : 1;
-
+        const s = fitToScreen ? scale : 1;
         if (dragItem) {
-            const dx = ((e.clientX - dragItem.startX) / UNIT_SIZE) / currentScale;
-            const dy = ((e.clientY - dragItem.startY) / UNIT_SIZE) / currentScale;
-            
-            const newX = Math.round(dragItem.initX + dx);
-            const newY = Math.round(dragItem.initY + dy);
-
-            const clampedX = Math.max(0, Math.min(GRID_COLS - 1, newX));
-            const clampedY = Math.max(0, newY);
-
-            setCustomLayout(prev => {
-                const next = prev.map(c => {
-                    if (c.id !== dragItem.id) return c;
-                    const maxW = GRID_COLS - clampedX;
-                    return { ...c, x: clampedX, y: clampedY, w: Math.min(c.w, maxW) };
-                });
-                return next;
-            });
+            const dx = Math.round((e.clientX - dragItem.startX) / (UNIT_SIZE * s));
+            const dy = Math.round((e.clientY - dragItem.startY) / (UNIT_SIZE * s));
+            setCustomLayout(prev => prev.map(c => c.id === dragItem.id ? { ...c, x: Math.max(0, Math.min(GRID_COLS - c.w, dragItem.initX + dx)), y: Math.max(0, dragItem.initY + dy) } : c));
         }
         if (resizeItem) {
-            const dx = ((e.clientX - resizeItem.startX) / UNIT_SIZE) / currentScale;
-            const dy = ((e.clientY - resizeItem.startY) / UNIT_SIZE) / currentScale;
-
-            let newW = Math.max(2, Math.round(resizeItem.initW + dx));
-            let newH = Math.max(2, Math.round(resizeItem.initH + dy));
-
-            if (resizeItem.maintainRatio) {
-                const ratio = resizeItem.initW / resizeItem.initH;
-                newH = Math.max(2, Math.round(newW / ratio));
-            }
-
-            setCustomLayout(prev => prev.map(c => c.id === resizeItem.id ? { ...c, w: Math.min(newW, GRID_COLS - c.x), h: newH } : c));
+            const dx = Math.round((e.clientX - resizeItem.startX) / (UNIT_SIZE * s));
+            const dy = Math.round((e.clientY - resizeItem.startY) / (UNIT_SIZE * s));
+            setCustomLayout(prev => prev.map(c => c.id === resizeItem.id ? { ...c, w: Math.max(2, Math.min(GRID_COLS - c.x, resizeItem.initW + dx)), h: Math.max(2, resizeItem.initH + dy) } : c));
         }
     };
-
-    const handlePointerUp = (e: React.PointerEvent) => {
-        setDragItem(null);
-        setResizeItem(null);
-        (e.target as HTMLElement).releasePointerCapture(e.pointerId);
-    };
-
-    // ----------------------
 
     const activeTheme = themeKey === 'custom' ? customTheme : DEFAULT_THEMES[themeKey];
-
-    const getGridClass = (width: 'full' | 'half' | 'third' | 'quarter') => {
-        switch(width) {
-            case 'full': return 'col-span-12';
-            case 'half': return 'col-span-6';
-            case 'third': return 'col-span-4';
-            case 'quarter': return 'col-span-3';
-            default: return 'col-span-12';
-        }
-    };
-
-    const currentLayoutSpec = LAYOUT_SPECS[aspectRatio];
-    const totalHeight = (currentLayoutSpec.rows * UNIT_SIZE) + (PADDING * 2);
-
-    const validCustomLayout = customLayout.map(item => ({
-        ...item,
-        y: Math.min(item.y, currentLayoutSpec.rows - item.h) 
-    }));
+    const spec = LAYOUT_SPECS[aspectRatio];
+    const totalH = (spec.rows * UNIT_SIZE) + (PADDING * 2);
 
     return (
-        <div className="min-h-[calc(100vh-73px)] w-full bg-gray-50 dark:bg-[#0b1622] flex flex-col py-8 px-4 transition-colors">
-            {/* Header Area */}
-            <div className={`w-full max-w-7xl mx-auto flex flex-col items-center transition-all duration-700 ${stats ? 'mb-8' : 'mb-20 mt-12 md:mt-24'}`}>
-                <div className={`text-center transition-all duration-700 ${stats ? 'mb-6 scale-90' : 'mb-12 scale-100'}`}>
-                    <div className={`${stats ? 'hidden' : 'inline-flex'} items-center gap-2 bg-blue-50 dark:bg-blue-900/20 px-3 py-1 rounded-full text-[10px] font-black text-anilist-blue uppercase tracking-widest mb-6 border border-blue-100 dark:border-blue-900/50 shadow-sm animate-pulse-soft`}>
-                        <span className="w-1.5 h-1.5 rounded-full bg-anilist-blue"></span>
-                        {t('wrappedDesc').split(' ')[0]} Infographics
-                    </div>
-                    <h1 className={`${stats ? 'text-4xl' : 'text-5xl md:text-7xl'} font-black text-gray-800 dark:text-white tracking-tighter uppercase mb-3 leading-none transition-all`}>
-                        {t('wrappedHero').split(' ')[0]} <span className="text-anilist-blue">{t('wrappedHero').split(' ').slice(1).join(' ')}</span>
-                    </h1>
-                    <p className={`${stats ? 'text-sm' : 'text-lg'} text-gray-500 dark:text-gray-400 font-medium max-w-lg mx-auto`}>
-                        {t('wrappedSub')}
-                    </p>
+        <div className="min-h-[calc(100vh-73px)] w-full bg-gray-50 dark:bg-anilist-dark flex flex-col py-8 px-4 transition-colors overflow-x-hidden">
+            <div className="max-w-4xl mx-auto w-full mb-12 text-center">
+                <h1 className="text-5xl md:text-7xl font-black text-gray-800 dark:text-white tracking-tighter uppercase mb-6 leading-none">
+                    Ani<span className="text-anilist-blue">Wrapped</span>
+                </h1>
+                <div className="flex flex-col md:flex-row gap-4 bg-white dark:bg-anilist-gray p-4 rounded-[2rem] shadow-2xl border border-gray-100 dark:border-anilist-highlight">
+                    <input value={username} onChange={e => setUsername(e.target.value)} placeholder="AniList Username" className="flex-1 bg-gray-100 dark:bg-anilist-dark px-6 py-3 rounded-2xl outline-none font-bold text-gray-800 dark:text-white focus:ring-2 ring-anilist-blue/20 transition-all"/>
+                    <select value={year} onChange={e => setYear(e.target.value === 'all' ? 'all' : parseInt(e.target.value))} className="md:w-32 bg-gray-100 dark:bg-anilist-dark px-4 py-3 rounded-2xl font-bold outline-none cursor-pointer">
+                        <option value={2025}>2025</option>
+                        <option value={2024}>2024</option>
+                        <option value="all">All Time</option>
+                    </select>
+                    <button onClick={handleGenerate} disabled={loading || !username} className="bg-anilist-blue text-white px-10 py-3 rounded-2xl font-black uppercase hover:bg-blue-500 transition-all shadow-lg active:scale-95 disabled:opacity-50">
+                        {loading ? 'Crunching...' : 'Generate'}
+                    </button>
                 </div>
-
-                <div className="relative w-full max-w-3xl" ref={dropdownRef}>
-                    <div className="bg-white dark:bg-[#151f2e] p-4 rounded-3xl shadow-xl border border-gray-100 dark:border-gray-800 flex flex-col md:flex-row gap-4 items-center justify-center z-20 relative">
-                        <div className="relative w-full md:w-auto flex-1">
-                            <input 
-                                type="text" 
-                                value={username} 
-                                onChange={handleSearchInput} 
-                                onFocus={() => { if (username.length >= 2 || recentSearches.length > 0) setShowDropdown(true); }}
-                                placeholder={t('findUser')}
-                                className="bg-gray-100 dark:bg-[#0b1622] text-gray-800 dark:text-white px-4 py-3 rounded-xl outline-none border border-transparent focus:border-anilist-blue w-full font-bold transition-all"
-                            />
-                            {/* Search Dropdown */}
-                            {showDropdown && (
-                                <div className="absolute top-full left-0 w-full mt-2 bg-white dark:bg-[#151f2e] border border-gray-200 dark:border-gray-800 rounded-2xl shadow-2xl z-50 overflow-hidden animate-fade-in">
-                                    <div className="p-2 space-y-1">
-                                        {suggestions.length > 0 ? (
-                                            <>
-                                                <div className="px-3 py-1 text-[9px] font-black text-gray-400 uppercase tracking-widest">{t('anilistResults')}</div>
-                                                {suggestions.map(user => (
-                                                    <button key={user.id} onClick={() => selectUser(user)} className="w-full flex items-center gap-4 p-3 hover:bg-anilist-blue/10 rounded-xl transition-all duration-300 group text-left">
-                                                        <img src={user.avatar.medium} alt="" className="w-8 h-8 rounded-lg shadow-sm" />
-                                                        <span className="font-bold text-gray-700 dark:text-gray-200 group-hover:text-anilist-blue">{user.name}</span>
-                                                    </button>
-                                                ))}
-                                            </>
-                                        ) : recentSearches.length > 0 && !isSearching ? (
-                                            <>
-                                                <div className="px-3 py-1 text-[9px] font-black text-gray-400 uppercase tracking-widest flex justify-between items-center">
-                                                    <span>Recent</span>
-                                                    <button onClick={() => { setRecentSearches([]); localStorage.removeItem('recent_searches_wrapped'); }} className="hover:text-red-500">Clear</button>
-                                                </div>
-                                                {recentSearches.map(user => (
-                                                    <button key={user.id} onClick={() => selectUser(user)} className="w-full flex items-center gap-4 p-3 hover:bg-gray-100 dark:hover:bg-black/20 rounded-xl transition-all text-left">
-                                                        <img src={user.avatar.medium} alt="" className="w-8 h-8 rounded-lg grayscale opacity-70" />
-                                                        <span className="font-bold text-gray-500 dark:text-gray-400">{user.name}</span>
-                                                    </button>
-                                                ))}
-                                            </>
-                                        ) : (
-                                            <div className="p-4 text-center text-xs text-gray-400">{isSearching ? t('userNotFound') : 'Type to search...'}</div>
-                                        )}
-                                    </div>
-                                </div>
-                            )}
-                        </div>
-
-                        <select 
-                            value={year} 
-                            onChange={(e) => setYear(e.target.value === 'all' ? 'all' : parseInt(e.target.value))}
-                            className="bg-gray-100 dark:bg-[#0b1622] text-gray-800 dark:text-white px-4 py-3 rounded-xl outline-none border border-transparent focus:border-anilist-blue w-full md:w-32 font-bold cursor-pointer"
-                        >
-                            <option value={2025}>2025</option>
-                            <option value={2024}>2024</option>
-                            <option value={2023}>2023</option>
-                            <option value={2022}>2022</option>
-                            <option value={2021}>2021</option>
-                            <option value="all">{t('allTime')}</option>
-                        </select>
-                        <button 
-                            onClick={() => handleGenerate()} 
-                            disabled={loading || !username}
-                            className="bg-anilist-blue text-white px-8 py-3 rounded-xl font-black uppercase shadow-lg hover:bg-blue-500 active:scale-95 transition-all w-full md:w-auto disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
-                        >
-                            {loading ? <div className="w-4 h-4 border-2 border-white/50 border-t-white rounded-full animate-spin"></div> : t('generate')}
-                        </button>
-                    </div>
-                </div>
-
-                {/* Detailed Description Block - Disappears on stats */}
-                {!stats && !loading && (
-                    <div className="mt-20 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 w-full max-w-6xl animate-fade-in-up">
-                        <FeatureItem 
-                            icon="📊" 
-                            title="Deep Insights" 
-                            desc="Visualize genre spread, top studios, scoring patterns, and watch-time milestones." 
-                        />
-                        <FeatureItem 
-                            icon="📐" 
-                            title="Bento Layouts" 
-                            desc="Choose between a clean standard grid or a modular custom Bento grid with drag & drop." 
-                        />
-                        <FeatureItem 
-                            icon="🎨" 
-                            title="Theme Creator" 
-                            desc="Select from 12+ premium presets or create your own custom theme with advanced color control." 
-                        />
-                        <FeatureItem 
-                            icon="🖼️" 
-                            title="HQ Export" 
-                            desc="Download your summary as a high-resolution PNG perfect for social media or your profile bio." 
-                        />
-                    </div>
-                )}
             </div>
 
             {stats && (
-                <div className="w-full max-w-[1600px] mx-auto grid grid-cols-1 lg:grid-cols-12 gap-8 animate-fade-in-up items-start">
-                    
-                    {/* LEFT COLUMN (Settings on PC, 2nd on Mobile) */}
-                    <div className="order-2 lg:order-1 lg:col-span-4 xl:col-span-3 space-y-6">
-                        
-                        {/* Mode Switcher */}
-                        <div className="bg-white dark:bg-[#151f2e] p-2 rounded-2xl border border-gray-100 dark:border-gray-800 shadow-lg flex">
-                            <button onClick={() => { setMode('standard'); setActiveCardId(null); }} className={`flex-1 py-3 rounded-xl text-xs font-black uppercase transition-all ${mode === 'standard' ? 'bg-anilist-blue text-white shadow-md' : 'text-gray-500 hover:bg-gray-50 dark:hover:bg-gray-800'}`}>Standard</button>
-                            <button onClick={() => { setMode('custom'); setActiveCardId(null); }} className={`flex-1 py-3 rounded-xl text-xs font-black uppercase transition-all ${mode === 'custom' ? 'bg-anilist-blue text-white shadow-md' : 'text-gray-500 hover:bg-gray-50 dark:hover:bg-gray-800'}`}>Custom Grid</button>
-                        </div>
-
-                        {/* Layout & Export */}
-                        <div className="bg-white dark:bg-[#151f2e] p-5 rounded-3xl border border-gray-100 dark:border-gray-800 shadow-xl space-y-5">
+                <div className="max-w-[1600px] mx-auto w-full grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+                    {/* Controls */}
+                    <div className="lg:col-span-3 space-y-6">
+                        <div className="bg-white dark:bg-anilist-gray p-6 rounded-[2.5rem] shadow-xl border border-gray-100 dark:border-anilist-highlight space-y-6">
+                            <Dropdown label="Theme Preset" options={Object.entries(DEFAULT_THEMES).map(([k,v])=>({label: v.label, value: k}))} value={themeKey} onChange={setThemeKey}/>
                             <div className="flex items-center justify-between">
-                                <label className="block text-[10px] font-black text-gray-400 uppercase tracking-widest">{t('layoutRatio')}</label>
-                                <button 
-                                    onClick={() => setFitToScreen(!fitToScreen)}
-                                    className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[9px] font-black uppercase tracking-wide transition-all border ${fitToScreen ? 'bg-anilist-blue text-white border-anilist-blue' : 'bg-gray-50 dark:bg-black/20 text-gray-500 border-gray-200 dark:border-gray-700 hover:text-anilist-blue'}`}
-                                >
-                                    <FitScreenIcon /> {fitToScreen ? 'Fit to Screen' : 'Actual Size'}
-                                </button>
-                            </div>
-                            
-                            {mode === 'standard' ? (
-                                <div>
-                                    <div className="flex bg-gray-100 dark:bg-[#0b1622] p-1 rounded-xl">
-                                        {(['portrait', 'square', 'landscape'] as const).map(r => (
-                                            <button key={r} onClick={() => setAspectRatio(r)} className={`flex-1 py-2 rounded-lg text-[10px] font-bold uppercase transition-all ${aspectRatio === r ? 'bg-white dark:bg-[#151f2e] text-anilist-blue shadow-sm' : 'text-gray-500'}`}>
-                                                {r}
-                                            </button>
-                                        ))}
-                                    </div>
-                                </div>
-                            ) : (
-                                <div>
-                                    <label className="block text-[10px] font-black text-gray-400 uppercase tracking-widest mb-3">{t('canvasBg')}</label>
-                                    <div className="flex gap-2">
-                                        <label className="flex-1 cursor-pointer bg-gray-100 dark:bg-[#0b1622] p-3 rounded-xl text-center text-xs font-bold hover:bg-gray-200 dark:hover:bg-gray-800 transition-colors">
-                                            {t('uploadImage')}
-                                            <input type="file" accept="image/*" className="hidden" onChange={handleBgUpload} />
-                                        </label>
-                                        {bgImage && <button onClick={() => setBgImage(null)} className="p-3 bg-red-100 text-red-500 rounded-xl"><TrashIcon size={16}/></button>}
-                                    </div>
-                                </div>
-                            )}
-                            
-                            <div className="flex items-center justify-between">
-                                <span className="text-xs font-bold text-gray-600 dark:text-gray-300">{t('showUsername')}</span>
-                                <button onClick={() => setShowUser(!showUser)} className={`w-10 h-5 rounded-full relative transition-colors ${showUser ? 'bg-anilist-blue' : 'bg-gray-300 dark:bg-gray-700'}`}>
-                                    <div className={`absolute top-1 w-3 h-3 rounded-full bg-white transition-transform ${showUser ? 'left-6' : 'left-1'}`} />
-                                </button>
-                            </div>
-                            <button onClick={handleDownload} className="w-full bg-green-500 text-white py-3 rounded-xl font-bold uppercase shadow-lg hover:bg-green-600 active:scale-95 transition-all text-xs flex items-center justify-center gap-2">
-                                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
-                                {t('downloadImage')}
-                            </button>
-                        </div>
-
-                        {/* Themes */}
-                        <div className="bg-white dark:bg-[#151f2e] p-5 rounded-3xl border border-gray-100 dark:border-gray-800 shadow-xl">
-                            <label className="block text-[10px] font-black text-gray-400 uppercase tracking-widest mb-3">{t('theme')}</label>
-                            <div className="grid grid-cols-4 gap-2 mb-4">
-                                {(Object.entries(DEFAULT_THEMES)).map(([key, t]) => (
-                                    <button 
-                                        key={key} 
-                                        onClick={() => setThemeKey(key)}
-                                        className={`aspect-square rounded-xl border-2 transition-all flex items-center justify-center relative overflow-hidden group ${themeKey === key ? 'border-anilist-blue ring-2 ring-anilist-blue/20' : 'border-transparent opacity-80 hover:opacity-100'}`}
-                                        title={t.label}
-                                    >
-                                        <div className="grid grid-cols-2 w-full h-full">
-                                            <div style={{ backgroundColor: t.bg }}></div>
-                                            <div style={{ backgroundColor: t.cardBg }}></div>
-                                            <div style={{ backgroundColor: t.accent }}></div>
-                                            <div style={{ backgroundColor: t.text }}></div>
-                                        </div>
-                                        {themeKey === key && <div className="absolute inset-0 bg-black/20 flex items-center justify-center text-white"><CheckIcon /></div>}
-                                    </button>
-                                ))}
-                                <button 
-                                    onClick={() => {
-                                        setCustomTheme(activeTheme);
-                                        setThemeKey('custom');
-                                    }}
-                                    className={`aspect-square rounded-xl border-2 transition-all flex items-center justify-center relative overflow-hidden group ${themeKey === 'custom' ? 'border-anilist-blue ring-2 ring-anilist-blue/20' : 'border-gray-200 dark:border-gray-700 opacity-80 hover:opacity-100'}`}
-                                    title="Custom Theme"
-                                >
-                                    <div className="absolute inset-0 bg-gradient-to-br from-pink-500 to-yellow-500"></div>
-                                    <div className="absolute inset-0 bg-black/10 flex items-center justify-center text-white font-bold text-xs">?</div>
-                                </button>
-                            </div>
-
-                            {themeKey === 'custom' && (
-                                <div className="space-y-3 bg-gray-50 dark:bg-black/20 p-3 rounded-xl border border-gray-100 dark:border-white/5 animate-fade-in">
-                                    <ColorPicker label="Background" color={customTheme.bg} onChange={c => setCustomTheme({...customTheme, bg: c, barBg: c})} />
-                                    <ColorPicker label="Text Color" color={customTheme.text} onChange={c => setCustomTheme({...customTheme, text: c})} />
-                                    <ColorPicker label="Accent Color" color={customTheme.accent} onChange={c => setCustomTheme({...customTheme, accent: c, barFill: c})} />
-                                    <ColorPicker label="Card BG" color={customTheme.cardBg} onChange={c => setCustomTheme({...customTheme, cardBg: c, border: c})} />
-                                </div>
-                            )}
-                        </div>
-
-                        {/* Layout Managers & Card Settings */}
-                        <div className="bg-white dark:bg-[#151f2e] p-5 rounded-3xl border border-gray-100 dark:border-gray-800 shadow-xl">
-                            {mode === 'standard' ? (
-                                <>
-                                <div className="flex justify-between items-center mb-3">
-                                    <label className="block text-[10px] font-black text-gray-400 uppercase tracking-widest">{t('layoutManager')}</label>
-                                    <button 
-                                        onClick={() => setShowGrid(!showGrid)}
-                                        className={`px-2 py-1 rounded-md text-[9px] font-black uppercase tracking-wide transition-all border flex items-center gap-1 ${showGrid ? 'bg-anilist-blue text-white border-anilist-blue' : 'bg-gray-50 dark:bg-black/20 text-gray-500 border-gray-200 dark:border-gray-700 hover:text-anilist-blue'}`}
-                                    >
-                                        <GridIcon /> {t('grid')}
-                                    </button>
-                                </div>
-                                <div className="space-y-2 mb-6">
-                                    {cards.map((card, idx) => (
-                                        <div key={card.id} className={`flex items-center gap-2 p-2 rounded-xl border transition-all ${card.visible ? 'bg-gray-50 dark:bg-black/20 border-gray-100 dark:border-gray-700' : 'opacity-50 border-transparent'} ${activeCardId === card.id ? 'ring-2 ring-anilist-blue' : ''}`}>
-                                            <button onClick={() => toggleCard(idx)} className={`p-1.5 rounded-lg ${card.visible ? 'text-anilist-blue bg-blue-50 dark:bg-blue-900/20' : 'text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800'}`}>
-                                                <CheckIcon />
-                                            </button>
-                                            <span 
-                                                className="text-xs font-bold flex-1 capitalize text-gray-700 dark:text-gray-300 cursor-pointer hover:text-anilist-blue"
-                                                onClick={() => setActiveCardId(card.id)}
-                                            >
-                                                {card.id.replace('_', ' ')}
-                                            </span>
-                                            <div className="flex gap-1 items-center">
-                                                <button onClick={() => toggleWidth(idx)} className="text-[9px] font-black uppercase text-gray-400 hover:text-anilist-blue bg-white dark:bg-gray-800 rounded px-2 py-1 border border-gray-100 dark:border-gray-700 w-12 text-center" title="Toggle Width">
-                                                    {card.width.toUpperCase()}
-                                                </button>
-                                                <div className="flex flex-col gap-0.5">
-                                                    <MoveButton onClick={() => moveCard(idx, 'up')} dir="up" disabled={idx === 0} />
-                                                    <MoveButton onClick={() => moveCard(idx, 'down')} dir="down" disabled={idx === cards.length - 1} />
-                                                </div>
-                                            </div>
-                                        </div>
+                                <span className="text-xs font-black uppercase text-gray-400">Aspect Ratio</span>
+                                <div className="flex bg-gray-100 dark:bg-anilist-dark p-1 rounded-xl">
+                                    {(['portrait', 'square', 'landscape'] as const).map(r => (
+                                        <button key={r} onClick={() => setAspectRatio(r)} className={`px-3 py-1.5 rounded-lg text-[9px] font-black uppercase transition-all ${aspectRatio === r ? 'bg-white dark:bg-anilist-gray text-anilist-blue shadow-md' : 'text-gray-400'}`}>{r.charAt(0)}</button>
                                     ))}
                                 </div>
-                                </>
-                            ) : (
-                                <>
-                                <div className="flex justify-between items-center mb-3">
-                                    <label className="block text-[10px] font-black text-gray-400 uppercase tracking-widest">{t('toolbox')}</label>
-                                    <button 
-                                        onClick={() => setShowGrid(!showGrid)}
-                                        className={`px-2 py-1 rounded-md text-[9px] font-black uppercase tracking-wide transition-all border flex items-center gap-1 ${showGrid ? 'bg-anilist-blue text-white border-anilist-blue' : 'bg-gray-50 dark:bg-black/20 text-gray-500 border-gray-200 dark:border-gray-700 hover:text-anilist-blue'}`}
-                                    >
-                                        <GridIcon /> {t('grid')}
-                                    </button>
-                                </div>
-                                <p className="text-[10px] text-gray-400 mb-3">Click to add cards to grid. Drag cards to move. Corner to resize.</p>
-                                <div className="grid grid-cols-2 gap-2 mb-6">
-                                    {Object.keys(renderers).map((key) => (
-                                        <button key={key} onClick={() => addCustomCard(key as CardId)} className="p-2 bg-gray-50 dark:bg-black/20 border border-gray-200 dark:border-gray-700 rounded-xl text-xs font-bold text-gray-700 dark:text-gray-300 hover:bg-anilist-blue hover:text-white transition-colors capitalize">
-                                            + {key.replace('_', ' ')}
-                                        </button>
-                                    ))}
-                                </div>
-                                </>
-                            )}
-
-                            {/* SHARED CARD SETTINGS PANEL */}
-                            {activeCardId && (
-                                <div className="pt-4 border-t border-gray-100 dark:border-gray-800 animate-fade-in">
-                                    <label className="block text-[10px] font-black text-anilist-blue uppercase tracking-widest mb-3">{t('cardSettings')}</label>
-                                    {(() => {
-                                        const activeItem = mode === 'standard' 
-                                            ? cards.find(c => c.id === activeCardId) 
-                                            : customLayout.find(c => c.id === activeCardId);
-                                        
-                                        if (!activeItem) return null;
-                                        const type = mode === 'standard' ? (activeItem as CardConfig).id : (activeItem as CustomLayoutItem).type;
-                                        const isChart = ['genres', 'studios', 'formats', 'score_dist'].includes(type);
-                                        
-                                        return (
-                                            <div className="space-y-3">
-                                                <div>
-                                                    <label className="text-[9px] font-bold text-gray-400 uppercase">Variant</label>
-                                                    <div className="flex gap-1 mt-1">
-                                                        {(['default', 'poster', 'minimal', 'stat'] as const).map(v => (
-                                                            <button 
-                                                                key={v} 
-                                                                onClick={() => updateCardSetting(activeCardId, 'variant', v)} 
-                                                                className={`flex-1 py-1 rounded text-[9px] font-bold uppercase border ${activeItem.settings?.variant === v ? 'bg-anilist-blue text-white border-anilist-blue' : 'border-gray-200 dark:border-gray-700 text-gray-500'}`}
-                                                            >
-                                                                {v}
-                                                            </button>
-                                                        ))}
-                                                    </div>
-                                                </div>
-
-                                                <div>
-                                                    <label className="text-[9px] font-bold text-gray-400 uppercase">Alignment</label>
-                                                    <div className="flex bg-gray-50 dark:bg-black/20 rounded-lg p-1 mt-1 border border-gray-200 dark:border-gray-700">
-                                                        {(['left', 'center', 'right'] as const).map(align => (
-                                                            <button 
-                                                                key={align}
-                                                                onClick={() => updateCardSetting(activeCardId, 'alignment', align)}
-                                                                className={`flex-1 py-1 flex items-center justify-center rounded transition-all ${ (activeItem.settings?.alignment || 'center') === align ? 'bg-white dark:bg-gray-700 shadow text-anilist-blue' : 'text-gray-400' }`}
-                                                                title={align}
-                                                            >
-                                                                {align === 'left' ? <AlignLeftIcon /> : align === 'right' ? <AlignRightIcon /> : <AlignCenterIcon />}
-                                                            </button>
-                                                        ))}
-                                                    </div>
-                                                </div>
-                                                
-                                                {isChart && (
-                                                    <div>
-                                                        <label className="text-[9px] font-bold text-gray-400 uppercase">{t('chartStyle')}</label>
-                                                        <Dropdown 
-                                                            options={[
-                                                                { label: 'Bar', value: 'bar' },
-                                                                { label: 'List', value: 'list' },
-                                                                ...(type !== 'studios' ? [
-                                                                    { label: 'Pie', value: 'pie' },
-                                                                    { label: 'Donut', value: 'doughnut' }
-                                                                ] : []),
-                                                                ...(type === 'score_dist' ? [{ label: 'Line', value: 'line' }] : [])
-                                                            ]}
-                                                            value={activeItem.settings?.chartType || 'bar'}
-                                                            onChange={(v) => updateCardSetting(activeCardId, 'chartType', v)}
-                                                        />
-                                                    </div>
-                                                )}
-
-                                                <div>
-                                                    <label className="text-[9px] font-bold text-gray-400 uppercase">{t('opacity')}</label>
-                                                    <input 
-                                                        type="range" min="0" max="1" step="0.1" 
-                                                        value={activeItem.settings?.opacity ?? 1} 
-                                                        onChange={e => updateCardSetting(activeCardId, 'opacity', parseFloat(e.target.value))}
-                                                        className="w-full h-1 mt-2 accent-anilist-blue" 
-                                                    />
-                                                </div>
-                                                <div className="grid grid-cols-2 gap-2">
-                                                    <ColorPicker label="Card BG" color={activeItem.settings?.bgColor || activeTheme.cardBg} onChange={c => updateCardSetting(activeCardId, 'bgColor', c)} />
-                                                    <ColorPicker label="Text" color={activeItem.settings?.textColor || activeTheme.text} onChange={c => updateCardSetting(activeCardId, 'textColor', c)} />
-                                                </div>
-                                                {mode === 'custom' && (
-                                                    <button onClick={() => removeCustomCard(activeCardId)} className="w-full mt-2 bg-red-50 text-red-500 py-2 rounded-lg text-xs font-bold hover:bg-red-500 hover:text-white transition-all">{t('removeCard')}</button>
-                                                )}
-                                            </div>
-                                        );
-                                    })()}
-                                </div>
-                            )}
+                            </div>
+                            <button onClick={() => setShowGrid(!showGrid)} className={`w-full py-2 rounded-xl text-[10px] font-black uppercase border transition-all ${showGrid ? 'bg-anilist-blue text-white' : 'text-gray-400 border-gray-100 dark:border-gray-800'}`}>Toggle Editor Grid</button>
+                            <button onClick={handleDownload} className="w-full bg-green-500 text-white py-4 rounded-2xl font-black uppercase shadow-lg hover:bg-green-600 transition-all flex items-center justify-center gap-2">Download PNG</button>
                         </div>
                     </div>
 
-                    {/* RIGHT COLUMN (Preview 1st on Mobile, 2nd on PC) */}
-                    <div className="order-1 lg:order-2 lg:col-span-8 xl:col-span-9 overflow-x-auto pb-4 custom-scrollbar" ref={previewContainerRef}>
-                        <div className={`${fitToScreen ? 'w-full flex justify-center' : 'w-max'} mx-auto px-4`}>
-                            <div 
-                                className="bg-gray-200 dark:bg-black/20 p-8 rounded-[3rem] border border-gray-300 dark:border-white/5 transition-all duration-300"
-                                style={{
-                                    width: fitToScreen ? 'auto' : 'auto',
-                                    transform: fitToScreen ? 'none' : undefined,
-                                    height: fitToScreen ? (totalHeight * scale) + 64 : 'auto' 
-                                }}
-                            >
-                                <div 
-                                    ref={cardRef} 
-                                    className={`relative transition-transform duration-300 shadow-2xl flex flex-col font-sans overflow-hidden flex-shrink-0`}
-                                    style={{ 
-                                        backgroundColor: activeTheme.bg,
-                                        color: activeTheme.text,
-                                        backgroundImage: bgImage ? `url(${bgImage})` : undefined,
-                                        backgroundSize: 'cover',
-                                        backgroundPosition: 'center',
-                                        width: `${BASE_WIDTH}px`,
-                                        height: `${totalHeight}px`,
-                                        padding: `${PADDING}px`,
-                                        boxSizing: 'border-box',
-                                        transform: fitToScreen ? `scale(${scale})` : 'none',
-                                        transformOrigin: 'top left',
-                                        marginBottom: fitToScreen ? `-${totalHeight * (1 - scale)}px` : 0,
-                                        marginRight: fitToScreen ? `-${BASE_WIDTH * (1 - scale)}px` : 0
-                                    }}
-                                >
-                                    {/* Background Pattern */}
-                                    {!bgImage && <div className="absolute inset-0 opacity-[0.03] pointer-events-none" style={{ backgroundImage: 'radial-gradient(circle at 2px 2px, currentColor 1px, transparent 0)', backgroundSize: '24px 24px' }}></div>}
-                                    <div className="absolute top-0 right-0 w-[500px] h-[500px] opacity-5 blur-3xl rounded-full -translate-y-1/2 translate-x-1/3" style={{ background: `linear-gradient(to bottom right, ${activeTheme.accent}, transparent)` }}></div>
-                                    
-                                    {/* Inner Content Wrapper to Enforce Padding */}
-                                    <div className="relative w-full h-full z-10">
-                                        {mode === 'standard' ? (
-                                            /* STANDARD GRID */
-                                            <div className="relative z-10 grid gap-0 h-full w-full" style={{ display: 'grid', gridTemplateColumns: 'repeat(12, 1fr)' }}>
-                                                {cards.filter(c => c.visible).map((card) => {
-                                                    const Component = renderers[card.id];
-                                                    if (!Component) return null;
-                                                    
-                                                    const spec = CARD_SPECS[card.id];
-                                                    const rows = card.width === 'full' ? spec.fullH : spec.halfH;
-                                                    const heightPx = rows * UNIT_SIZE;
-                                                    const colSpan = getGridClass(card.width);
-
-                                                    return (
-                                                        <div 
-                                                            key={card.id} 
-                                                            className={`${colSpan} p-[5px] transition-all cursor-pointer ${activeCardId === card.id ? 'ring-2 ring-anilist-blue rounded-3xl z-20' : ''}`}
-                                                            style={{ height: `${heightPx}px`, opacity: card.settings.opacity ?? 1 }}
-                                                            onClick={() => setActiveCardId(card.id)}
-                                                        >
-                                                            <Component 
-                                                                stats={stats} 
-                                                                theme={activeTheme} 
-                                                                width={card.width === 'full' || card.width === 'half' ? card.width : 'custom'} 
-                                                                data={{ username, year, showUser }} 
-                                                                settings={card.settings}
-                                                            />
-                                                        </div>
-                                                    );
-                                                })}
+                    {/* Preview */}
+                    <div className="lg:col-span-9 flex justify-center overflow-visible" ref={previewContainerRef}>
+                        <div 
+                            ref={cardRef}
+                            className="relative shadow-2xl flex-shrink-0 transition-transform duration-500"
+                            onPointerMove={handlePointerMove}
+                            onPointerUp={() => {setDragItem(null); setResizeItem(null);}}
+                            style={{
+                                width: BASE_WIDTH,
+                                height: totalH,
+                                backgroundColor: activeTheme.bg,
+                                padding: PADDING,
+                                transform: `scale(${scale})`,
+                                transformOrigin: 'top center',
+                                marginBottom: fitToScreen ? `-${totalH * (1 - scale)}px` : 0
+                            }}
+                        >
+                            {/* Grid Overlay */}
+                            {showGrid && (
+                                <div className="absolute inset-0 z-50 pointer-events-none opacity-10" style={{ backgroundImage: `linear-gradient(to right, #888 1px, transparent 1px), linear-gradient(to bottom, #888 1px, transparent 1px)`, backgroundSize: `${UNIT_SIZE}px ${UNIT_SIZE}px`, margin: PADDING }} />
+                            )}
+                            
+                            <div className="relative w-full h-full">
+                                {customLayout.map(item => {
+                                    const Component = renderers[item.type];
+                                    return (
+                                        <div 
+                                            key={item.id}
+                                            className={`absolute p-2 group transition-all duration-300 ${activeCardId === item.id ? 'z-40' : 'z-10'}`}
+                                            style={{ left: item.x * UNIT_SIZE, top: item.y * UNIT_SIZE, width: item.w * UNIT_SIZE, height: item.h * UNIT_SIZE }}
+                                            onPointerDown={() => setActiveCardId(item.id)}
+                                        >
+                                            <div className={`w-full h-full relative ${activeCardId === item.id ? 'ring-4 ring-anilist-blue rounded-[3rem]' : ''}`}>
+                                                <Component stats={stats} theme={activeTheme} width="custom" data={{ username, year, showUser }} settings={item.settings}/>
+                                                {/* UI Controls */}
+                                                <div className="absolute top-4 right-4 opacity-0 group-hover:opacity-100 transition-opacity flex gap-2">
+                                                    <div onPointerDown={e => handlePointerDown(e, item, 'drag')} className="p-2 bg-white text-anilist-dark rounded-xl shadow-xl cursor-move"><DragHandleIcon/></div>
+                                                </div>
+                                                <div onPointerDown={e => handlePointerDown(e, item, 'resize')} className="absolute bottom-4 right-4 p-2 bg-white text-anilist-dark rounded-xl shadow-xl opacity-0 group-hover:opacity-100 cursor-se-resize transition-opacity"><ResizeHandleIcon/></div>
                                             </div>
-                                        ) : (
-                                            /* CUSTOM BENTO GRID */
-                                            <div 
-                                                className="relative w-full h-full" 
-                                                ref={gridRef}
-                                                onPointerMove={handlePointerMove}
-                                                onPointerUp={handlePointerUp}
-                                                onPointerLeave={handlePointerUp}
-                                            >
-                                                {validCustomLayout.map(item => {
-                                                    const Component = renderers[item.type];
-                                                    const isDragging = dragItem?.id === item.id;
-                                                    const isResizing = resizeItem?.id === item.id;
-                                                    
-                                                    const pxX = item.x * UNIT_SIZE;
-                                                    const pxY = item.y * UNIT_SIZE;
-                                                    const pxW = item.w * UNIT_SIZE;
-                                                    const pxH = item.h * UNIT_SIZE;
-
-                                                    return (
-                                                        <div 
-                                                            key={item.id}
-                                                            className={`absolute transition-shadow ${activeCardId === item.id ? 'z-50 ring-2 ring-anilist-blue' : 'z-10'}`}
-                                                            style={{
-                                                                left: `${pxX}px`,
-                                                                top: `${pxY}px`,
-                                                                width: `${pxW}px`,
-                                                                height: `${pxH}px`,
-                                                                padding: '5px',
-                                                                opacity: item.settings.opacity,
-                                                                transition: isDragging || isResizing ? 'none' : 'all 0.2s ease-out'
-                                                            }}
-                                                            onPointerDown={() => setActiveCardId(item.id)}
-                                                        >
-                                                            <div className="w-full h-full relative group">
-                                                                <Component 
-                                                                    stats={stats} 
-                                                                    theme={activeTheme} 
-                                                                    width="custom" 
-                                                                    data={{ username, year, showUser }}
-                                                                    settings={item.settings}
-                                                                />
-                                                                
-                                                                <div className={`absolute top-2 right-2 flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity ${isDragging ? 'opacity-100' : ''}`}>
-                                                                    <div 
-                                                                        className="p-1.5 bg-white text-black rounded-lg shadow cursor-move"
-                                                                        style={{ touchAction: 'none' }}
-                                                                        onPointerDown={(e) => handlePointerDown(e, item, 'drag')}
-                                                                    >
-                                                                        <DragHandleIcon />
-                                                                    </div>
-                                                                </div>
-                                                                
-                                                                <div 
-                                                                    className="absolute bottom-2 right-2 p-1 bg-white text-black rounded-full shadow cursor-se-resize opacity-0 group-hover:opacity-100 transition-opacity"
-                                                                    style={{ touchAction: 'none' }}
-                                                                    onPointerDown={(e) => handlePointerDown(e, item, 'resize')}
-                                                                >
-                                                                    <ResizeHandleIcon />
-                                                                </div>
-
-                                                                <div 
-                                                                    className="absolute bottom-2 left-2 p-1 bg-white text-black rounded-full shadow cursor-sw-resize opacity-0 group-hover:opacity-100 transition-opacity"
-                                                                    style={{ touchAction: 'none' }}
-                                                                    onPointerDown={(e) => handlePointerDown(e, item, 'scale')}
-                                                                    title="Scale (Maintain Ratio)"
-                                                                >
-                                                                    <ScaleIcon />
-                                                                </div>
-                                                            </div>
-                                                        </div>
-                                                    );
-                                                })}
-                                            </div>
-                                        )}
-
-                                        {(dragItem || resizeItem || showGrid) && (
-                                            <div className="absolute inset-0 pointer-events-none z-[60] opacity-40" style={{ backgroundImage: `linear-gradient(to right, rgba(128,128,128,0.5) 1px, transparent 1px), linear-gradient(to bottom, rgba(128,128,128,0.5) 1px, transparent 1px)`, backgroundSize: `${UNIT_SIZE}px ${UNIT_SIZE}px` }}></div>
-                                        )}
-                                    </div>
-
-                                    <div className="mt-8 text-center opacity-30 text-[10px] font-black uppercase tracking-[0.3em] relative z-10 absolute bottom-4 w-full left-0">
-                                        {t('generatedBy')}
-                                    </div>
-                                </div>
+                                        </div>
+                                    );
+                                })}
                             </div>
+                            <div className="absolute bottom-6 w-full left-0 text-center text-[10px] font-black uppercase tracking-[0.4em] opacity-20" style={{ color: activeTheme.text }}>Generated by Profile Pulse</div>
                         </div>
                     </div>
                 </div>

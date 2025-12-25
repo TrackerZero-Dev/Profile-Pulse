@@ -74,6 +74,19 @@ const OnboardingStep: React.FC<{ number: string, title: string, desc: string, ic
   </div>
 );
 
+const ToolkitSummaryItem: React.FC<{ title: string, desc: string, icon: string, link: string, status: string }> = ({ title, desc, icon, link, status }) => (
+  <a href={link} className="flex flex-col p-8 bg-white dark:bg-anilist-gray rounded-[2.5rem] border border-gray-100 dark:border-anilist-highlight hover:border-anilist-blue shadow-lg hover:shadow-2xl transition-all duration-500 group">
+    <div className="flex items-center justify-between mb-6">
+      <div className="w-14 h-14 bg-gray-50 dark:bg-anilist-dark rounded-2xl flex items-center justify-center text-3xl group-hover:scale-110 group-hover:rotate-6 transition-transform">
+        {icon}
+      </div>
+      <span className="px-3 py-1 bg-blue-50 dark:bg-blue-900/20 text-anilist-blue text-[9px] font-black uppercase rounded-lg border border-blue-100 dark:border-blue-900/30">{status}</span>
+    </div>
+    <h4 className="text-xl font-bold text-gray-800 dark:text-white mb-2 group-hover:text-anilist-blue transition-colors">{title}</h4>
+    <p className="text-sm text-gray-500 dark:text-gray-400 leading-relaxed">{desc}</p>
+  </a>
+);
+
 const Home = () => {
   const { currentUser, t, setCurrentPage } = useApp();
   const [username, setUsername] = useState('');
@@ -281,7 +294,7 @@ const Home = () => {
         <div className="w-full max-w-4xl mt-12 px-6 space-y-6">
             <div className="h-56 md:h-72 w-full rounded-[2.5rem] bg-gray-200 dark:bg-anilist-gray animate-pulse" />
         </div>
-      ) : displayedUser && (
+      ) : displayedUser ? (
         <div className="w-full max-w-4xl mt-12 px-6 animate-scale-in space-y-8">
            {viewSelf && !searchedUser && (
               <div className="flex justify-start">
@@ -382,42 +395,85 @@ const Home = () => {
               <div className="mt-16 border-t border-gray-100 dark:border-anilist-highlight pt-12">
                 <div className="flex items-center justify-between mb-10">
                     <h3 className="text-2xl font-black text-gray-800 dark:text-white uppercase tracking-tighter flex items-center gap-3">
-                        <div className="text-anilist-blue animate-bounce-slow"><ToolIcon /></div>
+                        <div className="text-anilist-blue animate-bounce-soft"><ToolIcon /></div>
                         {t('availableTools')}
                     </h3>
                 </div>
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                  <a href="/pulse" className="p-10 rounded-[3rem] border-2 border-transparent hover:border-anilist-blue bg-gray-5 dark:bg-anilist-dark shadow-inner hover:shadow-2xl transition-all duration-500 group active:scale-[0.98] relative overflow-hidden">
-                    <div className="absolute -top-4 -right-4 p-4 opacity-[0.03] group-hover:opacity-100 group-hover:-translate-x-2 group-hover:translate-y-2 transition-all duration-700"><ActivityIcon /></div>
-                    <div className="flex items-center justify-between mb-6">
-                      <div className="w-14 h-14 bg-gradient-to-br from-anilist-blue to-cyan-400 rounded-3xl flex items-center justify-center text-white shadow-xl group-hover:rotate-6 transition-all duration-500">
-                        <svg width="28" height="28" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M2 12H5L8 19L12 5L15 12H18M22 12H20" stroke="white" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" /></svg>
-                      </div>
-                    </div>
-                    <h4 className="text-2xl font-black text-gray-800 dark:text-white mb-2">{t('dynamicPulse')}</h4>
-                    <span className="text-[10px] font-black text-green-500 bg-green-50 dark:bg-green-900/20 px-2 py-0.5 rounded-full mb-4 inline-block">● {t('hitCounter')}</span>
-                    <p className="text-sm text-gray-500 dark:text-gray-400 leading-relaxed group-hover:text-gray-600 dark:group-hover:text-gray-300 transition-colors">
-                      {currentUser?.id === displayedUser.id ? t('pulseDescUser') : t('pulseDescGuest').replace('{name}', displayedUser.name)}
-                    </p>
-                  </a>
-
-                  <ToolCard title={t('markdownTitle')} description={t('markdownDesc')} status="HOT" icon="✍️" disabled={false} onClick={() => navigateTo('markdown')} />
-                  <ToolCard title={t('generateWrapped')} description={t('wrappedDesc')} status="NEW" icon="📊" disabled={false} onClick={() => navigateTo('wrapped')} />
+                  <ToolkitSummaryItem 
+                    title={t('dynamicPulse')} 
+                    desc={t('pulseDescUser')} 
+                    icon="⚡" 
+                    link="/pulse" 
+                    status="HOT" 
+                  />
+                  <ToolkitSummaryItem 
+                    title={t('markdownTitle')} 
+                    desc={t('markdownDesc')} 
+                    icon="✍️" 
+                    link="/markdown" 
+                    status="POPULAR" 
+                  />
+                  <ToolkitSummaryItem 
+                    title={t('generateWrapped')} 
+                    desc={t('wrappedDesc')} 
+                    icon="📊" 
+                    link="/wrapped" 
+                    status="NEW" 
+                  />
                 </div>
               </div>
             </div>
         </div>
-      )}
-
-      {!displayedUser && !loading && (
-        <div className="w-full max-w-6xl mt-32 px-6 pb-20">
-            <div className="text-center mb-20 animate-fade-in animate-delay-300">
-                <h3 className="text-4xl font-black text-gray-800 dark:text-white uppercase tracking-tighter mb-4">{t('howItWorks')}</h3>
+      ) : (
+        <div className="w-full flex flex-col items-center">
+            {/* Landing Content for Anonymous Users */}
+            <div className="w-full max-w-6xl mt-20 px-6">
+                <div className="text-center mb-16">
+                    <h3 className="text-4xl font-black text-gray-800 dark:text-white uppercase tracking-tighter mb-4">Discover the Toolkit</h3>
+                    <p className="text-gray-500 dark:text-gray-400 max-w-xl mx-auto font-medium">Power up your Anilist profile with our collection of specialized customization tools.</p>
+                </div>
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+                    <ToolkitSummaryItem 
+                      title="Hit Counter" 
+                      desc="Real-time visitor tracking with dynamic SVGs. Choose from multiple badge styles." 
+                      icon="⚡" 
+                      link="/pulse" 
+                      status="HOT" 
+                    />
+                    <ToolkitSummaryItem 
+                      title="Markdown Studio" 
+                      desc="A 1:1 rendering editor to craft the perfect 'About Me' bio with layout widgets." 
+                      icon="✍️" 
+                      link="/markdown" 
+                      status="FREE" 
+                    />
+                    <ToolkitSummaryItem 
+                      title="AniWrapped" 
+                      desc="Generate a stunning year-in-review infographic of your anime journey." 
+                      icon="📊" 
+                      link="/wrapped" 
+                      status="NEW" 
+                    />
+                    <ToolkitSummaryItem 
+                      title="Custom Badges" 
+                      desc="Create static or animated badges for anything. Your Pulse, Your Choice." 
+                      icon="🎨" 
+                      link="/pulse" 
+                      status="EASY" 
+                    />
+                </div>
             </div>
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-10">
-                <OnboardingStep number="1" title={t('step1Title')} desc={IS_LOGIN_ENABLED ? t('step1Desc') : t('heroSubtitle')} icon="🛰️" delay="animate-delay-100" t={t} />
-                <OnboardingStep number="2" title={t('step2Title')} desc={t('step2Desc')} icon="🎨" delay="animate-delay-200" t={t} />
-                <OnboardingStep number="3" title={t('step3Title')} desc={t('step3Desc')} icon="🚀" delay="animate-delay-300" t={t} />
+
+            <div className="w-full max-w-6xl mt-32 px-6">
+                <div className="text-center mb-20">
+                    <h3 className="text-4xl font-black text-gray-800 dark:text-white uppercase tracking-tighter mb-4">{t('howItWorks')}</h3>
+                </div>
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-10">
+                    <OnboardingStep number="1" title={t('step1Title')} desc={IS_LOGIN_ENABLED ? t('step1Desc') : t('heroSubtitle')} icon="🛰️" delay="animate-delay-100" t={t} />
+                    <OnboardingStep number="2" title={t('step2Title')} desc={t('step2Desc')} icon="🎨" delay="animate-delay-200" t={t} />
+                    <OnboardingStep number="3" title={t('step3Title')} desc={t('step3Desc')} icon="🚀" delay="animate-delay-300" t={t} />
+                </div>
             </div>
         </div>
       )}
