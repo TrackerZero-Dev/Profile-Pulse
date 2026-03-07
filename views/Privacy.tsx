@@ -30,7 +30,7 @@ const Privacy = () => {
           </p>
           <ul className="list-disc pl-5 mt-4 space-y-2">
             <li><strong>IP Hashing</strong>: We never store your raw IP address. Instead, we use a secure cryptographic salt to create a one-way hash.</li>
-            <li><strong>Automatic Deletion</strong>: All visitor hash records are automatically deleted after 24 hours. We only keep the aggregate count.</li>
+            <li><strong>Automatic Deletion</strong>: All visitor hash records are automatically cleared daily at midnight (UTC) via a full table truncation. We only keep the aggregate count.</li>
             <li><strong>No Tracking</strong>: We do not use cookies for tracking or sell your data to third parties.</li>
           </ul>
         </section>

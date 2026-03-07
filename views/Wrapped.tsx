@@ -867,11 +867,9 @@ const Wrapped = () => {
                             onChange={(e) => setYear(e.target.value === 'all' ? 'all' : parseInt(e.target.value))}
                             className="bg-gray-100 dark:bg-[#0b1622] text-gray-800 dark:text-white px-4 py-3 rounded-xl outline-none border border-transparent focus:border-anilist-blue w-full md:w-32 font-bold cursor-pointer"
                         >
-                            <option value={2025}>2025</option>
-                            <option value={2024}>2024</option>
-                            <option value={2023}>2023</option>
-                            <option value={2022}>2022</option>
-                            <option value={2021}>2021</option>
+                            {Array.from({ length: new Date().getFullYear() - 2020 }, (_, i) => new Date().getFullYear() - i).map(y => (
+                                <option key={y} value={y}>{y}</option>
+                            ))}
                             <option value="all">{t('allTime')}</option>
                         </select>
                         <button 

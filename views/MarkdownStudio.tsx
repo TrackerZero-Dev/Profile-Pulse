@@ -3,31 +3,33 @@ import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useApp } from '../context/AppContext';
 import { 
     CopyIcon, TrashIcon, BoldIcon, ItalicIcon, 
-    StrikethroughIcon, LinkIcon, ImageIcon, VideoIcon, 
-    GridIcon, QuoteIcon, CodeIcon, HeaderIcon, EyeIcon, ListIcon,
-    AlignLeftIcon, AlignCenterIcon, AlignRightIcon
+    StrikethroughIcon, LinkIcon, ImageIcon, YoutubeIcon, WebMIcon,
+    GridIcon, QuoteIcon, CodeIcon, HeaderIcon, EyeIcon, ListIcon, OrderedListIcon,
+    AlignCenterIcon
 } from '../components/Icons';
 import Modal from '../components/Modal';
 
 // Robust Parser for Anilist specific flavors
 const parseMarkdown = (text: string) => {
-    // 1. Basic HTML Escaping to prevent injection, but allow specific tags later
     let html = text
         .replace(/&/g, '&amp;')
         .replace(/</g, '&lt;')
         .replace(/>/g, '&gt;');
 
-    // 2. Anilist Media & Special Tags
+    // 1. Anilist Specific Syntax
     
+    // Center: ~~~ text ~~~
+    html = html.replace(/~~~([\s\S]*?)~~~/g, '<div style="text-align: center;">$1</div>');
+
     // YouTube: youtube(ID) -> iframe
     html = html.replace(/youtube\(([a-zA-Z0-9_-]+)\)/g, '<div class="youtube-embed"><iframe width="100%" height="315" src="https://www.youtube.com/embed/$1" frameborder="0" allowfullscreen></iframe></div>');
 
     // WebM: webm(url) -> video
     html = html.replace(/webm\((.*?)\)/g, '<video controls src="$1" style="max-width: 100%; border-radius: 4px; display: block; margin: 10px 0;"></video>');
 
-    // Images with specific Width (px or %) - UPDATED REGEX FOR DECIMALS
-    // Matches img100(url), img33.3%(url)
-    html = html.replace(/img([\d.]+%?)\((.*?)\)/g, (match, width, url) => {
+    // Images: img100(url), img33%(url) - NO DECIMALS
+    // Strictly integer width for pixels, or integer percentage
+    html = html.replace(/img(\d+%?)\((.*?)\)/g, (match, width, url) => {
         const w = width.includes('%') ? width : width + 'px';
         return `<img src="${url}" style="width: ${w}; max-width: 100%; border-radius: 4px; display: inline-block; vertical-align: middle; margin: 2px;" />`;
     });
@@ -36,21 +38,15 @@ const parseMarkdown = (text: string) => {
     html = html.replace(/img\((.*?)\)/g, '<img src="$1" style="max-width: 100%; border-radius: 4px; display: inline-block; margin: 5px 0;" />');
     html = html.replace(/!\[([^\]]*)\]\((.*?)\)/g, '<img src="$2" alt="$1" style="max-width: 100%; border-radius: 4px; display: inline-block; margin: 5px 0;" />');
 
-    // 3. Text Formatting
+    // 2. Standard Formatting
     
     // Headers (## Title)
     html = html.replace(/^### (.*$)/gm, '<h3 style="font-size: 1.1em; font-weight: bold; margin-top: 1em; margin-bottom: 0.5em;">$1</h3>');
     html = html.replace(/^## (.*$)/gm, '<h2 style="font-size: 1.4em; font-weight: 800; border-bottom: 1px solid rgba(255,255,255,0.1); padding-bottom: 0.2em; margin-top: 1em; margin-bottom: 0.5em;">$1</h2>');
     html = html.replace(/^# (.*$)/gm, '<h1 style="font-size: 1.7em; font-weight: 900; margin-top: 1em; margin-bottom: 0.5em;">$1</h1>');
 
-    // Alignment Tags (HTML)
-    html = html.replace(/&lt;center&gt;([\s\S]*?)&lt;\/center&gt;/g, '<div style="text-align: center;">$1</div>');
-    html = html.replace(/&lt;div align="center"&gt;([\s\S]*?)&lt;\/div&gt;/g, '<div style="text-align: center;">$1</div>');
-    html = html.replace(/&lt;div align="right"&gt;([\s\S]*?)&lt;\/div&gt;/g, '<div style="text-align: right;">$1</div>');
-    html = html.replace(/&lt;div align="left"&gt;([\s\S]*?)&lt;\/div&gt;/g, '<div style="text-align: left;">$1</div>');
-
-    // Bold, Italic, Strike, Underline
-    html = html.replace(/__([^__]+)__/g, '<b>$1</b>'); // Anilist uses __ for bold often
+    // Bold, Italic, Strike
+    html = html.replace(/__([^__]+)__/g, '<b>$1</b>'); 
     html = html.replace(/\*\*(.*?)\*\*/g, '<b>$1</b>');
     html = html.replace(/_([^_]+)_/g, '<i>$1</i>');
     html = html.replace(/\*([^*]+)\*/g, '<i>$1</i>');
@@ -68,13 +64,52 @@ const parseMarkdown = (text: string) => {
     // Code
     html = html.replace(/`([^`]+)`/g, '<code style="background: rgba(0,0,0,0.3); padding: 2px 4px; border-radius: 3px; font-family: monospace;">$1</code>');
 
-    // Horizontal Rule
-    html = html.replace(/^---$/gm, '<hr style="border: 0; border-top: 1px solid rgba(255,255,255,0.1); margin: 20px 0;" />');
+    // Lists (Basic rendering)
+    html = html.replace(/^\d+\.\s+(.*)$/gm, '<div style="margin-left: 20px;">$1</div>');
+    html = html.replace(/^[\-\*]\s+(.*)$/gm, '<div style="margin-left: 20px;">• $1</div>');
 
     // Line breaks
     html = html.replace(/\n/g, '<br/>');
 
     return html;
+};
+
+// --- LINTER ---
+interface LintError {
+    line: number | string;
+    msg: string;
+}
+
+const lintMarkdown = (text: string): LintError[] => {
+    const errors: LintError[] = [];
+    const lines = text.split('\n');
+    
+    lines.forEach((line, idx) => {
+        const lineNum = idx + 1;
+        // Check for decimal widths in images which are not supported
+        if (/img[\d.]+\./.test(line)) {
+            errors.push({ line: lineNum, msg: "Image widths must be integers (no decimals allowed)." });
+        }
+        
+        // Check for unclosed links (basic)
+        if ((line.match(/\[/g) || []).length !== (line.match(/\]/g) || []).length) {
+             errors.push({ line: lineNum, msg: "Potential unclosed link bracket." });
+        }
+    });
+
+    // Global checks
+    const spoilerOpen = (text.match(/~!/g) || []).length;
+    const spoilerClose = (text.match(/!~/g) || []).length;
+    if (spoilerOpen !== spoilerClose) {
+        errors.push({ line: 'Global', msg: `Unmatched Spoilers: ${spoilerOpen} opened vs ${spoilerClose} closed.` });
+    }
+
+    const centerTags = (text.match(/~~~/g) || []).length;
+    if (centerTags % 2 !== 0) {
+        errors.push({ line: 'Global', msg: "Unclosed Center tag (~~~)." });
+    }
+
+    return errors;
 };
 
 const MarkdownStudio = () => {
@@ -83,18 +118,14 @@ const MarkdownStudio = () => {
     const [activeTab, setActiveTab] = useState<'editor' | 'preview'>('editor');
     
     // Modal States
-    const [modalType, setModalType] = useState<'grid' | 'image' | 'video' | null>(null);
+    const [modalType, setModalType] = useState<'grid' | 'image' | 'youtube' | 'webm' | null>(null);
     
-    // Grid State
+    // Inputs
     const [gridCols, setGridCols] = useState(3);
     const [gridUrls, setGridUrls] = useState('');
-    
-    // Image State
     const [imgUrl, setImgUrl] = useState('');
     const [imgWidth, setImgWidth] = useState('');
-    
-    // Video State
-    const [videoUrl, setVideoUrl] = useState('');
+    const [mediaUrl, setMediaUrl] = useState('');
 
     const textAreaRef = useRef<HTMLTextAreaElement>(null);
 
@@ -103,6 +134,7 @@ const MarkdownStudio = () => {
     }, [markdown]);
 
     const renderedHtml = useMemo(() => parseMarkdown(markdown), [markdown]);
+    const lintErrors = useMemo(() => lintMarkdown(markdown), [markdown]);
 
     const insertAtCursor = (textToInsert: string, wrapPattern?: [string, string]) => {
         if (!textAreaRef.current) return;
@@ -118,7 +150,7 @@ const MarkdownStudio = () => {
             const selectedText = text.substring(start, end);
             const replacement = `${wrapPattern[0]}${selectedText || 'text'}${wrapPattern[1]}`;
             newText = text.substring(0, start) + replacement + text.substring(end);
-            newCursorPos = start + wrapPattern[0].length + (selectedText ? selectedText.length : 4); // 4 for 'text'
+            newCursorPos = start + wrapPattern[0].length + (selectedText ? selectedText.length : 4); 
         } else {
             newText = text.substring(0, start) + textToInsert + text.substring(end);
             newCursorPos = start + textToInsert.length;
@@ -126,7 +158,6 @@ const MarkdownStudio = () => {
 
         setMarkdown(newText);
         
-        // Re-focus and set cursor (needs timeout for React render cycle)
         setTimeout(() => {
             if (textAreaRef.current) {
                 textAreaRef.current.focus();
@@ -138,26 +169,21 @@ const MarkdownStudio = () => {
     // --- Action Handlers ---
 
     const handleGridGenerate = () => {
-        // Filter empty lines
         let lines = gridUrls.split('\n').filter(l => l.trim().length > 0);
-        
-        // Placeholder Logic: Ensure we have at least 'gridCols' items to form a complete row structure
         const placeholderUrl = 'https://s4.anilist.co/file/anilistcdn/media/anime/cover/medium/default.jpg';
         
         if (lines.length === 0) {
-            // If empty, generate full row of placeholders
             lines = Array(gridCols).fill(placeholderUrl);
         } else if (lines.length < gridCols) {
-            // If less than cols, fill the rest
             const missing = gridCols - lines.length;
             for(let i=0; i<missing; i++) lines.push(placeholderUrl);
         }
         
-        // Formula: (100 / count) - 1
-        // We round to 2 decimal places to be safe and precise
         const rawWidth = (100 / gridCols) - 1;
-        const widthVal = Math.floor(rawWidth * 100) / 100; 
-        const widthStr = `${widthVal}%`;
+        const widthVal = Math.floor(rawWidth * 100) / 100; // Keep decimal for calc but regex needs to allow it? User said remove decimal support for image.
+        // If user wants no decimals, we floor it.
+        const widthInt = Math.floor(rawWidth);
+        const widthStr = `${widthInt}%`;
         
         const gridMarkdown = lines.map(url => `img${widthStr}(${url.trim()})`).join(' ');
         insertAtCursor(`\n${gridMarkdown}\n`);
@@ -170,8 +196,10 @@ const MarkdownStudio = () => {
     const handleImageInsert = () => {
         if (!imgUrl) return;
         let snippet = '';
-        if (imgWidth.trim()) {
-            snippet = `img${imgWidth.trim()}(${imgUrl})`;
+        // Strict integer check
+        const safeWidth = imgWidth.trim().split('.')[0]; 
+        if (safeWidth) {
+            snippet = `img${safeWidth}(${imgUrl})`;
         } else {
             snippet = `img(${imgUrl})`;
         }
@@ -180,18 +208,24 @@ const MarkdownStudio = () => {
         setImgUrl(''); setImgWidth('');
     };
 
-    const handleVideoInsert = () => {
-        if (!videoUrl) return;
-        // Extract ID if full URL
-        let id = videoUrl;
+    const handleYoutubeInsert = () => {
+        if (!mediaUrl) return;
+        let id = mediaUrl;
         const regExp = /^.*(youtu.be\/|v\/|u\/\w\/|embed\/|watch\?v=|&v=)([^#&?]*).*/;
-        const match = videoUrl.match(regExp);
+        const match = mediaUrl.match(regExp);
         if (match && match[2].length === 11) {
             id = match[2];
         }
         insertAtCursor(`youtube(${id})`);
         setModalType(null);
-        setVideoUrl('');
+        setMediaUrl('');
+    };
+
+    const handleWebmInsert = () => {
+        if (!mediaUrl) return;
+        insertAtCursor(`webm(${mediaUrl})`);
+        setModalType(null);
+        setMediaUrl('');
     };
 
     const handleCopy = () => {
@@ -199,57 +233,52 @@ const MarkdownStudio = () => {
         showToast('Markdown copied!', 'success');
     };
 
+    const ToolbarButton = ({ onClick, icon, title, active = false }: any) => (
+        <button 
+            onClick={onClick} 
+            className={`p-2 rounded hover:bg-white dark:hover:bg-gray-700 transition-colors ${active ? 'text-anilist-blue' : 'text-gray-500 dark:text-gray-400'}`} 
+            title={title}
+        >
+            {icon}
+        </button>
+    );
+
+    const Separator = () => <div className="w-px h-6 bg-gray-200 dark:bg-gray-700 mx-1"></div>;
+
     return (
         <div className="flex flex-col flex-1 h-full min-h-[calc(100vh-73px)] relative">
-            {/* Toolbar */}
+            {/* ANILIST STYLE TOOLBAR */}
             <div className="bg-white dark:bg-anilist-gray border-b border-gray-100 dark:border-anilist-highlight p-2 sticky top-[73px] z-30 shadow-sm transition-colors">
                 <div className="max-w-6xl mx-auto flex flex-col md:flex-row items-start md:items-center justify-between gap-3">
                     
-                    {/* Formatting Tools */}
-                    <div className="flex flex-wrap gap-1 items-center">
-                        {/* Text Styles */}
-                        <div className="flex bg-gray-100 dark:bg-anilist-dark rounded-lg p-1 gap-0.5">
-                            <button onClick={() => insertAtCursor('', ['__', '__'])} className="p-1.5 rounded hover:bg-white dark:hover:bg-gray-700 text-gray-500 dark:text-gray-400" title="Bold"><BoldIcon /></button>
-                            <button onClick={() => insertAtCursor('', ['_', '_'])} className="p-1.5 rounded hover:bg-white dark:hover:bg-gray-700 text-gray-500 dark:text-gray-400" title="Italic"><ItalicIcon /></button>
-                            <button onClick={() => insertAtCursor('', ['~~', '~~'])} className="p-1.5 rounded hover:bg-white dark:hover:bg-gray-700 text-gray-500 dark:text-gray-400" title="Strike"><StrikethroughIcon /></button>
-                            <button onClick={() => insertAtCursor('', ['~!', '!~'])} className="p-1.5 rounded hover:bg-white dark:hover:bg-gray-700 text-gray-500 dark:text-gray-400" title="Spoiler"><EyeIcon /></button>
-                        </div>
+                    <div className="flex flex-wrap gap-1 items-center bg-gray-100 dark:bg-anilist-dark rounded-lg p-1">
+                        {/* Group 1: Formatting */}
+                        <ToolbarButton onClick={() => insertAtCursor('', ['__', '__'])} icon={<BoldIcon />} title="Bold" />
+                        <ToolbarButton onClick={() => insertAtCursor('', ['_', '_'])} icon={<ItalicIcon />} title="Italic" />
+                        <ToolbarButton onClick={() => insertAtCursor('', ['~~', '~~'])} icon={<StrikethroughIcon />} title="Strike" />
+                        <ToolbarButton onClick={() => insertAtCursor('', ['~!', '!~'])} icon={<EyeIcon />} title="Spoiler" />
                         
-                        <div className="w-px h-6 bg-gray-200 dark:bg-gray-700 mx-1"></div>
+                        <Separator />
 
-                        {/* Structure */}
-                        <div className="flex bg-gray-100 dark:bg-anilist-dark rounded-lg p-1 gap-0.5">
-                            <button onClick={() => insertAtCursor('', ['## ', ''])} className="p-1.5 rounded hover:bg-white dark:hover:bg-gray-700 text-gray-500 dark:text-gray-400" title="Header"><HeaderIcon /></button>
-                            <button onClick={() => insertAtCursor('', ['>', ''])} className="p-1.5 rounded hover:bg-white dark:hover:bg-gray-700 text-gray-500 dark:text-gray-400" title="Quote"><QuoteIcon /></button>
-                            <button onClick={() => insertAtCursor('', ['[', '](url)'])} className="p-1.5 rounded hover:bg-white dark:hover:bg-gray-700 text-gray-500 dark:text-gray-400" title="Link"><LinkIcon /></button>
-                            <button onClick={() => insertAtCursor('', ['`', '`'])} className="p-1.5 rounded hover:bg-white dark:hover:bg-gray-700 text-gray-500 dark:text-gray-400" title="Code"><CodeIcon /></button>
-                        </div>
+                        {/* Group 2: Media */}
+                        <ToolbarButton onClick={() => insertAtCursor('', ['[', '](url)'])} icon={<LinkIcon />} title="Link" />
+                        <ToolbarButton onClick={() => setModalType('image')} icon={<ImageIcon />} title="Image" />
+                        <ToolbarButton onClick={() => setModalType('youtube')} icon={<YoutubeIcon />} title="Youtube" />
+                        <ToolbarButton onClick={() => setModalType('webm')} icon={<WebMIcon />} title="WebM" />
 
-                        <div className="w-px h-6 bg-gray-200 dark:bg-gray-700 mx-1"></div>
+                        <Separator />
 
-                        {/* Alignment */}
-                        <div className="flex bg-gray-100 dark:bg-anilist-dark rounded-lg p-1 gap-0.5">
-                            <button onClick={() => insertAtCursor('', ['<div align="left">', '</div>'])} className="p-1.5 rounded hover:bg-white dark:hover:bg-gray-700 text-gray-500 dark:text-gray-400" title="Align Left"><AlignLeftIcon /></button>
-                            <button onClick={() => insertAtCursor('', ['<center>', '</center>'])} className="p-1.5 rounded hover:bg-white dark:hover:bg-gray-700 text-gray-500 dark:text-gray-400" title="Align Center"><AlignCenterIcon /></button>
-                            <button onClick={() => insertAtCursor('', ['<div align="right">', '</div>'])} className="p-1.5 rounded hover:bg-white dark:hover:bg-gray-700 text-gray-500 dark:text-gray-400" title="Align Right"><AlignRightIcon /></button>
-                        </div>
-
-                        <div className="w-px h-6 bg-gray-200 dark:bg-gray-700 mx-1"></div>
-
-                        {/* Media */}
-                        <div className="flex bg-gray-100 dark:bg-anilist-dark rounded-lg p-1 gap-0.5">
-                            <button onClick={() => setModalType('image')} className="p-1.5 rounded hover:bg-white dark:hover:bg-gray-700 text-gray-500 dark:text-gray-400" title="Insert Image"><ImageIcon /></button>
-                            <button onClick={() => setModalType('video')} className="p-1.5 rounded hover:bg-white dark:hover:bg-gray-700 text-gray-500 dark:text-gray-400" title="Insert Video"><VideoIcon /></button>
-                            <button onClick={() => setModalType('grid')} className="p-1.5 rounded hover:bg-white dark:hover:bg-gray-700 text-anilist-blue font-bold flex items-center gap-1" title="Grid Generator"><GridIcon /></button>
-                        </div>
+                        {/* Group 3: Structure */}
+                        <ToolbarButton onClick={() => insertAtCursor('', ['1. ', ''])} icon={<OrderedListIcon />} title="Ordered List" />
+                        <ToolbarButton onClick={() => insertAtCursor('', ['- ', ''])} icon={<ListIcon />} title="Unordered List" />
+                        <ToolbarButton onClick={() => insertAtCursor('', ['## ', ''])} icon={<HeaderIcon />} title="Header" />
+                        <ToolbarButton onClick={() => insertAtCursor('', ['~~~', '~~~'])} icon={<AlignCenterIcon />} title="Center" />
+                        <ToolbarButton onClick={() => insertAtCursor('', ['>', ''])} icon={<QuoteIcon />} title="Quote" />
+                        <ToolbarButton onClick={() => insertAtCursor('', ['`', '`'])} icon={<CodeIcon />} title="Code" />
                     </div>
 
-                    {/* View Controls */}
                     <div className="flex items-center gap-3 w-full md:w-auto justify-between md:justify-end">
-                        <div className="flex bg-gray-100 dark:bg-anilist-dark rounded-xl p-1 shadow-inner">
-                            <button onClick={() => setActiveTab('editor')} className={`px-4 py-1.5 rounded-lg text-[10px] font-black uppercase transition-all ${activeTab === 'editor' ? 'bg-white dark:bg-anilist-gray text-anilist-blue shadow-md' : 'text-gray-400'}`}>{t('editor')}</button>
-                            <button onClick={() => setActiveTab('preview')} className={`px-4 py-1.5 rounded-lg text-[10px] font-black uppercase transition-all ${activeTab === 'preview' ? 'bg-white dark:bg-anilist-gray text-anilist-blue shadow-md' : 'text-gray-400'}`}>{t('preview')}</button>
-                        </div>
+                        <button onClick={() => setModalType('grid')} className="p-2 rounded hover:bg-white dark:hover:bg-gray-700 text-anilist-blue font-bold flex items-center gap-1 text-xs uppercase" title="Grid Generator"><GridIcon /> Grid</button>
                         <div className="flex gap-2">
                             <button onClick={() => { if(confirm(t('clearEditor')+'?')) setMarkdown(''); }} className="p-2 text-gray-400 hover:text-red-400 transition-colors"><TrashIcon size={16}/></button>
                             <button onClick={handleCopy} className="flex items-center gap-2 bg-anilist-blue text-white px-4 py-2 rounded-xl text-[10px] font-black uppercase shadow-lg hover:bg-blue-500 active:scale-95 transition-all">
@@ -265,22 +294,47 @@ const MarkdownStudio = () => {
                 <div className={`flex-1 flex flex-col h-full ${activeTab === 'preview' ? 'hidden md:flex' : 'flex'}`}>
                     <div className="flex items-center justify-between mb-2 px-1">
                         <span className="text-[10px] font-black uppercase text-gray-400 tracking-widest">{t('editor')}</span>
-                        <span className="text-[9px] font-bold text-anilist-blue bg-blue-50 dark:bg-blue-900/20 px-2 py-0.5 rounded">{markdown.length} {t('chars')}</span>
+                        <div className="flex gap-2">
+                            {lintErrors.length > 0 && <span className="text-[10px] font-black text-red-500 bg-red-100 dark:bg-red-900/30 px-2 py-0.5 rounded">{lintErrors.length} Issues</span>}
+                            <span className="text-[9px] font-bold text-anilist-blue bg-blue-50 dark:bg-blue-900/20 px-2 py-0.5 rounded">{markdown.length} {t('chars')}</span>
+                        </div>
                     </div>
-                    <textarea 
-                        ref={textAreaRef}
-                        value={markdown} 
-                        onChange={(e) => setMarkdown(e.target.value)} 
-                        placeholder={t('writeBio')} 
-                        className="flex-1 w-full bg-white dark:bg-anilist-gray border border-gray-200 dark:border-anilist-highlight rounded-2xl p-6 font-mono text-sm text-gray-800 dark:text-gray-200 outline-none focus:border-anilist-blue shadow-sm resize-none transition-all leading-relaxed"
-                    />
+                    <div className="flex-1 relative flex flex-col">
+                        <textarea 
+                            ref={textAreaRef}
+                            value={markdown} 
+                            onChange={(e) => setMarkdown(e.target.value)} 
+                            placeholder={t('writeBio')} 
+                            className="flex-1 w-full bg-white dark:bg-anilist-gray border border-gray-200 dark:border-anilist-highlight rounded-t-2xl p-6 font-mono text-sm text-gray-800 dark:text-gray-200 outline-none focus:border-anilist-blue shadow-sm resize-none transition-all leading-relaxed"
+                        />
+                        {/* LINTER STATUS BAR */}
+                        <div className="bg-gray-50 dark:bg-black/20 border-x border-b border-gray-200 dark:border-anilist-highlight rounded-b-2xl p-2 max-h-32 overflow-y-auto">
+                            {lintErrors.length === 0 ? (
+                                <div className="text-[10px] text-green-500 font-bold px-2 flex items-center gap-2">
+                                    <span>✓</span> All checks passed
+                                </div>
+                            ) : (
+                                <div className="space-y-1">
+                                    {lintErrors.map((err, i) => (
+                                        <div key={i} className="text-[10px] text-red-500 px-2 flex gap-2 font-mono">
+                                            <span className="font-bold w-12 text-right">{typeof err.line === 'number' ? `Line ${err.line}` : err.line}:</span>
+                                            <span>{err.msg}</span>
+                                        </div>
+                                    ))}
+                                </div>
+                            )}
+                        </div>
+                    </div>
                 </div>
 
                 {/* Preview Side */}
                 <div className={`flex-1 flex flex-col h-full ${activeTab === 'editor' ? 'hidden md:flex' : 'flex'}`}>
                     <div className="flex items-center justify-between mb-2 px-1">
                         <span className="text-[10px] font-black uppercase text-gray-400 tracking-widest">{t('preview')}</span>
-                        <span className="text-[9px] font-bold text-green-500 bg-green-50 dark:bg-green-900/20 px-2 py-0.5 rounded">{t('render11')}</span>
+                        <div className="flex bg-gray-100 dark:bg-anilist-dark rounded-lg p-0.5 shadow-inner">
+                            <button onClick={() => setActiveTab('editor')} className={`md:hidden px-3 py-1 rounded text-[9px] font-black uppercase ${activeTab === 'editor' ? 'bg-white dark:bg-gray-700 text-anilist-blue' : 'text-gray-400'}`}>{t('editor')}</button>
+                            <button onClick={() => setActiveTab('preview')} className={`px-3 py-1 rounded text-[9px] font-black uppercase ${activeTab === 'preview' ? 'bg-white dark:bg-gray-700 text-anilist-blue' : 'text-gray-400'}`}>{t('preview')}</button>
+                        </div>
                     </div>
                     
                     {/* Mimic Anilist Container Styling */}
@@ -350,10 +404,10 @@ const MarkdownStudio = () => {
                         <input 
                             value={imgWidth}
                             onChange={e => setImgWidth(e.target.value)}
-                            placeholder="e.g. 100 or 33.3%"
+                            placeholder="e.g. 150 or 33%"
                             className="w-full bg-gray-50 dark:bg-anilist-dark border border-gray-200 dark:border-gray-700 rounded-xl p-3 text-xs outline-none focus:border-anilist-blue"
                         />
-                        <p className="text-[9px] text-gray-400 mt-1">Use '100' for pixels or '50%' for relative width. Decimals supported.</p>
+                        <p className="text-[9px] text-gray-400 mt-1">Integers only (no decimals). Use % for responsive layouts.</p>
                     </div>
                     <div className="pt-2 flex gap-3">
                         <button onClick={() => setModalType(null)} className="flex-1 py-3 rounded-xl font-bold text-sm text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors">Cancel</button>
@@ -362,21 +416,21 @@ const MarkdownStudio = () => {
                 </div>
             </Modal>
 
-            {/* Video Modal */}
-            <Modal isOpen={modalType === 'video'} onClose={() => setModalType(null)} title="Insert YouTube Video">
+            {/* Video Modals */}
+            <Modal isOpen={modalType === 'youtube' || modalType === 'webm'} onClose={() => setModalType(null)} title={`Insert ${modalType === 'youtube' ? 'YouTube' : 'WebM'} Video`}>
                 <div className="space-y-4">
                     <div>
-                        <label className="block text-[10px] font-black uppercase text-gray-400 mb-1">YouTube URL or ID</label>
+                        <label className="block text-[10px] font-black uppercase text-gray-400 mb-1">{modalType === 'youtube' ? 'YouTube URL or ID' : 'WebM URL'}</label>
                         <input 
-                            value={videoUrl}
-                            onChange={e => setVideoUrl(e.target.value)}
-                            placeholder="https://www.youtube.com/watch?v=..."
+                            value={mediaUrl}
+                            onChange={e => setMediaUrl(e.target.value)}
+                            placeholder={modalType === 'youtube' ? "https://www.youtube.com/watch?v=..." : "https://.../video.webm"}
                             className="w-full bg-gray-50 dark:bg-anilist-dark border border-gray-200 dark:border-gray-700 rounded-xl p-3 text-xs outline-none focus:border-anilist-blue"
                         />
                     </div>
                     <div className="pt-2 flex gap-3">
                         <button onClick={() => setModalType(null)} className="flex-1 py-3 rounded-xl font-bold text-sm text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors">Cancel</button>
-                        <button onClick={handleVideoInsert} disabled={!videoUrl} className="flex-1 py-3 rounded-xl font-bold text-sm bg-anilist-blue text-white shadow-lg hover:bg-blue-500 disabled:opacity-50">Insert</button>
+                        <button onClick={modalType === 'youtube' ? handleYoutubeInsert : handleWebmInsert} disabled={!mediaUrl} className="flex-1 py-3 rounded-xl font-bold text-sm bg-anilist-blue text-white shadow-lg hover:bg-blue-500 disabled:opacity-50">Insert</button>
                     </div>
                 </div>
             </Modal>

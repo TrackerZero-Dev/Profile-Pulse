@@ -107,7 +107,6 @@ const Pulse = () => {
   const [isLoading, setIsLoading] = useState(false);
   const [keyInput, setKeyInput] = useState('');
   const [createUsername, setCreateUsername] = useState('');
-  const [generatedKey, setGeneratedKey] = useState<string | null>(null);
   const [creationError, setCreationError] = useState('');
   
   // Settings Shared
@@ -419,15 +418,22 @@ const Pulse = () => {
     if (!user.trim()) return;
     setIsLoading(true); setCreationError('');
     try {
-        const key = crypto.randomUUID();
-        const { error } = await supabase.from('pulses').insert({ username: user, access_key: key, style: 'flat', label: 'Profile Views', display_metric: 'views', animation_type: 'typing', owner_anilist_id: currentUser?.id, cycle_interval: 5 });
-        if (error) {
-            if (error.code === '23505') setCreationError('User already has a Pulse');
-            else throw error;
-            return;
+        const response = await fetch('/api/pulse', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ username: user, owner_anilist_id: currentUser?.id })
+        });
+        
+        if (!response.ok) {
+            const errData = await response.json().catch(() => ({}));
+            throw new Error(errData.error || `HTTP ${response.status}`);
         }
-        setGeneratedKey(key);
+        
+        const { key } = await response.json();
+        
+        localStorage.setItem('pulse_access_key', key);
         await loadPulseData(key, 'key');
+        setViewMode('dynamic');
     } catch (err: any) { setCreationError(err.message || 'Failed to create'); } finally { setIsLoading(false); }
   };
 
@@ -437,7 +443,6 @@ const Pulse = () => {
     if (!key) return;
     setSaveStatus('saving');
     
-    // Use raw fetch to pass custom headers for RLS/Middleware check which Supabase JS client doesn't support easily in update()
     try {
       const updateData = {
         color: rightColor, right_color: rightColor, left_color: leftColor, left_text_color: leftTextColor, right_text_color: rightTextColor,
@@ -447,18 +452,11 @@ const Pulse = () => {
         render_left: renderLeft, render_right: renderRight, left_icon_start: iconLS || null, left_icon_end: iconLE || null, right_icon_start: iconRS || null, right_icon_end: iconRE || null,
       };
 
-      // Access internal config from supabase client
-      const sbUrl = (supabase as any).supabaseUrl;
-      const sbKey = (supabase as any).supabaseKey;
-
-      const response = await fetch(`${sbUrl}/rest/v1/pulses?username=eq.${encodeURIComponent(pulseData.user_id)}`, {
+      const response = await fetch('/api/pulse', {
           method: 'PATCH',
           headers: {
-              'apikey': sbKey,
-              'Authorization': `Bearer ${sbKey}`,
               'Content-Type': 'application/json',
-              'x-pulse-access-key': key,
-              'Prefer': 'return=minimal'
+              'x-pulse-access-key': key
           },
           body: JSON.stringify(updateData)
       });
@@ -580,15 +578,6 @@ const Pulse = () => {
               </button>
             </form>
             {creationError && <p className="text-red-500 text-xs mt-4">{creationError}</p>}
-            {generatedKey && (
-              <div className="mt-6 p-4 bg-green-50 dark:bg-green-900/20 rounded-xl text-left">
-                  <p className="text-xs font-bold text-green-700 dark:text-green-300">{t('successKey')}</p>
-                  <div className="relative mt-2">
-                      <input readOnly value={generatedKey} className="w-full bg-white dark:bg-black/20 font-mono text-xs p-2 pr-10 rounded" />
-                      <button onClick={() => copy(generatedKey, 'new_key')} className="absolute top-1 right-1 p-2 bg-gray-200 dark:bg-gray-800 rounded">{copiedStates['new_key'] ? <CheckIcon /> : <CopyIcon />}</button>
-                  </div>
-              </div>
-            )}
           </div>
         </div>
       </div>

@@ -32,6 +32,46 @@ async function hashIp(ip: string, salt: string): Promise<string> {
 export default async function handler(req: Request) {
   try {
       const url = new URL(req.url);
+
+      if (req.method === 'POST') {
+          const body = await req.json();
+          const { username, owner_anilist_id } = body;
+          if (!username) return new Response('Username required', { status: 400 });
+          
+          const key = crypto.randomUUID();
+          const { error } = await supabase.from('pulses').insert({ 
+              username, 
+              access_key: key, 
+              style: 'flat', 
+              label: 'Profile Views', 
+              display_metric: 'views', 
+              animation_type: 'typing', 
+              owner_anilist_id, 
+              cycle_interval: 5 
+          });
+          
+          if (error) {
+              if (error.code === '23505') return new Response(JSON.stringify({ error: 'User already has a Pulse' }), { status: 409, headers: { 'Content-Type': 'application/json' } });
+              return new Response(JSON.stringify({ error: error.message }), { status: 500, headers: { 'Content-Type': 'application/json' } });
+          }
+          
+          return new Response(JSON.stringify({ key }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+      }
+
+      if (req.method === 'PATCH') {
+          const body = await req.json();
+          const accessKey = req.headers.get('x-pulse-access-key');
+          if (!accessKey) return new Response('Unauthorized', { status: 401 });
+          
+          const { data: pulseData, error: fetchError } = await supabase.from('pulses').select('id').eq('access_key', accessKey).single();
+          if (fetchError || !pulseData) return new Response('Unauthorized', { status: 401 });
+          
+          const { error: updateError } = await supabase.from('pulses').update(body).eq('access_key', accessKey);
+          if (updateError) return new Response(updateError.message, { status: 500 });
+          
+          return new Response('OK', { status: 200 });
+      }
+
       let user = url.searchParams.get('user');
 
       const resolveIcons = async (
@@ -142,13 +182,11 @@ export default async function handler(req: Request) {
       const ip = req.headers.get('x-forwarded-for')?.split(',')[0] || req.headers.get('x-real-ip') || '0.0.0.0';
       const ipHash = await hashIp(ip, user);
       
-      const twentyFourHoursAgo = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
       const { data: existingVisit } = await supabase
         .from('pulse_visitors')
         .select('id')
         .eq('username', user)
         .eq('ip_hash', ipHash)
-        .gt('created_at', twentyFourHoursAgo)
         .maybeSingle();
 
       const isNewUnique = !existingVisit;
