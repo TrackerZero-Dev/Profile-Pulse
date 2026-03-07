@@ -150,6 +150,8 @@ const Pulse = () => {
   // Import Feature
   const [isImportModalOpen, setIsImportModalOpen] = useState(false);
   const [importCode, setImportCode] = useState('');
+  const [showAccessKeyModal, setShowAccessKeyModal] = useState(false);
+  const [newAccessKey, setNewAccessKey] = useState('');
 
   // Saved Badges List
   const [savedDrafts, setSavedDrafts] = useState<SavedBadge[]>([]);
@@ -434,6 +436,11 @@ const Pulse = () => {
         localStorage.setItem('pulse_access_key', key);
         await loadPulseData(key, 'key');
         setViewMode('dynamic');
+        
+        if (!IS_LOGIN_ENABLED || !currentUser) {
+            setNewAccessKey(key);
+            setShowAccessKeyModal(true);
+        }
     } catch (err: any) { setCreationError(err.message || 'Failed to create'); } finally { setIsLoading(false); }
   };
 
@@ -844,6 +851,18 @@ const Pulse = () => {
                         <p className="mt-4 text-[10px] text-gray-400 text-center leading-relaxed">
                             {isDynamic ? t('changesInstant') : t('copyPaste')}
                         </p>
+                        {isDynamic && (localStorage.getItem('pulse_access_key') || pulseData?.access_key) && (
+                            <button 
+                                onClick={() => {
+                                    setNewAccessKey(localStorage.getItem('pulse_access_key') || pulseData?.access_key || '');
+                                    setShowAccessKeyModal(true);
+                                }}
+                                className="w-full mt-4 py-3 rounded-xl font-bold text-sm bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-700 transition-all flex items-center justify-center gap-2"
+                            >
+                                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"></path></svg>
+                                View Access Key
+                            </button>
+                        )}
                     </div>
 
                     <div className="space-y-6">
@@ -964,6 +983,45 @@ const Pulse = () => {
                         className="flex-1 py-3 rounded-xl font-bold text-sm bg-anilist-blue text-white shadow-lg hover:bg-blue-500 transition-all disabled:opacity-50"
                     >
                         {t('import')}
+                    </button>
+                </div>
+            </div>
+        </Modal>
+
+        <Modal isOpen={showAccessKeyModal} onClose={() => setShowAccessKeyModal(false)} title="Save Your Access Key!" hideCloseButton>
+            <div className="space-y-4">
+                <div className="p-4 bg-yellow-50 dark:bg-yellow-900/20 border border-yellow-200 dark:border-yellow-700/50 rounded-xl">
+                    <p className="text-sm text-yellow-800 dark:text-yellow-200 font-medium">
+                        Please save this access key somewhere safe. You will need it to edit your pulse settings in the future.
+                    </p>
+                </div>
+                <div className="space-y-2">
+                    <label className="block text-[10px] font-black uppercase text-gray-400 tracking-widest">Your Access Key</label>
+                    <div className="flex items-center gap-2">
+                        <input 
+                            type="text" 
+                            readOnly 
+                            value={newAccessKey} 
+                            className="flex-1 bg-gray-50 dark:bg-anilist-dark border border-gray-200 dark:border-gray-800 rounded-xl p-3 text-sm font-mono text-anilist-blue outline-none"
+                        />
+                        <button 
+                            onClick={() => {
+                                navigator.clipboard.writeText(newAccessKey);
+                                showToast('Access key copied to clipboard!', 'success');
+                            }}
+                            className="p-3 bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700 rounded-xl transition-colors text-gray-600 dark:text-gray-300"
+                            title="Copy to clipboard"
+                        >
+                            <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
+                        </button>
+                    </div>
+                </div>
+                <div className="pt-4">
+                    <button 
+                        onClick={() => setShowAccessKeyModal(false)} 
+                        className="w-full py-3 rounded-xl font-bold text-sm bg-anilist-blue text-white shadow-lg hover:bg-blue-500 transition-all"
+                    >
+                        I have saved it
                     </button>
                 </div>
             </div>
