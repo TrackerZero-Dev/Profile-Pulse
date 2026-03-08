@@ -47,6 +47,8 @@ export interface AnilistSearchResult {
 
 export interface MediaListEntry {
   score: number;
+  progress: number;
+  progressVolumes: number;
   completedAt: {
     year: number;
     month: number;
@@ -54,6 +56,7 @@ export interface MediaListEntry {
   };
   media: {
     id: number;
+    type: string;
     title: {
       romaji: string;
       english: string;
@@ -66,6 +69,8 @@ export interface MediaListEntry {
     format: string;
     episodes: number;
     duration: number;
+    chapters: number;
+    volumes: number;
     genres: string[];
     studios: {
       nodes: { name: string }[];
@@ -156,10 +161,12 @@ query ($search: String) {
 
 const LIST_QUERY = `
 query ($userName: String) {
-  MediaListCollection(userName: $userName, type: ANIME, status: COMPLETED) {
+  anime: MediaListCollection(userName: $userName, type: ANIME, status: COMPLETED) {
     lists {
       entries {
         score
+        progress
+        progressVolumes
         completedAt {
           year
           month
@@ -167,6 +174,7 @@ query ($userName: String) {
         }
         media {
           id
+          type
           title {
             romaji
             english
@@ -179,6 +187,46 @@ query ($userName: String) {
           format
           episodes
           duration
+          chapters
+          volumes
+          genres
+          studios(isMain: true) {
+            nodes {
+              name
+            }
+          }
+        }
+      }
+    }
+  }
+  manga: MediaListCollection(userName: $userName, type: MANGA, status: COMPLETED) {
+    lists {
+      entries {
+        score
+        progress
+        progressVolumes
+        completedAt {
+          year
+          month
+          day
+        }
+        media {
+          id
+          type
+          title {
+            romaji
+            english
+          }
+          coverImage {
+            large
+            medium
+          }
+          bannerImage
+          format
+          episodes
+          duration
+          chapters
+          volumes
           genres
           studios(isMain: true) {
             nodes {
@@ -218,6 +266,7 @@ export const fetchAnilistUser = async (username: string): Promise<AnilistUser | 
 
     if (!response.ok) {
       if (response.status === 404) return null;
+      if (response.status === 403) throw new Error("This user's profile is private.");
       throw new Error(`Anilist API Error: ${response.statusText}`);
     }
 
@@ -278,18 +327,35 @@ export const fetchUserMediaList = async (username: string): Promise<MediaListEnt
       })
     });
 
-    if (!response.ok) throw new Error("Failed to fetch media list");
+    if (!response.ok) {
+        if (response.status === 403) throw new Error("This user's list is private.");
+        if (response.status === 404) throw new Error("User list not found.");
+        throw new Error(`Failed to fetch media list: ${response.statusText}`);
+    }
     const data = await response.json();
     
     if (data.errors) throw new Error(data.errors[0].message);
 
-    const lists = data.data.MediaListCollection.lists;
+    const animeCollection = data.data.anime;
+    const mangaCollection = data.data.manga;
+    
     let allEntries: MediaListEntry[] = [];
-    lists.forEach((list: any) => {
-        if (list.entries) {
-            allEntries = [...allEntries, ...list.entries];
-        }
-    });
+    
+    if (animeCollection && animeCollection.lists) {
+        animeCollection.lists.forEach((list: any) => {
+            if (list.entries) {
+                allEntries = [...allEntries, ...list.entries];
+            }
+        });
+    }
+    
+    if (mangaCollection && mangaCollection.lists) {
+        mangaCollection.lists.forEach((list: any) => {
+            if (list.entries) {
+                allEntries = [...allEntries, ...list.entries];
+            }
+        });
+    }
     
     return allEntries;
   } catch (error) {

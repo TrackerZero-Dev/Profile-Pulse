@@ -19,10 +19,11 @@ export interface WrappedStats {
 export const processStats = (entries: MediaListEntry[], year: number | 'all', scoreFormat: string = 'POINT_100'): WrappedStats => {
     let filtered = entries;
     if (year !== 'all') {
-        filtered = entries.filter(e => e.completedAt.year === year);
+        filtered = entries.filter(e => e.completedAt?.year === year);
     }
 
-    const totalAnime = filtered.length;
+    const animeEntries = filtered.filter(e => e.media.type === 'ANIME');
+    const totalAnime = animeEntries.length;
     let totalEpisodes = 0;
     let totalMinutes = 0;
     let totalScore = 0;
@@ -38,7 +39,7 @@ export const processStats = (entries: MediaListEntry[], year: number | 'all', sc
     
     let bestAnime: MediaListEntry | null = null;
 
-    filtered.forEach(entry => {
+    animeEntries.forEach(entry => {
         totalEpisodes += entry.media.episodes || 0;
         totalMinutes += (entry.media.duration || 24) * (entry.media.episodes || 1); 
         

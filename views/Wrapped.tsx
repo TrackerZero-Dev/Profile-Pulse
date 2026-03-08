@@ -1,13 +1,14 @@
 
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { useApp } from '../context/AppContext';
-import { fetchUserMediaList, fetchAnilistUser, searchAnilistUsers, AnilistSearchResult } from '../services/anilist';
+import { fetchUserMediaList, fetchAnilistUser, searchAnilistUsers, AnilistSearchResult, MediaListEntry, AnilistUser } from '../services/anilist';
 import { processStats, WrappedStats } from '../services/wrappedStats';
 import { toPng } from 'html-to-image';
 import { CheckIcon, TrashIcon, SettingsIcon, CloseIcon } from '../components/Icons';
 import ColorPicker from '../components/ColorPicker';
 import Dropdown from '../components/Dropdown';
 import { dbService } from '../services/db';
+import Template2025 from '../components/Template2025';
 
 // --- Theme Definitions ---
 interface ThemeConfig {
@@ -435,9 +436,11 @@ const Wrapped = () => {
     const [year, setYear] = useState<number | 'all'>(new Date().getFullYear());
     const [loading, setLoading] = useState(false);
     const [stats, setStats] = useState<WrappedStats | null>(null);
+    const [mediaList, setMediaList] = useState<MediaListEntry[] | null>(null);
+    const [userProfile, setUserProfile] = useState<AnilistUser | null>(null);
     
     // Layout State
-    const [mode, setMode] = useState<'standard' | 'custom'>('standard');
+    const [mode, setMode] = useState<'standard' | 'custom' | 'template_2025'>('standard');
     const [themeKey, setThemeKey] = useState<string>('dark');
     const [customTheme, setCustomTheme] = useState<ThemeConfig>(DEFAULT_THEMES.dark);
     const [aspectRatio, setAspectRatio] = useState<'portrait' | 'square' | 'landscape'>('portrait');
@@ -611,15 +614,31 @@ const Wrapped = () => {
         
         setLoading(true);
         setStats(null);
+        setMediaList(null);
+        setUserProfile(null);
         try {
-            const userProfile = await fetchAnilistUser(userToFetch);
-            if (!userProfile) throw new Error("User not found");
+            const userProfileData = await fetchAnilistUser(userToFetch);
+            if (!userProfileData) throw new Error("User not found. Please check the username.");
+            setUserProfile(userProfileData);
             
             const list = await fetchUserMediaList(userToFetch);
-            const processed = processStats(list, year as any, userProfile.mediaListOptions.scoreFormat);
+            if (!list || list.length === 0) {
+                throw new Error("No completed entries found for this user on AniList.");
+            }
+            setMediaList(list);
+            
+            const currentYear = year === 'all' ? 'all' : Number(year);
+            const processed = processStats(list, currentYear as any, userProfileData.mediaListOptions?.scoreFormat || 'POINT_100');
+            
+            // If filtering by year and no entries match
+            if (currentYear !== 'all' && processed.totalAnime === 0 && list.filter(e => e.media.type === 'MANGA' && e.completedAt?.year === currentYear).length === 0) {
+                throw new Error(`No completed anime or manga entries found for the year ${currentYear}.`);
+            }
+            
             setStats(processed);
-        } catch (e) {
-            showToast("Failed to fetch data. Check username.", "error");
+        } catch (e: any) {
+            console.error("Wrapped Generation Error:", e);
+            showToast(e.message || "Failed to fetch data. Please try again later.", "error");
         } finally {
             setLoading(false);
         }
@@ -792,7 +811,7 @@ const Wrapped = () => {
     };
 
     const currentLayoutSpec = LAYOUT_SPECS[aspectRatio];
-    const totalHeight = (currentLayoutSpec.rows * UNIT_SIZE) + (PADDING * 2);
+    const totalHeight = mode === 'template_2025' ? 810 : (currentLayoutSpec.rows * UNIT_SIZE) + (PADDING * 2);
 
     const validCustomLayout = customLayout.map(item => ({
         ...item,
@@ -916,9 +935,10 @@ const Wrapped = () => {
                     <div className="order-2 lg:order-1 lg:col-span-4 xl:col-span-3 space-y-6">
                         
                         {/* Mode Switcher */}
-                        <div className="bg-white dark:bg-[#151f2e] p-2 rounded-2xl border border-gray-100 dark:border-gray-800 shadow-lg flex">
+                        <div className="bg-white dark:bg-[#151f2e] p-2 rounded-2xl border border-gray-100 dark:border-gray-800 shadow-lg flex flex-wrap gap-2">
                             <button onClick={() => { setMode('standard'); setActiveCardId(null); }} className={`flex-1 py-3 rounded-xl text-xs font-black uppercase transition-all ${mode === 'standard' ? 'bg-anilist-blue text-white shadow-md' : 'text-gray-500 hover:bg-gray-50 dark:hover:bg-gray-800'}`}>Standard</button>
                             <button onClick={() => { setMode('custom'); setActiveCardId(null); }} className={`flex-1 py-3 rounded-xl text-xs font-black uppercase transition-all ${mode === 'custom' ? 'bg-anilist-blue text-white shadow-md' : 'text-gray-500 hover:bg-gray-50 dark:hover:bg-gray-800'}`}>Custom Grid</button>
+                            <button onClick={() => { setMode('template_2025'); setActiveCardId(null); }} className={`w-full py-3 rounded-xl text-xs font-black uppercase transition-all ${mode === 'template_2025' ? 'bg-anilist-blue text-white shadow-md' : 'text-gray-500 hover:bg-gray-50 dark:hover:bg-gray-800'}`}>Template 2025</button>
                         </div>
 
                         {/* Layout & Export */}
@@ -943,7 +963,7 @@ const Wrapped = () => {
                                         ))}
                                     </div>
                                 </div>
-                            ) : (
+                            ) : mode === 'custom' ? (
                                 <div>
                                     <label className="block text-[10px] font-black text-gray-400 uppercase tracking-widest mb-3">{t('canvasBg')}</label>
                                     <div className="flex gap-2">
@@ -954,14 +974,16 @@ const Wrapped = () => {
                                         {bgImage && <button onClick={() => setBgImage(null)} className="p-3 bg-red-100 text-red-500 rounded-xl"><TrashIcon size={16}/></button>}
                                     </div>
                                 </div>
-                            )}
+                            ) : null}
                             
-                            <div className="flex items-center justify-between">
-                                <span className="text-xs font-bold text-gray-600 dark:text-gray-300">{t('showUsername')}</span>
-                                <button onClick={() => setShowUser(!showUser)} className={`w-10 h-5 rounded-full relative transition-colors ${showUser ? 'bg-anilist-blue' : 'bg-gray-300 dark:bg-gray-700'}`}>
-                                    <div className={`absolute top-1 w-3 h-3 rounded-full bg-white transition-transform ${showUser ? 'left-6' : 'left-1'}`} />
-                                </button>
-                            </div>
+                            {mode !== 'template_2025' && (
+                                <div className="flex items-center justify-between">
+                                    <span className="text-xs font-bold text-gray-600 dark:text-gray-300">{t('showUsername')}</span>
+                                    <button onClick={() => setShowUser(!showUser)} className={`w-10 h-5 rounded-full relative transition-colors ${showUser ? 'bg-anilist-blue' : 'bg-gray-300 dark:bg-gray-700'}`}>
+                                        <div className={`absolute top-1 w-3 h-3 rounded-full bg-white transition-transform ${showUser ? 'left-6' : 'left-1'}`} />
+                                    </button>
+                                </div>
+                            )}
                             <button onClick={handleDownload} className="w-full bg-green-500 text-white py-3 rounded-xl font-bold uppercase shadow-lg hover:bg-green-600 active:scale-95 transition-all text-xs flex items-center justify-center gap-2">
                                 <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
                                 {t('downloadImage')}
@@ -1215,7 +1237,11 @@ const Wrapped = () => {
                                     
                                     {/* Inner Content Wrapper to Enforce Padding */}
                                     <div className="relative w-full h-full z-10">
-                                        {mode === 'standard' ? (
+                                        {mode === 'template_2025' && stats && userProfile && mediaList ? (
+                                            <div className="absolute inset-[-25px] w-[1080px] h-[810px]">
+                                                <Template2025 stats={stats} user={userProfile} entries={mediaList} year={year} theme={activeTheme} />
+                                            </div>
+                                        ) : mode === 'standard' ? (
                                             /* STANDARD GRID */
                                             <div className="relative z-10 grid gap-0 h-full w-full" style={{ display: 'grid', gridTemplateColumns: 'repeat(12, 1fr)' }}>
                                                 {cards.filter(c => c.visible).map((card) => {
