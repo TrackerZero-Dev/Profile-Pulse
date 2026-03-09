@@ -84,6 +84,9 @@ export interface MediaListEntry {
     genres: string[];
     tags: { name: string }[];
     averageScore: number;
+    startDate: {
+      year: number;
+    };
     studios: {
       nodes: { name: string }[];
     };
@@ -212,6 +215,9 @@ query ($userName: String) {
           chapters
           volumes
           genres
+          startDate {
+            year
+          }
           tags {
             name
           }
@@ -261,6 +267,9 @@ query ($userName: String) {
           chapters
           volumes
           genres
+          startDate {
+            year
+          }
           tags {
             name
           }
@@ -398,5 +407,101 @@ export const fetchUserMediaList = async (username: string): Promise<MediaListEnt
   } catch (error) {
     console.error("Failed to fetch user list:", error);
     throw error;
+  }
+};
+
+export interface Activity {
+  type: string;
+  createdAt: number;
+  progress?: string;
+  media?: {
+    duration?: number;
+    episodes?: number;
+    chapters?: number;
+  };
+}
+
+const ACTIVITIES_QUERY = `
+query ($userId: Int, $page: Int, $createdAt_greater: Int, $createdAt_lesser: Int) {
+  Page(page: $page, perPage: 50) {
+    pageInfo {
+      hasNextPage
+    }
+    activities(userId: $userId, createdAt_greater: $createdAt_greater, createdAt_lesser: $createdAt_lesser, sort: ID_DESC) {
+      ... on ListActivity {
+        type
+        createdAt
+        progress
+        media {
+          duration
+          episodes
+          chapters
+        }
+      }
+      ... on TextActivity {
+        type
+        createdAt
+      }
+      ... on MessageActivity {
+        type
+        createdAt
+      }
+    }
+  }
+}
+`;
+
+export const fetchUserActivities = async (userId: number, year: number | 'all'): Promise<Activity[]> => {
+  let allActivities: Activity[] = [];
+  let page = 1;
+  let hasNextPage = true;
+  
+  let createdAt_greater = undefined;
+  let createdAt_lesser = undefined;
+  
+  if (year !== 'all') {
+    createdAt_greater = Math.floor(new Date(year, 0, 1).getTime() / 1000);
+    createdAt_lesser = Math.floor(new Date(year + 1, 0, 1).getTime() / 1000);
+  }
+
+  try {
+    // Limit to 10 pages (500 activities) to avoid rate limits and long load times
+    while (hasNextPage && page <= 10) {
+      const response = await fetch(ANILIST_API_URL, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Accept': 'application/json',
+        },
+        body: JSON.stringify({
+          query: ACTIVITIES_QUERY,
+          variables: { userId, page, createdAt_greater, createdAt_lesser }
+        })
+      });
+
+      const json = await response.json();
+      
+      if (json.errors) {
+        console.error('AniList API Error fetching activities:', json.errors);
+        break;
+      }
+
+      const pageData = json.data.Page;
+      if (pageData && pageData.activities) {
+        allActivities = [...allActivities, ...pageData.activities.filter((a: any) => a !== null)];
+      }
+      
+      hasNextPage = pageData?.pageInfo?.hasNextPage || false;
+      page++;
+      
+      // Add a small delay to respect rate limits
+      if (hasNextPage && page <= 10) {
+        await new Promise(resolve => setTimeout(resolve, 300));
+      }
+    }
+    return allActivities;
+  } catch (error) {
+    console.error('Error fetching AniList activities:', error);
+    return allActivities;
   }
 };

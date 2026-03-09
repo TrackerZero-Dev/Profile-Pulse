@@ -1,7 +1,7 @@
 
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { useApp } from '../context/AppContext';
-import { fetchUserMediaList, fetchAnilistUser, searchAnilistUsers, AnilistSearchResult, MediaListEntry, AnilistUser } from '../services/anilist';
+import { fetchUserMediaList, fetchAnilistUser, searchAnilistUsers, fetchUserActivities, AnilistSearchResult, MediaListEntry, AnilistUser } from '../services/anilist';
 import { processStats, WrappedStats } from '../services/wrappedStats';
 import { toPng } from 'html-to-image';
 import { CheckIcon, TrashIcon, SettingsIcon, CloseIcon } from '../components/Icons';
@@ -736,7 +736,8 @@ const Wrapped = () => {
             setMediaList(list);
             
             const currentYear = year === 'all' ? 'all' : Number(year);
-            const processed = processStats(list, currentYear as any, userProfileData.mediaListOptions?.scoreFormat || 'POINT_100');
+            const activities = await fetchUserActivities(userProfileData.id, currentYear as any);
+            const processed = processStats(list, currentYear as any, userProfileData.mediaListOptions?.scoreFormat || 'POINT_100', activities);
             
             // If filtering by year and no entries match
             if (currentYear !== 'all' && processed.totalAnime === 0 && list.filter(e => e.media.type === 'MANGA' && e.completedAt?.year === currentYear).length === 0) {
