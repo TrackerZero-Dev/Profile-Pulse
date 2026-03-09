@@ -14,25 +14,15 @@ const Template2025: React.FC<Template2025Props> = ({ stats, user, entries, year,
     // Process data for the template
     const filteredEntries = year === 'all' ? entries : entries.filter(e => e.completedAt?.year === year);
     
-    const topAnime = [...filteredEntries].filter(e => e.media.type === 'ANIME').sort((a, b) => b.score - a.score).slice(0, 10);
+    const topAnime = stats.topAnime;
     const topManga = [...filteredEntries].filter(e => e.media.type === 'MANGA').sort((a, b) => b.score - a.score).slice(0, 5);
     
     const mangaEntries = filteredEntries.filter(e => e.media.type === 'MANGA');
-    const mangaStats = {
-        count: mangaEntries.length,
-        chaptersRead: mangaEntries.reduce((acc, e) => acc + (e.progress || e.media.chapters || 0), 0),
-        volumesRead: mangaEntries.reduce((acc, e) => acc + (e.progressVolumes || e.media.volumes || 0), 0),
-    };
+    const mangaStats = stats.mangaStats;
     
     // First and last watched
-    const sortedByDate = [...filteredEntries].filter(e => e.media.type === 'ANIME' && e.completedAt?.year && e.completedAt?.month && e.completedAt?.day).sort((a, b) => {
-        const dateA = new Date(a.completedAt.year!, a.completedAt.month! - 1, a.completedAt.day!).getTime();
-        const dateB = new Date(b.completedAt.year!, b.completedAt.month! - 1, b.completedAt.day!).getTime();
-        return dateA - dateB;
-    });
-    
-    const firstWatched = sortedByDate.length > 0 ? sortedByDate[0] : null;
-    const lastWatched = sortedByDate.length > 0 ? sortedByDate[sortedByDate.length - 1] : null;
+    const firstWatched = stats.firstWatched;
+    const lastWatched = stats.lastWatched;
 
     // Monthly activity
     const monthlyData = new Array(12).fill(0);
@@ -48,7 +38,7 @@ const Template2025: React.FC<Template2025Props> = ({ stats, user, entries, year,
     
     // Percentiles (mocked for fun)
     const animePercentile = Math.max(1, 100 - Math.floor(stats.totalAnime / 5));
-    const mangaPercentile = Math.max(1, 100 - Math.floor(mangaStats.count / 5));
+    const mangaPercentile = Math.max(1, 100 - Math.floor(mangaEntries.length / 5));
     const anilistPercentile = Math.round((animePercentile + mangaPercentile) / 2);
 
     // Radar chart points (up to 6 genres)
@@ -61,17 +51,32 @@ const Template2025: React.FC<Template2025Props> = ({ stats, user, entries, year,
         const y = 50 + radius * Math.sin(angle);
         return `${x},${y}`;
     }).join(' ');
+    
+    // Anilist Mock Radar Points
+    const anilistRadarPoints = radarGenres.map((g, i) => {
+        const angle = (Math.PI * 2 * i) / radarGenres.length - Math.PI / 2;
+        // Mock anilist average as slightly less extreme
+        const radius = 40 * Math.max(0.3, (g.percentage / maxPercentage) * 0.7); 
+        const x = 50 + radius * Math.cos(angle);
+        const y = 50 + radius * Math.sin(angle);
+        return `${x},${y}`;
+    }).join(' ');
 
-    const normalizedAvgScore = stats.userScoreFormat === 'POINT_100' ? stats.avgScore / 10 :
-                               stats.userScoreFormat === 'POINT_5' ? stats.avgScore * 2 :
-                               stats.userScoreFormat === 'POINT_3' ? stats.avgScore * 3.33 :
-                               stats.avgScore;
+    // Fun Facts (Removed)
 
     return (
-        <div className="relative w-[1080px] h-[810px] overflow-hidden font-sans" style={{ backgroundColor: theme?.bg || '#0b121e', color: theme?.text || 'white', backgroundImage: `radial-gradient(circle at 50% 0%, ${theme?.cardBg || '#1a2b4c'} 0%, ${theme?.bg || '#0b121e'} 70%)` }}>
+        <div className="relative w-full h-full overflow-hidden font-sans" style={{ backgroundColor: theme?.bg || '#0b121e', color: theme?.text || 'white', backgroundImage: `radial-gradient(circle at 50% 0%, ${theme?.cardBg || '#1a2b4c'} 0%, ${theme?.bg || '#0b121e'} 70%)` }}>
             {/* Background Pattern */}
             <div className="absolute inset-0 opacity-10 pointer-events-none" style={{ backgroundImage: 'radial-gradient(circle at 2px 2px, rgba(255,255,255,0.15) 1px, transparent 0)', backgroundSize: '24px 24px' }}></div>
             
+            {/* Banner */}
+            {user.bannerImage && (
+                <div className="absolute top-0 left-0 right-0 h-48 z-0">
+                    <img src={user.bannerImage} className="w-full h-full object-cover opacity-40" crossOrigin="anonymous" />
+                    <div className="absolute inset-0 bg-gradient-to-b from-transparent to-current" style={{ color: theme?.bg || '#0b121e' }}></div>
+                </div>
+            )}
+
             {/* Header */}
             <div className="absolute top-8 left-12 right-12 flex justify-between items-center z-10">
                 <div className="flex items-center gap-6">
@@ -83,8 +88,13 @@ const Template2025: React.FC<Template2025Props> = ({ stats, user, entries, year,
                 </div>
                 <div className="text-right">
                     <h2 className="text-3xl font-black drop-shadow-md" style={{ color: theme?.text || 'white' }}>AniList Wrapped {year === 'all' ? 'All Time' : year}</h2>
-                    <p className="font-bold text-xl mt-1" style={{ color: theme?.accent || '#e25656' }}>profilepulse</p>
                 </div>
+            </div>
+
+            {/* Generated By */}
+            <div className="absolute bottom-4 right-6 z-20 opacity-60 flex items-center gap-2">
+                <span className="text-xs font-bold uppercase tracking-widest" style={{ color: theme?.text || 'white' }}>Generated by</span>
+                <span className="text-sm font-black" style={{ color: theme?.accent || '#e25656' }}>profilepulse</span>
             </div>
 
             {/* Main Content Grid */}
@@ -94,14 +104,14 @@ const Template2025: React.FC<Template2025Props> = ({ stats, user, entries, year,
                 <div className="col-span-3 flex flex-col gap-4">
                     {[
                         { label: 'Days Active:', value: `${stats.totalDays}${year !== 'all' ? '/365' : ''}` },
-                        { label: 'Anime Watched:', value: stats.totalAnime.toString() },
-                        { label: 'Episodes Watched:', value: stats.totalEpisodes.toString() },
-                        { label: 'Manga Read:', value: mangaStats.count.toString() },
-                        { label: 'Chapters Read:', value: mangaStats.chaptersRead.toString() },
-                        { label: 'Mean Score:', value: stats.avgScore > 0 ? stats.avgScore.toFixed(1) : 'N/A' },
-                        { label: 'Top Genre:', value: stats.topGenres.length > 0 ? stats.topGenres[0].name : 'N/A' },
-                        { label: 'Top Studio:', value: stats.topStudios.length > 0 ? stats.topStudios[0].name : 'N/A' },
+                        { label: 'Most Active Day:', value: '?' },
+                        { label: 'Status Posts Made:', value: '?' },
+                        { label: 'Messages Received:', value: '?' },
+                        { label: 'List Activity:', value: '?' },
+                        { label: 'Sociability:', value: '?' },
                         { label: 'Degeneracy:', value: stats.totalAnime > 100 ? 'High' : stats.totalAnime > 50 ? 'Moderate' : 'Mild' },
+                        { label: 'Re:Solution 2025:', value: '?' },
+                        { label: 'Biggest Fan:', value: '?' },
                     ].map((item, i) => (
                         <div key={i} className="backdrop-blur-sm rounded-full px-6 py-3 flex justify-between items-center border shadow-lg" style={{ backgroundColor: `${theme?.cardBg || '#152238'}cc`, borderColor: `${theme?.text || 'white'}10` }}>
                             <span className="text-sm font-bold opacity-80" style={{ color: theme?.text || 'white' }}>{item.label}</span>
@@ -137,12 +147,20 @@ const Template2025: React.FC<Template2025Props> = ({ stats, user, entries, year,
                             </div>
                             <div className="flex justify-between mt-2">
                                 <div className="text-center">
-                                    <span className="block text-lg font-bold" style={{ color: theme?.text || 'white' }}>{mangaStats.count}</span>
+                                    <span className="block text-lg font-bold" style={{ color: theme?.text || 'white' }}>{mangaStats.completed}</span>
                                     <span className="block text-[8px] uppercase opacity-60" style={{ color: theme?.text || 'white' }}>Completed</span>
                                 </div>
                                 <div className="text-center">
-                                    <span className="block text-lg font-bold" style={{ color: theme?.text || 'white' }}>{mangaStats.volumesRead}</span>
-                                    <span className="block text-[8px] uppercase opacity-60" style={{ color: theme?.text || 'white' }}>Volumes</span>
+                                    <span className="block text-lg font-bold" style={{ color: theme?.text || 'white' }}>{mangaStats.dropped}</span>
+                                    <span className="block text-[8px] uppercase opacity-60" style={{ color: theme?.text || 'white' }}>Dropped</span>
+                                </div>
+                                <div className="text-center">
+                                    <span className="block text-lg font-bold" style={{ color: theme?.text || 'white' }}>{mangaStats.paused}</span>
+                                    <span className="block text-[8px] uppercase opacity-60" style={{ color: theme?.text || 'white' }}>Paused</span>
+                                </div>
+                                <div className="text-center">
+                                    <span className="block text-lg font-bold" style={{ color: theme?.text || 'white' }}>{mangaStats.meanScore > 0 ? mangaStats.meanScore.toFixed(1) : 'N/A'}</span>
+                                    <span className="block text-[8px] uppercase opacity-60" style={{ color: theme?.text || 'white' }}>Mean Score</span>
                                 </div>
                             </div>
                         </div>
@@ -150,9 +168,9 @@ const Template2025: React.FC<Template2025Props> = ({ stats, user, entries, year,
                         {/* Top Tags */}
                         <div className="backdrop-blur-sm rounded-2xl p-4 border shadow-lg overflow-hidden relative" style={{ backgroundColor: `${theme?.cardBg || '#152238'}cc`, borderColor: `${theme?.text || 'white'}10` }}>
                             <h3 className="text-xs font-bold mb-2 absolute top-4 left-4 z-10" style={{ color: theme?.text || 'white' }}>Top Tags</h3>
-                            <div className="absolute inset-0 flex flex-wrap items-center justify-center p-4 pt-8 opacity-80">
-                                {topGenres.map((g, i) => (
-                                    <span key={g.name} className="font-black m-1 leading-none" style={{ color: theme?.text || 'white', fontSize: `${Math.max(10, 24 - i * 1.5)}px`, opacity: Math.max(0.4, 1 - i * 0.05) }}>
+                            <div className="absolute inset-0 flex flex-wrap items-center justify-center p-4 pt-8 opacity-80 gap-1 overflow-hidden">
+                                {stats.topTags.slice(0, 15).map((g, i) => (
+                                    <span key={g.name} className="font-black leading-none whitespace-nowrap" style={{ color: theme?.text || 'white', fontSize: `${Math.max(8, 20 - i * 0.8)}px`, opacity: Math.max(0.3, 1 - i * 0.04) }}>
                                         {g.name}
                                     </span>
                                 ))}
@@ -176,10 +194,22 @@ const Template2025: React.FC<Template2025Props> = ({ stats, user, entries, year,
                     </div>
 
                     {/* Monthly Activity */}
-                    <div className="backdrop-blur-sm rounded-2xl p-4 border shadow-lg flex-1 flex flex-col" style={{ backgroundColor: `${theme?.cardBg || '#152238'}cc`, borderColor: `${theme?.text || 'white'}10` }}>
+                    <div className="backdrop-blur-sm rounded-2xl p-4 border shadow-lg flex-1 flex flex-col relative" style={{ backgroundColor: `${theme?.cardBg || '#152238'}cc`, borderColor: `${theme?.text || 'white'}10` }}>
                         <h3 className="text-xs font-bold mb-2" style={{ color: theme?.text || 'white' }}>Monthly Activity</h3>
-                        <div className="flex-1 relative flex items-end pt-4 pb-6 px-4">
-                            <svg viewBox="0 0 100 100" className="absolute inset-0 w-full h-full overflow-visible" preserveAspectRatio="none">
+                        <div className="flex-1 relative flex items-end pt-4 pb-6 px-4 ml-6">
+                            {/* Y-Axis Labels */}
+                            <div className="absolute left-[-20px] top-4 bottom-6 flex flex-col justify-between text-[8px] font-bold opacity-60 text-right" style={{ color: theme?.text || 'white' }}>
+                                <span>{maxMonthly}</span>
+                                <span>{Math.round(maxMonthly / 2)}</span>
+                                <span>0</span>
+                            </div>
+                            {/* Grid Lines */}
+                            <div className="absolute inset-0 top-4 bottom-6 left-4 right-4 flex flex-col justify-between pointer-events-none opacity-10">
+                                <div className="w-full h-px bg-current"></div>
+                                <div className="w-full h-px bg-current"></div>
+                                <div className="w-full h-px bg-current"></div>
+                            </div>
+                            <svg viewBox="0 0 100 100" className="absolute inset-0 top-4 bottom-6 left-4 right-4 w-[calc(100%-2rem)] h-[calc(100%-2.5rem)] overflow-visible" preserveAspectRatio="none">
                                 <polyline 
                                     fill="none" 
                                     stroke={theme?.accent || '#e25656'} 
@@ -191,7 +221,7 @@ const Template2025: React.FC<Template2025Props> = ({ stats, user, entries, year,
                                     <circle key={i} cx={(i / 11) * 100} cy={100 - (d / maxMonthly) * 100} r="1.5" fill={theme?.accent || '#e25656'} />
                                 ))}
                             </svg>
-                            <div className="absolute bottom-0 left-0 w-full flex justify-between text-[10px] px-4 font-bold uppercase opacity-60" style={{ color: theme?.text || 'white' }}>
+                            <div className="absolute bottom-0 left-4 right-4 flex justify-between text-[10px] font-bold uppercase opacity-60" style={{ color: theme?.text || 'white' }}>
                                 <span>Jan</span><span>Feb</span><span>Mar</span><span>Apr</span><span>May</span><span>Jun</span><span>Jul</span><span>Aug</span><span>Sep</span><span>Oct</span><span>Nov</span><span>Dec</span>
                             </div>
                         </div>
@@ -204,22 +234,22 @@ const Template2025: React.FC<Template2025Props> = ({ stats, user, entries, year,
                     <div className="flex gap-4">
                         <div className="flex-1 backdrop-blur-sm rounded-2xl p-4 border shadow-lg flex flex-col justify-center items-center" style={{ backgroundColor: `${theme?.cardBg || '#152238'}cc`, borderColor: `${theme?.text || 'white'}10` }}>
                             <h3 className="text-xs font-bold mb-1 self-start" style={{ color: theme?.text || 'white' }}>Anime Stats</h3>
-                            <span className="text-5xl font-black" style={{ color: theme?.accent || '#e25656' }}>{stats.totalEpisodes}</span>
+                            <span className="text-5xl font-black" style={{ color: theme?.accent || '#e25656' }}>{stats.animeStats.epsWatched}</span>
                             <span className="text-[10px] font-bold uppercase mb-2 opacity-60" style={{ color: theme?.text || 'white' }}>Eps Watched</span>
-                            <span className="text-3xl font-black" style={{ color: theme?.text || 'white' }}>{stats.totalAnime}</span>
+                            <span className="text-3xl font-black" style={{ color: theme?.text || 'white' }}>{stats.animeStats.completed}</span>
                             <span className="text-[10px] font-bold uppercase opacity-60" style={{ color: theme?.text || 'white' }}>Completed</span>
                         </div>
                         <div className="w-24 flex flex-col gap-2">
                             <div className="backdrop-blur-sm rounded-xl p-2 border flex flex-col items-center justify-center flex-1" style={{ backgroundColor: `${theme?.cardBg || '#152238'}cc`, borderColor: `${theme?.text || 'white'}10` }}>
-                                <span className="text-sm font-black" style={{ color: theme?.text || 'white' }}>{filteredEntries.filter(e => e.media.format === 'MOVIE').length}</span>
-                                <span className="text-[8px] uppercase opacity-60" style={{ color: theme?.text || 'white' }}>Movies</span>
+                                <span className="text-sm font-black" style={{ color: theme?.text || 'white' }}>{stats.animeStats.dropped}</span>
+                                <span className="text-[8px] uppercase opacity-60" style={{ color: theme?.text || 'white' }}>Dropped</span>
                             </div>
                             <div className="backdrop-blur-sm rounded-xl p-2 border flex flex-col items-center justify-center flex-1" style={{ backgroundColor: `${theme?.cardBg || '#152238'}cc`, borderColor: `${theme?.text || 'white'}10` }}>
-                                <span className="text-sm font-black" style={{ color: theme?.text || 'white' }}>{filteredEntries.filter(e => e.media.format === 'TV').length}</span>
-                                <span className="text-[8px] uppercase opacity-60" style={{ color: theme?.text || 'white' }}>TV Shows</span>
+                                <span className="text-sm font-black" style={{ color: theme?.text || 'white' }}>{stats.animeStats.paused}</span>
+                                <span className="text-[8px] uppercase opacity-60" style={{ color: theme?.text || 'white' }}>Paused</span>
                             </div>
                             <div className="backdrop-blur-sm rounded-xl p-2 border flex flex-col items-center justify-center flex-1" style={{ backgroundColor: `${theme?.cardBg || '#152238'}cc`, borderColor: `${theme?.text || 'white'}10` }}>
-                                <span className="text-sm font-black" style={{ color: theme?.accent || '#e25656' }}>{stats.avgScore > 0 ? stats.avgScore.toFixed(2) : 'N/A'}</span>
+                                <span className="text-sm font-black" style={{ color: theme?.accent || '#e25656' }}>{stats.animeStats.meanScore > 0 ? stats.animeStats.meanScore.toFixed(2) : 'N/A'}</span>
                                 <span className="text-[8px] uppercase text-center opacity-60" style={{ color: theme?.text || 'white' }}>Mean Score</span>
                             </div>
                         </div>
@@ -244,62 +274,87 @@ const Template2025: React.FC<Template2025Props> = ({ stats, user, entries, year,
                         </div>
                     </div>
 
-                    {/* Top Manga */}
+                    {/* Top Anime Continued */}
                     <div>
-                        <h3 className="text-sm font-bold mb-2" style={{ color: theme?.text || 'white' }}>Top Manga</h3>
-                        <div className="backdrop-blur-sm rounded-2xl p-3 border shadow-lg flex gap-2 h-28" style={{ backgroundColor: `${theme?.cardBg || '#152238'}cc`, borderColor: `${theme?.text || 'white'}10` }}>
-                            {topManga.map((manga, i) => (
-                                <div key={manga.media.id} className="relative flex-1 flex flex-col items-center h-full">
-                                    {i === 0 && <span className="absolute -top-2 -left-2 w-6 h-6 bg-yellow-400 text-black rounded-full flex items-center justify-center font-black text-sm shadow-lg z-10 border-2" style={{ borderColor: theme?.bg || '#0b121e' }}>1</span>}
-                                    {i > 0 && <span className="text-sm font-black mb-1" style={{ color: theme?.accent || '#e25656' }}>{i + 1}</span>}
-                                    <img src={manga.media.coverImage.large} alt="" className="w-full h-full object-cover rounded-md shadow-sm" crossOrigin="anonymous" />
+                        <h3 className="text-sm font-bold mb-3" style={{ color: theme?.text || 'white' }}>Top Anime Continued</h3>
+                        <div className="backdrop-blur-sm rounded-2xl p-4 border shadow-lg flex items-end gap-3 h-32" style={{ backgroundColor: `${theme?.cardBg || '#152238'}cc`, borderColor: `${theme?.text || 'white'}10` }}>
+                            {topAnime.slice(5, 10).map((anime, i) => (
+                                <div key={anime.media.id} className="relative flex-1 flex flex-col items-center h-full">
+                                    <span className="text-sm font-black mb-1" style={{ color: theme?.accent || '#e25656' }}>{i + 6}</span>
+                                    <img src={anime.media.coverImage.large} alt="" className="w-full h-full object-cover rounded-lg shadow-md" crossOrigin="anonymous" />
                                 </div>
                             ))}
                         </div>
                     </div>
 
-                    {/* Hottest Take & Genre Stats */}
-                    <div className="flex gap-4 flex-1">
-                        <div className="flex-1 backdrop-blur-sm rounded-2xl p-4 border shadow-lg flex flex-col justify-center items-center" style={{ backgroundColor: `${theme?.cardBg || '#152238'}cc`, borderColor: `${theme?.text || 'white'}10` }}>
-                            <h3 className="text-[10px] font-bold uppercase mb-2 self-start opacity-60" style={{ color: theme?.text || 'white' }}>Score Dist</h3>
-                            <div className="flex-1 w-full flex items-end gap-1">
-                                {Object.entries(stats.scoreDistribution).map(([score, count]) => {
-                                    const maxCount = Math.max(...Object.values(stats.scoreDistribution), 1);
-                                    const height = (count / maxCount) * 100;
-                                    return (
-                                        <div key={score} className="flex-1 flex flex-col items-center gap-1 group relative">
-                                            <div className="w-full rounded-t-sm transition-all" style={{ backgroundColor: theme?.accent || '#e25656', height: `${height}%`, minHeight: count > 0 ? '4px' : '0' }}></div>
-                                            <span className="text-[8px] opacity-60" style={{ color: theme?.text || 'white' }}>{score}</span>
+                    {/* Hottest Take */}
+                    <div className="backdrop-blur-sm rounded-2xl p-4 border shadow-lg flex flex-col" style={{ backgroundColor: `${theme?.cardBg || '#152238'}cc`, borderColor: `${theme?.text || 'white'}10` }}>
+                        <h3 className="text-sm font-bold mb-3" style={{ color: theme?.text || 'white' }}>Hottest Take</h3>
+                        {stats.hottestTake ? (
+                            <div className="flex items-center gap-3">
+                                <img src={stats.hottestTake.media.coverImage.medium} className="w-12 h-16 rounded-md object-cover" crossOrigin="anonymous" />
+                                <div className="flex-1">
+                                    <p className="text-sm font-black line-clamp-1" style={{ color: theme?.text || 'white' }}>{stats.hottestTake.media.title.english || stats.hottestTake.media.title.romaji}</p>
+                                    <div className="flex gap-4 mt-1">
+                                        <div>
+                                            <p className="text-[10px] uppercase opacity-60 font-bold" style={{ color: theme?.text || 'white' }}>You</p>
+                                            <p className="text-sm font-bold" style={{ color: theme?.accent || '#e25656' }}>{stats.hottestTake.userScore}</p>
                                         </div>
-                                    );
-                                })}
+                                        <div>
+                                            <p className="text-[10px] uppercase opacity-60 font-bold" style={{ color: theme?.text || 'white' }}>AniList</p>
+                                            <p className="text-sm font-bold" style={{ color: theme?.text || 'white' }}>{stats.hottestTake.averageScore}</p>
+                                        </div>
+                                        <div>
+                                            <p className="text-[10px] uppercase opacity-60 font-bold" style={{ color: theme?.text || 'white' }}>Diff</p>
+                                            <p className="text-sm font-bold" style={{ color: theme?.accent || '#e25656' }}>{stats.hottestTake.diff > 0 ? '+' : ''}{stats.hottestTake.diff.toFixed(1)}</p>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        ) : (
+                            <p className="text-sm opacity-60" style={{ color: theme?.text || 'white' }}>N/A</p>
+                        )}
+                    </div>
+
+                    {/* Genre Stats */}
+                    <div className="backdrop-blur-sm rounded-2xl p-4 border shadow-lg flex flex-col items-center justify-center relative flex-1" style={{ backgroundColor: `${theme?.cardBg || '#152238'}cc`, borderColor: `${theme?.text || 'white'}10` }}>
+                        <div className="absolute top-3 left-4 right-4 flex justify-between items-center">
+                            <h3 className="text-[10px] font-bold uppercase opacity-60" style={{ color: theme?.text || 'white' }}>Genre Stats</h3>
+                            <div className="flex gap-2 text-[8px] font-bold uppercase">
+                                <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full" style={{ backgroundColor: theme?.accent || '#e25656' }}></span> You</span>
+                                <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full" style={{ backgroundColor: `${theme?.text || 'white'}40` }}></span> AniList</span>
                             </div>
                         </div>
-                        <div className="flex-1 backdrop-blur-sm rounded-2xl p-4 border shadow-lg flex flex-col items-center justify-center" style={{ backgroundColor: `${theme?.cardBg || '#152238'}cc`, borderColor: `${theme?.text || 'white'}10` }}>
-                            <h3 className="text-[10px] font-bold uppercase mb-2 self-start opacity-60" style={{ color: theme?.text || 'white' }}>Genre Stats</h3>
-                            {/* Simple Radar Mock */}
-                            <div className="w-24 h-24 rounded-full border relative flex items-center justify-center" style={{ borderColor: `${theme?.text || 'white'}1a` }}>
-                                <div className="absolute inset-2 rounded-full border" style={{ borderColor: `${theme?.text || 'white'}0d` }}></div>
-                                <div className="absolute inset-4 rounded-full border" style={{ borderColor: `${theme?.text || 'white'}0d` }}></div>
-                                <svg viewBox="0 0 100 100" className="w-full h-full absolute inset-0 overflow-visible">
-                                    {radarGenres.length > 2 ? (
+                        {/* Simple Radar Mock */}
+                        <div className="w-24 h-24 rounded-full border relative flex items-center justify-center mt-4" style={{ borderColor: `${theme?.text || 'white'}1a` }}>
+                            <div className="absolute inset-2 rounded-full border" style={{ borderColor: `${theme?.text || 'white'}0d` }}></div>
+                            <div className="absolute inset-4 rounded-full border" style={{ borderColor: `${theme?.text || 'white'}0d` }}></div>
+                            <svg viewBox="0 0 100 100" className="w-full h-full absolute inset-0 overflow-visible">
+                                {radarGenres.length > 2 ? (
+                                    <>
+                                        <polygon points={anilistRadarPoints} fill={`${theme?.text || 'white'}1a`} stroke={`${theme?.text || 'white'}40`} strokeWidth="1" />
                                         <polygon points={radarPoints} fill={`${theme?.accent || '#e25656'}4d`} stroke={theme?.accent || '#e25656'} strokeWidth="1.5" />
-                                    ) : (
-                                        <circle cx="50" cy="50" r="40" fill={`${theme?.accent || '#e25656'}4d`} stroke={theme?.accent || '#e25656'} strokeWidth="1.5" />
-                                    )}
-                                    {radarGenres.map((g, i) => {
-                                        const angle = (Math.PI * 2 * i) / radarGenres.length - Math.PI / 2;
-                                        const radius = 55;
-                                        const x = 50 + radius * Math.cos(angle);
-                                        const y = 50 + radius * Math.sin(angle);
-                                        return (
-                                            <text key={g.name} x={x} y={y} fill={theme?.text || 'white'} opacity="0.6" fontSize="6" fontWeight="bold" textAnchor="middle" dominantBaseline="middle">
-                                                {g.name.substring(0, 3).toUpperCase()}
-                                            </text>
-                                        );
-                                    })}
-                                </svg>
-                            </div>
+                                    </>
+                                ) : (
+                                    <circle cx="50" cy="50" r="40" fill={`${theme?.accent || '#e25656'}4d`} stroke={theme?.accent || '#e25656'} strokeWidth="1.5" />
+                                )}
+                                {radarGenres.map((g, i) => {
+                                    const angle = (Math.PI * 2 * i) / radarGenres.length - Math.PI / 2;
+                                    const radius = 55;
+                                    const x = 50 + radius * Math.cos(angle);
+                                    const y = 50 + radius * Math.sin(angle);
+                                    return (
+                                        <text key={g.name} x={x} y={y} fill={theme?.text || 'white'} opacity="0.6" fontSize="6" fontWeight="bold" textAnchor="middle" dominantBaseline="middle">
+                                            {g.name.substring(0, 3).toUpperCase()}
+                                        </text>
+                                    );
+                                })}
+                                
+                                {/* Concentric labels */}
+                                <text x="50" y="50" fill={theme?.text || 'white'} opacity="0.4" fontSize="4" fontWeight="bold" textAnchor="middle" dominantBaseline="middle">0%</text>
+                                <text x="50" y="25" fill={theme?.text || 'white'} opacity="0.4" fontSize="4" fontWeight="bold" textAnchor="middle" dominantBaseline="middle">50%</text>
+                                <text x="50" y="0" fill={theme?.text || 'white'} opacity="0.4" fontSize="4" fontWeight="bold" textAnchor="middle" dominantBaseline="middle">100%</text>
+                            </svg>
                         </div>
                     </div>
 

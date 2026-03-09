@@ -8,7 +8,60 @@ import { CheckIcon, TrashIcon, SettingsIcon, CloseIcon } from '../components/Ico
 import ColorPicker from '../components/ColorPicker';
 import Dropdown from '../components/Dropdown';
 import { dbService } from '../services/db';
-import Template2025 from '../components/Template2025';
+import Template1 from '../components/Template1';
+
+// --- COLOR EXTRACTION ---
+const extractDominantColor = (imageUrl: string): Promise<string | null> => {
+    return new Promise((resolve) => {
+        const img = new Image();
+        img.crossOrigin = 'Anonymous';
+        img.onload = () => {
+            const canvas = document.createElement('canvas');
+            const ctx = canvas.getContext('2d');
+            if (!ctx) return resolve(null);
+            
+            // Downscale for performance
+            canvas.width = 50;
+            canvas.height = 50;
+            ctx.drawImage(img, 0, 0, 50, 50);
+            
+            try {
+                const imageData = ctx.getImageData(0, 0, 50, 50).data;
+                let r = 0, g = 0, b = 0, count = 0;
+                
+                for (let i = 0; i < imageData.length; i += 4) {
+                    // Skip transparent/very dark/very light pixels
+                    if (imageData[i+3] < 128) continue;
+                    const brightness = (imageData[i] * 299 + imageData[i+1] * 587 + imageData[i+2] * 114) / 1000;
+                    if (brightness < 20 || brightness > 240) continue;
+                    
+                    r += imageData[i];
+                    g += imageData[i+1];
+                    b += imageData[i+2];
+                    count++;
+                }
+                
+                if (count === 0) return resolve(null);
+                
+                r = Math.floor(r / count);
+                g = Math.floor(g / count);
+                b = Math.floor(b / count);
+                
+                // Convert to hex
+                const hex = '#' + [r, g, b].map(x => {
+                    const h = x.toString(16);
+                    return h.length === 1 ? '0' + h : h;
+                }).join('');
+                
+                resolve(hex);
+            } catch (e) {
+                resolve(null);
+            }
+        };
+        img.onerror = () => resolve(null);
+        img.src = imageUrl;
+    });
+};
 
 // --- Theme Definitions ---
 interface ThemeConfig {
@@ -23,6 +76,7 @@ interface ThemeConfig {
 }
 
 const DEFAULT_THEMES: Record<string, ThemeConfig> = {
+    dynamic: { label: 'Dynamic', bg: '#0b1622', text: '#e5e7eb', accent: '#3db4f2', cardBg: '#151f2e', barBg: '#0b1622', barFill: '#3db4f2', border: '#151f2e' },
     dark: { label: 'Dark', bg: '#0b1622', text: '#e5e7eb', accent: '#3db4f2', cardBg: '#151f2e', barBg: '#0b1622', barFill: '#3db4f2', border: '#151f2e' },
     light: { label: 'Light', bg: '#f5f7fa', text: '#5c728a', accent: '#3db4f2', cardBg: '#ffffff', barBg: '#edf1f5', barFill: '#3db4f2', border: '#edf1f5' },
     midnight: { label: 'Midnight', bg: '#000000', text: '#d1d5db', accent: '#c084fc', cardBg: '#111111', barBg: '#222222', barFill: '#a855f7', border: '#222222' },
@@ -211,9 +265,9 @@ const renderers: Record<string, React.FC<WrappedCardProps>> = {
     ),
     hero: ({ stats, theme, settings }) => (
         <div className={`rounded-3xl p-6 border flex flex-col justify-center ${getFlexAlign(settings?.alignment || 'center')} h-full w-full shadow-sm relative overflow-hidden`} style={{ backgroundColor: settings?.bgColor || theme.cardBg, borderColor: theme.border }}>
-            {settings?.variant === 'poster' && stats.topAnime && (
+            {settings?.variant === 'poster' && stats.topAnime && stats.topAnime.length > 0 && (
                 <>
-                    <img src={stats.topAnime.media.bannerImage || stats.topAnime.media.coverImage.large} className="absolute inset-0 w-full h-full object-cover opacity-20 blur-sm" alt="" crossOrigin="anonymous"/>
+                    <img src={stats.topAnime[0].media.bannerImage || stats.topAnime[0].media.coverImage.large} className="absolute inset-0 w-full h-full object-cover opacity-20 blur-sm" alt="" crossOrigin="anonymous"/>
                     <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent"></div>
                 </>
             )}
@@ -335,8 +389,8 @@ const renderers: Record<string, React.FC<WrappedCardProps>> = {
     },
     top_anime: ({ stats, theme, width, settings }) => {
         const getScoreDisplay = () => {
-            if (!stats.topAnime) return '';
-            const s = stats.topAnime.score;
+            if (!stats.topAnime || stats.topAnime.length === 0) return '';
+            const s = stats.topAnime[0].score;
             if (stats.userScoreFormat === 'POINT_10' || stats.userScoreFormat === 'POINT_10_DECIMAL') return `${s}/10`;
             if (stats.userScoreFormat === 'POINT_5') return `${s}/5`;
             if (stats.userScoreFormat === 'POINT_3') return s === 3 ? 'Wait' : (s >= 2 ? 'Like' : 'Dislike');
@@ -345,17 +399,17 @@ const renderers: Record<string, React.FC<WrappedCardProps>> = {
 
         const isPoster = settings?.variant === 'poster';
 
-        return stats.topAnime ? (
+        return stats.topAnime && stats.topAnime.length > 0 ? (
             <div className={`rounded-3xl p-5 border flex gap-5 h-full w-full items-center shadow-sm relative overflow-hidden group`} style={{ backgroundColor: settings?.bgColor || theme.cardBg, borderColor: theme.border }}>
-                {isPoster && <img src={stats.topAnime.media.coverImage.large} className="absolute inset-0 w-full h-full object-cover opacity-100" alt="" crossOrigin="anonymous"/>}
+                {isPoster && <img src={stats.topAnime[0].media.coverImage.large} className="absolute inset-0 w-full h-full object-cover opacity-100" alt="" crossOrigin="anonymous"/>}
                 {isPoster && <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/20 to-transparent"></div>}
                 {!isPoster && <div className={`absolute inset-0 opacity-5 transition-opacity`} style={{ backgroundColor: theme.barFill }}></div>}
                 
-                {!isPoster && <img src={stats.topAnime.media.coverImage.large} className="w-24 h-36 object-cover rounded-2xl shadow-md flex-shrink-0 z-10" alt="" crossOrigin="anonymous" />}
+                {!isPoster && <img src={stats.topAnime[0].media.coverImage.large} className="w-24 h-36 object-cover rounded-2xl shadow-md flex-shrink-0 z-10" alt="" crossOrigin="anonymous" />}
                 
                 <div className={`flex flex-col ${isPoster ? 'justify-end p-4 h-full w-full' : 'justify-center py-2'} z-10 min-w-0 pr-2 ${settings?.alignment === 'center' ? 'items-center text-center' : settings?.alignment === 'right' ? 'items-end text-right' : 'items-start text-left'}`}>
                     {!isPoster && <div className="text-[10px] font-black uppercase tracking-widest opacity-50 mb-2" style={{ color: settings?.textColor || theme.text }}>Highest Rated</div>}
-                    <div className={`font-black leading-tight mb-3 line-clamp-2 ${width === 'full' ? 'text-2xl' : 'text-xl'}`} style={{ color: isPoster ? 'white' : (settings?.textColor || theme.text) }}>{stats.topAnime.media.title.english || stats.topAnime.media.title.romaji}</div>
+                    <div className={`font-black leading-tight mb-3 line-clamp-2 ${width === 'full' ? 'text-2xl' : 'text-xl'}`} style={{ color: isPoster ? 'white' : (settings?.textColor || theme.text) }}>{stats.topAnime[0].media.title.english || stats.topAnime[0].media.title.romaji}</div>
                     <div className="flex items-center gap-3">
                         <div className={`inline-flex items-center justify-center px-3 py-1.5 rounded-lg text-white font-black text-sm shadow-sm`} style={{ backgroundColor: theme.barFill }}>
                             {getScoreDisplay()}
@@ -440,10 +494,63 @@ const Wrapped = () => {
     const [userProfile, setUserProfile] = useState<AnilistUser | null>(null);
     
     // Layout State
-    const [mode, setMode] = useState<'standard' | 'custom' | 'template_2025'>('standard');
+    const [mode, setMode] = useState<'standard' | 'custom' | 'template_1'>('standard');
     const [themeKey, setThemeKey] = useState<string>('dark');
     const [customTheme, setCustomTheme] = useState<ThemeConfig>(DEFAULT_THEMES.dark);
+    const [dynamicThemeConfig, setDynamicThemeConfig] = useState<ThemeConfig>(DEFAULT_THEMES.dynamic);
     const [aspectRatio, setAspectRatio] = useState<'portrait' | 'square' | 'landscape'>('portrait');
+
+    // Update dynamic theme when user profile changes
+    useEffect(() => {
+        const updateDynamicTheme = async () => {
+            if (userProfile) {
+                let accentColor = '#3db4f2'; // Default Anilist blue
+                
+                // Try to get color from Anilist profile options
+                if (userProfile.options?.profileColor) {
+                    const color = userProfile.options.profileColor;
+                    const anilistColorMap: Record<string, string> = {
+                        blue: '#3db4f2',
+                        purple: '#c063ff',
+                        green: '#4cca51',
+                        orange: '#ef881a',
+                        red: '#e13333',
+                        pink: '#fc9dd6',
+                        gray: '#677b94'
+                    };
+                    if (color.startsWith('#')) {
+                        accentColor = color;
+                    } else if (anilistColorMap[color]) {
+                        accentColor = anilistColorMap[color];
+                    }
+                }
+
+                // Try to extract dominant color from banner or avatar
+                let dominantColor = null;
+                if (userProfile.bannerImage) {
+                    dominantColor = await extractDominantColor(userProfile.bannerImage);
+                }
+                if (!dominantColor && userProfile.avatar?.large) {
+                    dominantColor = await extractDominantColor(userProfile.avatar.large);
+                }
+
+                const bg = dominantColor ? `${dominantColor}20` : '#0b1622'; // Very transparent dominant color or dark
+                const cardBg = dominantColor ? `${dominantColor}40` : '#151f2e';
+                
+                setDynamicThemeConfig({
+                    label: 'Dynamic',
+                    bg: bg,
+                    text: '#ffffff',
+                    accent: accentColor,
+                    cardBg: cardBg,
+                    barBg: bg,
+                    barFill: accentColor,
+                    border: cardBg
+                });
+            }
+        };
+        updateDynamicTheme();
+    }, [userProfile]);
     const [showUser, setShowUser] = useState(true);
     const [bgImage, setBgImage] = useState<string | null>(null);
     const [showGrid, setShowGrid] = useState(false);
@@ -503,7 +610,8 @@ const Wrapped = () => {
             if (previewContainerRef.current) {
                 const parentWidth = previewContainerRef.current.clientWidth;
                 const availableWidth = Math.max(300, parentWidth - 110);
-                const newScale = Math.min(1, availableWidth / BASE_WIDTH);
+                const w = mode === 'template_1' ? 1440 : BASE_WIDTH;
+                const newScale = Math.min(1, availableWidth / w);
                 setScale(newScale);
             }
         };
@@ -511,7 +619,7 @@ const Wrapped = () => {
         handleResize();
         window.addEventListener('resize', handleResize);
         return () => window.removeEventListener('resize', handleResize);
-    }, [fitToScreen]);
+    }, [fitToScreen, mode]);
 
     useEffect(() => {
         if (currentUser) {
@@ -650,14 +758,17 @@ const Wrapped = () => {
             const originalTransform = cardRef.current.style.transform;
             cardRef.current.style.transform = 'none';
             
+            // Wait for reflow
+            await new Promise(resolve => setTimeout(resolve, 50));
+            
             const scaleFactor = 2;
             const node = cardRef.current;
             const param = { 
                 cacheBust: true, 
                 pixelRatio: scaleFactor, 
-                width: node.offsetWidth,
-                height: node.offsetHeight,
-                style: { transform: 'none' }
+                width: mode === 'template_1' ? 1440 : 1080,
+                height: mode === 'template_1' ? 1080 : node.offsetHeight,
+                style: { transform: 'none', fontVariantLigatures: 'none', textRendering: 'geometricPrecision' }
             };
             
             const dataUrl = await toPng(node, param as any);
@@ -798,7 +909,7 @@ const Wrapped = () => {
 
     // ----------------------
 
-    const activeTheme = themeKey === 'custom' ? customTheme : DEFAULT_THEMES[themeKey];
+    const activeTheme = themeKey === 'custom' ? customTheme : (themeKey === 'dynamic' ? dynamicThemeConfig : DEFAULT_THEMES[themeKey]);
 
     const getGridClass = (width: 'full' | 'half' | 'third' | 'quarter') => {
         switch(width) {
@@ -811,7 +922,8 @@ const Wrapped = () => {
     };
 
     const currentLayoutSpec = LAYOUT_SPECS[aspectRatio];
-    const totalHeight = mode === 'template_2025' ? 810 : (currentLayoutSpec.rows * UNIT_SIZE) + (PADDING * 2);
+    const totalHeight = mode === 'template_1' ? 1080 : (currentLayoutSpec.rows * UNIT_SIZE) + (PADDING * 2);
+    const currentWidth = mode === 'template_1' ? 1440 : BASE_WIDTH;
 
     const validCustomLayout = customLayout.map(item => ({
         ...item,
@@ -938,7 +1050,7 @@ const Wrapped = () => {
                         <div className="bg-white dark:bg-[#151f2e] p-2 rounded-2xl border border-gray-100 dark:border-gray-800 shadow-lg flex flex-wrap gap-2">
                             <button onClick={() => { setMode('standard'); setActiveCardId(null); }} className={`flex-1 py-3 rounded-xl text-xs font-black uppercase transition-all ${mode === 'standard' ? 'bg-anilist-blue text-white shadow-md' : 'text-gray-500 hover:bg-gray-50 dark:hover:bg-gray-800'}`}>Standard</button>
                             <button onClick={() => { setMode('custom'); setActiveCardId(null); }} className={`flex-1 py-3 rounded-xl text-xs font-black uppercase transition-all ${mode === 'custom' ? 'bg-anilist-blue text-white shadow-md' : 'text-gray-500 hover:bg-gray-50 dark:hover:bg-gray-800'}`}>Custom Grid</button>
-                            <button onClick={() => { setMode('template_2025'); setActiveCardId(null); }} className={`w-full py-3 rounded-xl text-xs font-black uppercase transition-all ${mode === 'template_2025' ? 'bg-anilist-blue text-white shadow-md' : 'text-gray-500 hover:bg-gray-50 dark:hover:bg-gray-800'}`}>Template 2025</button>
+                            <button onClick={() => { setMode('template_1'); setActiveCardId(null); }} className={`w-full py-3 rounded-xl text-xs font-black uppercase transition-all ${mode === 'template_1' ? 'bg-anilist-blue text-white shadow-md' : 'text-gray-500 hover:bg-gray-50 dark:hover:bg-gray-800'}`}>Template 1</button>
                         </div>
 
                         {/* Layout & Export */}
@@ -976,7 +1088,7 @@ const Wrapped = () => {
                                 </div>
                             ) : null}
                             
-                            {mode !== 'template_2025' && (
+                            {mode !== 'template_1' && (
                                 <div className="flex items-center justify-between">
                                     <span className="text-xs font-bold text-gray-600 dark:text-gray-300">{t('showUsername')}</span>
                                     <button onClick={() => setShowUser(!showUser)} className={`w-10 h-5 rounded-full relative transition-colors ${showUser ? 'bg-anilist-blue' : 'bg-gray-300 dark:bg-gray-700'}`}>
@@ -994,22 +1106,24 @@ const Wrapped = () => {
                         <div className="bg-white dark:bg-[#151f2e] p-5 rounded-3xl border border-gray-100 dark:border-gray-800 shadow-xl">
                             <label className="block text-[10px] font-black text-gray-400 uppercase tracking-widest mb-3">{t('theme')}</label>
                             <div className="grid grid-cols-4 gap-2 mb-4">
-                                {(Object.entries(DEFAULT_THEMES)).map(([key, t]) => (
+                                {(Object.entries(DEFAULT_THEMES)).map(([key, t]) => {
+                                    const themeToDisplay = key === 'dynamic' ? dynamicThemeConfig : t;
+                                    return (
                                     <button 
                                         key={key} 
                                         onClick={() => setThemeKey(key)}
                                         className={`aspect-square rounded-xl border-2 transition-all flex items-center justify-center relative overflow-hidden group ${themeKey === key ? 'border-anilist-blue ring-2 ring-anilist-blue/20' : 'border-transparent opacity-80 hover:opacity-100'}`}
-                                        title={t.label}
+                                        title={themeToDisplay.label}
                                     >
                                         <div className="grid grid-cols-2 w-full h-full">
-                                            <div style={{ backgroundColor: t.bg }}></div>
-                                            <div style={{ backgroundColor: t.cardBg }}></div>
-                                            <div style={{ backgroundColor: t.accent }}></div>
-                                            <div style={{ backgroundColor: t.text }}></div>
+                                            <div style={{ backgroundColor: themeToDisplay.bg }}></div>
+                                            <div style={{ backgroundColor: themeToDisplay.cardBg }}></div>
+                                            <div style={{ backgroundColor: themeToDisplay.accent }}></div>
+                                            <div style={{ backgroundColor: themeToDisplay.text }}></div>
                                         </div>
                                         {themeKey === key && <div className="absolute inset-0 bg-black/20 flex items-center justify-center text-white"><CheckIcon /></div>}
                                     </button>
-                                ))}
+                                )})}
                                 <button 
                                     onClick={() => {
                                         setCustomTheme(activeTheme);
@@ -1221,14 +1335,17 @@ const Wrapped = () => {
                                         backgroundImage: bgImage ? `url(${bgImage})` : undefined,
                                         backgroundSize: 'cover',
                                         backgroundPosition: 'center',
-                                        width: `${BASE_WIDTH}px`,
+                                        width: `${currentWidth}px`,
                                         height: `${totalHeight}px`,
                                         padding: `${PADDING}px`,
                                         boxSizing: 'border-box',
                                         transform: fitToScreen ? `scale(${scale})` : 'none',
                                         transformOrigin: 'top left',
                                         marginBottom: fitToScreen ? `-${totalHeight * (1 - scale)}px` : 0,
-                                        marginRight: fitToScreen ? `-${BASE_WIDTH * (1 - scale)}px` : 0
+                                        marginRight: fitToScreen ? `-${currentWidth * (1 - scale)}px` : 0,
+                                        fontVariantLigatures: 'none',
+                                        textRendering: 'geometricPrecision',
+                                        WebkitFontSmoothing: 'antialiased'
                                     }}
                                 >
                                     {/* Background Pattern */}
@@ -1237,9 +1354,9 @@ const Wrapped = () => {
                                     
                                     {/* Inner Content Wrapper to Enforce Padding */}
                                     <div className="relative w-full h-full z-10">
-                                        {mode === 'template_2025' && stats && userProfile && mediaList ? (
-                                            <div className="absolute inset-[-25px] w-[1080px] h-[810px]">
-                                                <Template2025 stats={stats} user={userProfile} entries={mediaList} year={year} theme={activeTheme} />
+                                        {mode === 'template_1' && stats && userProfile && mediaList ? (
+                                            <div className="absolute inset-[-25px] w-[1440px] h-[1080px]">
+                                                <Template1 stats={stats} user={userProfile} entries={mediaList} year={year} theme={activeTheme} />
                                             </div>
                                         ) : mode === 'standard' ? (
                                             /* STANDARD GRID */

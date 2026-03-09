@@ -11,6 +11,9 @@ export interface AnilistUser {
     medium: string;
   };
   bannerImage: string | null;
+  options?: {
+    profileColor?: string;
+  };
   siteUrl: string;
   mediaListOptions: {
     scoreFormat: 'POINT_100' | 'POINT_10_DECIMAL' | 'POINT_10' | 'POINT_5' | 'POINT_3';
@@ -46,9 +49,16 @@ export interface AnilistSearchResult {
 }
 
 export interface MediaListEntry {
+  status: string;
   score: number;
   progress: number;
   progressVolumes: number;
+  updatedAt: number;
+  startedAt: {
+    year: number;
+    month: number;
+    day: number;
+  };
   completedAt: {
     year: number;
     month: number;
@@ -72,6 +82,8 @@ export interface MediaListEntry {
     chapters: number;
     volumes: number;
     genres: string[];
+    tags: { name: string }[];
+    averageScore: number;
     studios: {
       nodes: { name: string }[];
     };
@@ -88,6 +100,9 @@ query ($name: String) {
       medium
     }
     bannerImage
+    options {
+      profileColor
+    }
     siteUrl
     mediaListOptions {
       scoreFormat
@@ -161,12 +176,19 @@ query ($search: String) {
 
 const LIST_QUERY = `
 query ($userName: String) {
-  anime: MediaListCollection(userName: $userName, type: ANIME, status: COMPLETED) {
+  anime: MediaListCollection(userName: $userName, type: ANIME) {
     lists {
       entries {
+        status
         score
         progress
         progressVolumes
+        updatedAt
+        startedAt {
+          year
+          month
+          day
+        }
         completedAt {
           year
           month
@@ -190,6 +212,10 @@ query ($userName: String) {
           chapters
           volumes
           genres
+          tags {
+            name
+          }
+          averageScore
           studios(isMain: true) {
             nodes {
               name
@@ -199,12 +225,19 @@ query ($userName: String) {
       }
     }
   }
-  manga: MediaListCollection(userName: $userName, type: MANGA, status: COMPLETED) {
+  manga: MediaListCollection(userName: $userName, type: MANGA) {
     lists {
       entries {
+        status
         score
         progress
         progressVolumes
+        updatedAt
+        startedAt {
+          year
+          month
+          day
+        }
         completedAt {
           year
           month
@@ -228,6 +261,10 @@ query ($userName: String) {
           chapters
           volumes
           genres
+          tags {
+            name
+          }
+          averageScore
           studios(isMain: true) {
             nodes {
               name

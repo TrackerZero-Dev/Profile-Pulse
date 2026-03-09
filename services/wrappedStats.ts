@@ -9,26 +9,64 @@ export interface WrappedStats {
     avgScore: number;
     userScoreFormat: string;
     topGenres: { name: string; count: number; percentage: number }[];
+    topTags: { name: string; count: number; percentage: number }[];
     topStudios: { name: string; count: number }[];
     topFormats: { name: string; count: number }[];
-    topAnime: MediaListEntry | null;
+    topAnime: MediaListEntry[];
     scoreDistribution: Record<number, number>;
     personaTitle: string;
+    animeStats: {
+        epsWatched: number;
+        completed: number;
+        dropped: number;
+        paused: number;
+        meanScore: number;
+    };
+    mangaStats: {
+        chaptersRead: number;
+        completed: number;
+        dropped: number;
+        paused: number;
+        meanScore: number;
+    };
+    hottestTake: { media: MediaListEntry['media'], diff: number, userScore: number, averageScore: number } | null;
+    firstWatched: MediaListEntry | null;
+    lastWatched: MediaListEntry | null;
 }
 
 export const processStats = (entries: MediaListEntry[], year: number | 'all', scoreFormat: string = 'POINT_100'): WrappedStats => {
     let filtered = entries;
     if (year !== 'all') {
-        filtered = entries.filter(e => e.completedAt?.year === year);
+        filtered = entries.filter(e => {
+            const completedInYear = e.completedAt?.year === year;
+            const startedInYear = e.startedAt?.year === year;
+            const updatedInYear = e.updatedAt ? new Date(e.updatedAt * 1000).getFullYear() === year : false;
+            return completedInYear || startedInYear || updatedInYear;
+        });
     }
 
     const animeEntries = filtered.filter(e => e.media.type === 'ANIME');
+    const mangaEntries = filtered.filter(e => e.media.type === 'MANGA');
+    
     const totalAnime = animeEntries.length;
     let totalEpisodes = 0;
     let totalMinutes = 0;
     let totalScore = 0;
     let scoreCount = 0;
+    
+    let completedAnime = 0;
+    let droppedAnime = 0;
+    let pausedAnime = 0;
+
+    let totalChapters = 0;
+    let completedManga = 0;
+    let droppedManga = 0;
+    let pausedManga = 0;
+    let totalMangaScore = 0;
+    let mangaScoreCount = 0;
+
     const genreMap: Record<string, number> = {};
+    const tagMap: Record<string, number> = {};
     const studioMap: Record<string, number> = {};
     const formatMap: Record<string, number> = {};
     
@@ -37,12 +75,21 @@ export const processStats = (entries: MediaListEntry[], year: number | 'all', sc
     const scoreDist: Record<number, number> = {};
     for(let i=1; i<=10; i++) scoreDist[i] = 0;
     
-    let bestAnime: MediaListEntry | null = null;
+    let hottestTake: { media: MediaListEntry['media'], diff: number, userScore: number, averageScore: number } | null = null;
+
+    // Sort entries by updatedAt for first/last
+    const sortedByDate = [...filtered].sort((a, b) => a.updatedAt - b.updatedAt);
+    const firstWatched = sortedByDate.length > 0 ? sortedByDate[0] : null;
+    const lastWatched = sortedByDate.length > 0 ? sortedByDate[sortedByDate.length - 1] : null;
 
     animeEntries.forEach(entry => {
-        totalEpisodes += entry.media.episodes || 0;
-        totalMinutes += (entry.media.duration || 24) * (entry.media.episodes || 1); 
+        totalEpisodes += entry.progress || 0;
+        totalMinutes += (entry.progress || 0) * (entry.media.duration || 24); 
         
+        if (entry.status === 'COMPLETED') completedAnime++;
+        if (entry.status === 'DROPPED') droppedAnime++;
+        if (entry.status === 'PAUSED') pausedAnime++;
+
         if (entry.score > 0) {
             totalScore += entry.score;
             scoreCount++;
@@ -69,12 +116,34 @@ export const processStats = (entries: MediaListEntry[], year: number | 'all', sc
             if (bucket > 10) bucket = 10;
             
             scoreDist[bucket] = (scoreDist[bucket] || 0) + 1;
+
+            // Calculate Hottest Take
+            if (entry.media.averageScore) {
+                let userScore100 = entry.score;
+                if (scoreFormat === 'POINT_10_DECIMAL' || scoreFormat === 'POINT_10') userScore100 = entry.score * 10;
+                else if (scoreFormat === 'POINT_5') userScore100 = entry.score * 20;
+                else if (scoreFormat === 'POINT_3') userScore100 = (entry.score / 3) * 100;
+
+                const diff = userScore100 - entry.media.averageScore;
+                if (!hottestTake || Math.abs(diff) > Math.abs(hottestTake.diff)) {
+                    hottestTake = { media: entry.media, diff, userScore: userScore100, averageScore: entry.media.averageScore };
+                }
+            }
         }
 
         // Safety check for genres
         if (entry.media.genres && Array.isArray(entry.media.genres)) {
             entry.media.genres.forEach(g => {
                 genreMap[g] = (genreMap[g] || 0) + 1;
+            });
+        }
+
+        // Safety check for tags
+        if (entry.media.tags && Array.isArray(entry.media.tags)) {
+            entry.media.tags.forEach(t => {
+                if (t && t.name) {
+                    tagMap[t.name] = (tagMap[t.name] || 0) + 1;
+                }
             });
         }
 
@@ -88,16 +157,40 @@ export const processStats = (entries: MediaListEntry[], year: number | 'all', sc
         if (entry.media.format) {
             formatMap[entry.media.format] = (formatMap[entry.media.format] || 0) + 1;
         }
+    });
 
-        if (!bestAnime || entry.score > bestAnime.score) {
-            bestAnime = entry;
+    mangaEntries.forEach(entry => {
+        totalChapters += entry.progress || 0;
+        
+        if (entry.status === 'COMPLETED') completedManga++;
+        if (entry.status === 'DROPPED') droppedManga++;
+        if (entry.status === 'PAUSED') pausedManga++;
+
+        if (entry.score > 0) {
+            totalMangaScore += entry.score;
+            mangaScoreCount++;
         }
     });
+
+    // Top Anime (sort by score, then progress)
+    const topAnime = [...animeEntries]
+        .sort((a, b) => b.score - a.score || b.progress - a.progress)
+        .slice(0, 10);
 
     // Top Genres
     const topGenres = Object.entries(genreMap)
         .sort((a, b) => b[1] - a[1])
-        .slice(0, 5)
+        .slice(0, 20)
+        .map(([name, count]) => ({
+            name,
+            count,
+            percentage: totalAnime > 0 ? Math.round((count / totalAnime) * 100) : 0
+        }));
+
+    // Top Tags
+    const topTags = Object.entries(tagMap)
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, 20)
         .map(([name, count]) => ({
             name,
             count,
@@ -137,7 +230,12 @@ export const processStats = (entries: MediaListEntry[], year: number | 'all', sc
     // Average Score Formatted
     let avg = 0;
     if (scoreCount > 0) {
-        avg = parseFloat((totalScore / scoreCount).toFixed(1));
+        avg = parseFloat((totalScore / scoreCount).toFixed(2));
+    }
+
+    let mangaAvg = 0;
+    if (mangaScoreCount > 0) {
+        mangaAvg = parseFloat((totalMangaScore / mangaScoreCount).toFixed(2));
     }
 
     return {
@@ -148,10 +246,28 @@ export const processStats = (entries: MediaListEntry[], year: number | 'all', sc
         avgScore: avg,
         userScoreFormat: scoreFormat,
         topGenres,
+        topTags,
         topStudios,
         topFormats,
-        topAnime: bestAnime,
+        topAnime,
         scoreDistribution: scoreDist,
-        personaTitle
+        personaTitle,
+        animeStats: {
+            epsWatched: totalEpisodes,
+            completed: completedAnime,
+            dropped: droppedAnime,
+            paused: pausedAnime,
+            meanScore: avg
+        },
+        mangaStats: {
+            chaptersRead: totalChapters,
+            completed: completedManga,
+            dropped: droppedManga,
+            paused: pausedManga,
+            meanScore: mangaAvg
+        },
+        hottestTake,
+        firstWatched,
+        lastWatched
     };
 };
