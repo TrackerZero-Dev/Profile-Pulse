@@ -1,5 +1,5 @@
 
-const ANILIST_API_URL = 'https://graphql.anilist.co';
+const ANILIST_API_URL = import.meta.env.DEV ? `${window.location.origin}/api/anilist` : 'https://graphql.anilist.co';
 const CACHE_KEY_PREFIX = 'anilist_user_cache_';
 const CACHE_EXPIRY = 1000 * 60 * 10; // 10 minutes
 

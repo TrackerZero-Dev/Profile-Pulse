@@ -473,7 +473,7 @@ const Pulse = () => {
       setSaveStatus('saved'); 
       showToast(t('saveSettings') + ' - Success', 'success'); 
       setTimeout(() => setSaveStatus('idle'), 2000);
-    } catch (e) { 
+    } catch (e: any) { 
       console.error(e);
       setSaveStatus('error'); 
       showToast('Error saving - Check permissions', 'error'); 

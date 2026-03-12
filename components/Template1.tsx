@@ -101,12 +101,6 @@ const Template2025: React.FC<Template2025Props> = ({ stats, user, entries, year,
                 {/* Left Column (Stats) */}
                 <div className="col-span-3 flex flex-col gap-3 overflow-y-auto pr-2 custom-scrollbar">
                     {[
-                        { label: 'Total Anime:', value: stats.totalAnime },
-                        { label: 'Total Episodes:', value: stats.totalEpisodes },
-                        { label: 'Total Minutes:', value: stats.totalMinutes.toLocaleString() },
-                        { label: 'Mean Score:', value: stats.avgScore > 0 ? stats.avgScore.toFixed(1) : 'N/A' },
-                        { label: 'Completed Anime:', value: stats.animeStats.completed },
-                        { label: 'Dropped Anime:', value: stats.animeStats.dropped },
                         { label: 'Days Active:', value: `${stats.totalDays}${year !== 'all' ? '/365' : ''}` },
                         { label: 'Most Active Day:', value: stats.socialStats?.mostActiveDay || '?' },
                         { label: 'Status Posts Made:', value: stats.socialStats?.statusPosts || 0 },
@@ -120,6 +114,31 @@ const Template2025: React.FC<Template2025Props> = ({ stats, user, entries, year,
                             <span className="text-lg font-black" style={{ color: theme?.accent || '#e25656' }}>{item.value}</span>
                         </div>
                     ))}
+
+                    {/* Top Tags */}
+                    <div className="backdrop-blur-sm rounded-2xl p-4 border shadow-lg flex flex-col shrink-0 mt-2 flex-1 overflow-hidden relative" style={{ backgroundColor: theme?.cardBg || '#152238', borderColor: `${theme?.text || 'white'}10` }}>
+                        <h3 className="text-sm font-bold mb-3 z-10" style={{ color: theme?.text || 'white' }}>Top Tags</h3>
+                        <div className="flex-1 flex flex-wrap items-center justify-center opacity-90 gap-x-2 gap-y-3 overflow-hidden content-center relative">
+                            {stats.topTags.slice(0, 15).map((g, i) => {
+                                const isVertical = i % 2 === 1; // Every 2nd tag is vertical to fit better in a narrow column
+                                return (
+                                    <span key={g.name} className="font-black leading-none whitespace-nowrap" style={{ 
+                                        color: i < 3 ? (theme?.text || 'white') : (theme?.accent || '#8ab4f8'), 
+                                        fontSize: `${Math.max(12, 28 - i * 1.2)}px`, 
+                                        opacity: Math.max(0.5, 1 - i * 0.04),
+                                        writingMode: isVertical ? 'vertical-rl' : 'horizontal-tb',
+                                        transform: isVertical ? 'rotate(180deg)' : 'none',
+                                        padding: '2px',
+                                        maxWidth: '100%',
+                                        overflow: 'hidden',
+                                        textOverflow: 'ellipsis'
+                                    }}>
+                                        {g.name}
+                                    </span>
+                                );
+                            })}
+                        </div>
+                    </div>
                 </div>
 
                 {/* Middle Column */}
@@ -206,26 +225,35 @@ const Template2025: React.FC<Template2025Props> = ({ stats, user, entries, year,
                             </div>
                         </div>
 
-                        {/* Top Tags */}
-                        <div className="backdrop-blur-sm rounded-2xl p-4 border shadow-lg overflow-hidden relative" style={{ backgroundColor: theme?.cardBg || '#152238', borderColor: `${theme?.text || 'white'}10` }}>
-                            <h3 className="text-xs font-bold mb-2 absolute top-4 left-4 z-10" style={{ color: theme?.text || 'white' }}>Top Tags</h3>
-                            <div className="absolute inset-0 flex flex-wrap items-center justify-center p-4 pt-8 opacity-90 gap-1 overflow-hidden">
-                                {stats.topTags.slice(0, 20).map((g, i) => {
-                                    const isVertical = i % 4 === 1; // Every 4th tag is vertical
-                                    return (
-                                        <span key={g.name} className="font-black leading-none whitespace-nowrap" style={{ 
-                                            color: i < 3 ? (theme?.text || 'white') : (theme?.accent || '#8ab4f8'), 
-                                            fontSize: `${Math.max(10, 32 - i * 1.5)}px`, 
-                                            opacity: Math.max(0.5, 1 - i * 0.03),
-                                            writingMode: isVertical ? 'vertical-rl' : 'horizontal-tb',
-                                            transform: isVertical ? 'rotate(180deg)' : 'none',
-                                            padding: '2px'
-                                        }}>
-                                            {g.name}
-                                        </span>
-                                    );
-                                })}
-                            </div>
+                        {/* Hottest Take */}
+                        <div className="backdrop-blur-sm rounded-2xl p-4 border shadow-lg flex flex-col" style={{ backgroundColor: theme?.cardBg || '#152238', borderColor: `${theme?.text || 'white'}10` }}>
+                            <h3 className="text-xs font-bold mb-3" style={{ color: theme?.text || 'white' }}>Hottest Take</h3>
+                            {stats.hottestTake ? (
+                                <div className="flex items-center gap-3 flex-1">
+                                    <img src={stats.hottestTake.media.coverImage.medium} className="w-16 h-24 rounded-md object-cover shadow-md" crossOrigin="anonymous" />
+                                    <div className="flex-1 flex flex-col justify-center">
+                                        <p className="text-sm font-black line-clamp-2 mb-2" style={{ color: theme?.text || 'white' }}>{stats.hottestTake.media.title.english || stats.hottestTake.media.title.romaji}</p>
+                                        <div className="flex gap-4">
+                                            <div>
+                                                <p className="text-[10px] uppercase opacity-60 font-bold" style={{ color: theme?.text || 'white' }}>You</p>
+                                                <p className="text-lg font-black" style={{ color: theme?.accent || '#e25656' }}>{stats.hottestTake.userScore}</p>
+                                            </div>
+                                            <div>
+                                                <p className="text-[10px] uppercase opacity-60 font-bold" style={{ color: theme?.text || 'white' }}>AniList</p>
+                                                <p className="text-lg font-black" style={{ color: theme?.text || 'white' }}>{stats.hottestTake.averageScore}</p>
+                                            </div>
+                                            <div>
+                                                <p className="text-[10px] uppercase opacity-60 font-bold" style={{ color: theme?.text || 'white' }}>Diff</p>
+                                                <p className="text-lg font-black" style={{ color: theme?.accent || '#e25656' }}>{stats.hottestTake.diff > 0 ? '+' : ''}{stats.hottestTake.diff.toFixed(1)}</p>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            ) : (
+                                <div className="flex-1 flex items-center justify-center">
+                                    <p className="text-sm opacity-60" style={{ color: theme?.text || 'white' }}>N/A</p>
+                                </div>
+                            )}
                         </div>
 
                         {/* First Last */}
@@ -282,26 +310,36 @@ const Template2025: React.FC<Template2025Props> = ({ stats, user, entries, year,
                 {/* Right Column */}
                 <div className="col-span-3 flex flex-col gap-6">
                     {/* Anime Stats */}
-                    <div className="flex gap-4">
-                        <div className="flex-1 backdrop-blur-sm rounded-2xl p-4 border shadow-lg flex flex-col justify-center items-center" style={{ backgroundColor: theme?.cardBg || '#152238', borderColor: `${theme?.text || 'white'}10` }}>
-                            <h3 className="text-xs font-bold mb-1 self-start" style={{ color: theme?.text || 'white' }}>Anime Stats</h3>
-                            <span className="text-5xl font-black" style={{ color: theme?.accent || '#e25656' }}>{stats.animeStats.epsWatched}</span>
-                            <span className="text-[10px] font-bold uppercase mb-2 opacity-60" style={{ color: theme?.text || 'white' }}>Eps Watched</span>
-                            <span className="text-3xl font-black" style={{ color: theme?.text || 'white' }}>{stats.animeStats.completed}</span>
-                            <span className="text-[10px] font-bold uppercase opacity-60" style={{ color: theme?.text || 'white' }}>Completed</span>
+                    <div className="backdrop-blur-sm rounded-2xl p-4 border shadow-lg flex flex-col" style={{ backgroundColor: theme?.cardBg || '#152238', borderColor: `${theme?.text || 'white'}10` }}>
+                        <h3 className="text-xs font-bold mb-2" style={{ color: theme?.text || 'white' }}>Anime Stats</h3>
+                        <div className="flex-1 flex flex-col justify-center items-center">
+                            <span className="text-4xl font-black" style={{ color: theme?.accent || '#e25656' }}>{stats.totalMinutes.toLocaleString()}</span>
+                            <span className="text-[10px] font-bold uppercase opacity-60" style={{ color: theme?.text || 'white' }}>Minutes Watched</span>
                         </div>
-                        <div className="w-24 flex flex-col gap-2">
-                            <div className="backdrop-blur-sm rounded-xl p-2 border flex flex-col items-center justify-center flex-1" style={{ backgroundColor: theme?.cardBg || '#152238', borderColor: `${theme?.text || 'white'}10` }}>
-                                <span className="text-sm font-black" style={{ color: theme?.text || 'white' }}>{stats.animeStats.dropped}</span>
-                                <span className="text-[8px] uppercase opacity-60" style={{ color: theme?.text || 'white' }}>Dropped</span>
+                        <div className="grid grid-cols-3 gap-2 mt-2">
+                            <div className="text-center">
+                                <span className="block text-sm font-bold" style={{ color: theme?.text || 'white' }}>{stats.totalAnime}</span>
+                                <span className="block text-[8px] uppercase opacity-60" style={{ color: theme?.text || 'white' }}>Total</span>
                             </div>
-                            <div className="backdrop-blur-sm rounded-xl p-2 border flex flex-col items-center justify-center flex-1" style={{ backgroundColor: theme?.cardBg || '#152238', borderColor: `${theme?.text || 'white'}10` }}>
-                                <span className="text-sm font-black" style={{ color: theme?.text || 'white' }}>{stats.animeStats.paused}</span>
-                                <span className="text-[8px] uppercase opacity-60" style={{ color: theme?.text || 'white' }}>Paused</span>
+                            <div className="text-center">
+                                <span className="block text-sm font-bold" style={{ color: theme?.text || 'white' }}>{stats.animeStats.epsWatched}</span>
+                                <span className="block text-[8px] uppercase opacity-60" style={{ color: theme?.text || 'white' }}>Episodes</span>
                             </div>
-                            <div className="backdrop-blur-sm rounded-xl p-2 border flex flex-col items-center justify-center flex-1" style={{ backgroundColor: theme?.cardBg || '#152238', borderColor: `${theme?.text || 'white'}10` }}>
-                                <span className="text-sm font-black" style={{ color: theme?.accent || '#e25656' }}>{stats.animeStats.meanScore > 0 ? stats.animeStats.meanScore.toFixed(2) : 'N/A'}</span>
-                                <span className="text-[8px] uppercase text-center opacity-60" style={{ color: theme?.text || 'white' }}>Mean Score</span>
+                            <div className="text-center">
+                                <span className="block text-sm font-bold" style={{ color: theme?.accent || '#e25656' }}>{stats.animeStats.meanScore > 0 ? stats.animeStats.meanScore.toFixed(1) : 'N/A'}</span>
+                                <span className="block text-[8px] uppercase opacity-60" style={{ color: theme?.text || 'white' }}>Mean</span>
+                            </div>
+                            <div className="text-center">
+                                <span className="block text-sm font-bold" style={{ color: theme?.text || 'white' }}>{stats.animeStats.completed}</span>
+                                <span className="block text-[8px] uppercase opacity-60" style={{ color: theme?.text || 'white' }}>Completed</span>
+                            </div>
+                            <div className="text-center">
+                                <span className="block text-sm font-bold" style={{ color: theme?.text || 'white' }}>{stats.animeStats.dropped}</span>
+                                <span className="block text-[8px] uppercase opacity-60" style={{ color: theme?.text || 'white' }}>Dropped</span>
+                            </div>
+                            <div className="text-center">
+                                <span className="block text-sm font-bold" style={{ color: theme?.text || 'white' }}>{stats.animeStats.paused}</span>
+                                <span className="block text-[8px] uppercase opacity-60" style={{ color: theme?.text || 'white' }}>Paused</span>
                             </div>
                         </div>
                     </div>
@@ -336,35 +374,6 @@ const Template2025: React.FC<Template2025Props> = ({ stats, user, entries, year,
                                 </div>
                             ))}
                         </div>
-                    </div>
-
-                    {/* Hottest Take */}
-                    <div className="backdrop-blur-sm rounded-2xl p-4 border shadow-lg flex flex-col" style={{ backgroundColor: theme?.cardBg || '#152238', borderColor: `${theme?.text || 'white'}10` }}>
-                        <h3 className="text-sm font-bold mb-3" style={{ color: theme?.text || 'white' }}>Hottest Take</h3>
-                        {stats.hottestTake ? (
-                            <div className="flex items-center gap-3">
-                                <img src={stats.hottestTake.media.coverImage.medium} className="w-12 h-16 rounded-md object-cover" crossOrigin="anonymous" />
-                                <div className="flex-1">
-                                    <p className="text-sm font-black line-clamp-1" style={{ color: theme?.text || 'white' }}>{stats.hottestTake.media.title.english || stats.hottestTake.media.title.romaji}</p>
-                                    <div className="flex gap-4 mt-1">
-                                        <div>
-                                            <p className="text-[10px] uppercase opacity-60 font-bold" style={{ color: theme?.text || 'white' }}>You</p>
-                                            <p className="text-sm font-bold" style={{ color: theme?.accent || '#e25656' }}>{stats.hottestTake.userScore}</p>
-                                        </div>
-                                        <div>
-                                            <p className="text-[10px] uppercase opacity-60 font-bold" style={{ color: theme?.text || 'white' }}>AniList</p>
-                                            <p className="text-sm font-bold" style={{ color: theme?.text || 'white' }}>{stats.hottestTake.averageScore}</p>
-                                        </div>
-                                        <div>
-                                            <p className="text-[10px] uppercase opacity-60 font-bold" style={{ color: theme?.text || 'white' }}>Diff</p>
-                                            <p className="text-sm font-bold" style={{ color: theme?.accent || '#e25656' }}>{stats.hottestTake.diff > 0 ? '+' : ''}{stats.hottestTake.diff.toFixed(1)}</p>
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-                        ) : (
-                            <p className="text-sm opacity-60" style={{ color: theme?.text || 'white' }}>N/A</p>
-                        )}
                     </div>
 
                     {/* Genre Stats */}

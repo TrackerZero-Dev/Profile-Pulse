@@ -494,8 +494,8 @@ const Wrapped = () => {
     const [userProfile, setUserProfile] = useState<AnilistUser | null>(null);
     
     // Layout State
-    const [mode, setMode] = useState<'standard' | 'custom' | 'template_1'>('standard');
-    const [themeKey, setThemeKey] = useState<string>('dark');
+    const [mode, setMode] = useState<'standard' | 'custom' | 'template_1'>('template_1');
+    const [themeKey, setThemeKey] = useState<string>('dynamic');
     const [customTheme, setCustomTheme] = useState<ThemeConfig>(DEFAULT_THEMES.dark);
     const [dynamicThemeConfig, setDynamicThemeConfig] = useState<ThemeConfig>(DEFAULT_THEMES.dynamic);
     const [aspectRatio, setAspectRatio] = useState<'portrait' | 'square' | 'landscape'>('portrait');
@@ -564,7 +564,7 @@ const Wrapped = () => {
     const dropdownRef = useRef<HTMLDivElement>(null);
 
     // Scaling State for Mobile View
-    const [fitToScreen, setFitToScreen] = useState(false);
+    const [fitToScreen, setFitToScreen] = useState(true);
     const [scale, setScale] = useState(1);
 
     // Standard Mode Cards - Improved Defaults

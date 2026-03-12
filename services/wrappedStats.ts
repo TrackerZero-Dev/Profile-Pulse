@@ -101,19 +101,20 @@ export const processStats = (entries: MediaListEntry[], year: number | 'all', sc
         totalEpisodes += entry.progress || 0;
         totalMinutes += (entry.progress || 0) * (entry.media.duration || 24); 
         
-        if (entry.status === 'COMPLETED') completedAnime++;
-        if (entry.status === 'DROPPED') droppedAnime++;
-        if (entry.status === 'PAUSED') pausedAnime++;
+        if (entry.status === 'COMPLETED') {
+            completedAnime++;
+            if (!longestAnime || (entry.media.episodes || 0) > (longestAnime.media.episodes || 0)) {
+                longestAnime = entry;
+            }
 
-        if (!longestAnime || (entry.media.episodes || 0) > (longestAnime.media.episodes || 0)) {
-            longestAnime = entry;
-        }
-
-        if (entry.media.startDate?.year) {
-            if (!oldestAnime || !oldestAnime.media.startDate?.year || entry.media.startDate.year < oldestAnime.media.startDate.year) {
-                oldestAnime = entry;
+            if (entry.media.startDate?.year) {
+                if (!oldestAnime || !oldestAnime.media.startDate?.year || entry.media.startDate.year < oldestAnime.media.startDate.year) {
+                    oldestAnime = entry;
+                }
             }
         }
+        if (entry.status === 'DROPPED') droppedAnime++;
+        if (entry.status === 'PAUSED') pausedAnime++;
 
         if (entry.score > 0) {
             totalScore += entry.score;
@@ -277,8 +278,13 @@ export const processStats = (entries: MediaListEntry[], year: number | 'all', sc
     let messagesReceived = 0;
     let listActivityCount = 0;
     const dailyActivity: Record<string, number> = {};
+    const activeDaysSet = new Set<string>();
 
     activities.forEach(activity => {
+        const date = new Date(activity.createdAt * 1000);
+        const dateString = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+        activeDaysSet.add(dateString);
+
         if (activity.type === 'TEXT') {
             statusPosts++;
         } else if (activity.type === 'MESSAGE') {
@@ -287,9 +293,6 @@ export const processStats = (entries: MediaListEntry[], year: number | 'all', sc
             listActivityCount++;
             
             // Calculate daily activity duration
-            const date = new Date(activity.createdAt * 1000);
-            const dateString = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
-            
             let duration = 0;
             if (activity.type === 'ANIME_LIST' && activity.media?.duration) {
                 // If progress is "10", we assume 1 episode. If it's "1 - 10", we assume 10 episodes.
@@ -335,7 +338,7 @@ export const processStats = (entries: MediaListEntry[], year: number | 'all', sc
         totalAnime,
         totalEpisodes,
         totalMinutes,
-        totalDays: (totalMinutes / 1440).toFixed(1),
+        totalDays: activeDaysSet.size.toString(),
         avgScore: avg,
         userScoreFormat: scoreFormat,
         topGenres,
