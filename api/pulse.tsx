@@ -61,18 +61,61 @@ export default async function handler(req: Request) {
       if (req.method === 'PATCH') {
           const body = await req.json();
           const accessKey = req.headers.get('x-pulse-access-key');
-          if (!accessKey) return new Response('Unauthorized', { status: 401 });
+          if (!accessKey) return new Response(JSON.stringify({ error: 'Unauthorized: Missing access key' }), { status: 401, headers: { 'Content-Type': 'application/json' } });
           
-          const { data: pulseData, error: fetchError } = await supabase.from('pulses').select('id').eq('access_key', accessKey).single();
-          if (fetchError || !pulseData) return new Response('Unauthorized', { status: 401 });
+          const { data: pulseData, error: fetchError } = await supabase.from('pulses').select('access_key').eq('access_key', accessKey).single();
+          if (fetchError || !pulseData) return new Response(JSON.stringify({ error: `Unauthorized: Invalid access key. Details: ${fetchError?.message || 'Not found'}` }), { status: 401, headers: { 'Content-Type': 'application/json' } });
           
-          const { error: updateError } = await supabase.from('pulses').update(body).eq('access_key', accessKey);
-          if (updateError) return new Response(updateError.message, { status: 500 });
+          // Sanitize body to prevent updating restricted fields like view_count, access_key, etc.
+          const allowedFields = [
+              'color', 'right_color', 'left_color', 'left_text_color', 'right_text_color',
+              'min_digits', 'style', 'label', 'display_metric', 'animation_type', 'cycle_interval',
+              'left_font_family', 'left_is_bold', 'left_is_italic', 'left_is_underline', 'left_is_strikethrough',
+              'right_font_family', 'right_is_bold', 'right_is_italic', 'right_is_underline', 'right_is_strikethrough',
+              'render_left', 'render_right', 'left_icon_start', 'left_icon_end', 'right_icon_start', 'right_icon_end'
+          ];
           
-          return new Response('OK', { status: 200 });
+          const sanitizedBody: any = {};
+          for (const field of allowedFields) {
+              if (body[field] !== undefined) {
+                  sanitizedBody[field] = body[field];
+              }
+          }
+          
+          if (Object.keys(sanitizedBody).length === 0) {
+              return new Response(JSON.stringify({ error: 'No valid fields to update' }), { status: 400, headers: { 'Content-Type': 'application/json' } });
+          }
+
+          const { error: updateError } = await supabase.from('pulses').update(sanitizedBody).eq('access_key', accessKey);
+          if (updateError) return new Response(JSON.stringify({ error: `Database error: ${updateError.message}` }), { status: 500, headers: { 'Content-Type': 'application/json' } });
+          
+          return new Response(JSON.stringify({ success: true }), { status: 200, headers: { 'Content-Type': 'application/json' } });
       }
 
       let user = url.searchParams.get('user');
+      const format = url.searchParams.get('format');
+      const accessKey = url.searchParams.get('key');
+      const ownerId = url.searchParams.get('owner_id');
+
+      // Return JSON data if requested
+      if (format === 'json') {
+          if (accessKey) {
+              const { data, error } = await supabase.from('pulses').select('*').eq('access_key', accessKey).single();
+              if (error || !data) return new Response(JSON.stringify({ error: 'Not found' }), { status: 404, headers: { 'Content-Type': 'application/json' } });
+              return new Response(JSON.stringify(data), { status: 200, headers: { 'Content-Type': 'application/json' } });
+          } else if (ownerId) {
+              const { data, error } = await supabase.from('pulses').select('*').eq('owner_anilist_id', ownerId).single();
+              if (error || !data) return new Response(JSON.stringify({ error: 'Not found' }), { status: 404, headers: { 'Content-Type': 'application/json' } });
+              return new Response(JSON.stringify(data), { status: 200, headers: { 'Content-Type': 'application/json' } });
+          } else if (user) {
+              const { data, error } = await supabase.from('pulses').select('*').eq('username', user).single();
+              if (error || !data) return new Response(JSON.stringify({ error: 'Not found' }), { status: 404, headers: { 'Content-Type': 'application/json' } });
+              // Remove access_key from response if querying by username
+              const { access_key, ...safeData } = data;
+              return new Response(JSON.stringify(safeData), { status: 200, headers: { 'Content-Type': 'application/json' } });
+          }
+          return new Response(JSON.stringify({ error: 'Missing parameters' }), { status: 400, headers: { 'Content-Type': 'application/json' } });
+      }
 
       const resolveIcons = async (
           lStart?: string | null, lEnd?: string | null, rStart?: string | null, rEnd?: string | null

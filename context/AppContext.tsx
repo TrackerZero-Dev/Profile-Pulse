@@ -1,5 +1,5 @@
 
-import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, ReactNode } from 'react';
 import { AnilistUser } from '../services/anilist';
 import { getAuthTokenFromUrl, clearAuthHash, fetchAuthenticatedUser, IS_LOGIN_ENABLED } from '../services/auth';
 import { translations, Language } from '../services/translations';
@@ -156,15 +156,15 @@ export const AppProvider = ({ children }: { children?: ReactNode }) => {
     window.location.href = redirectUrl;
   };
 
-  const showToast = (message: string, type: 'success' | 'error' | 'info' = 'info') => {
+  const removeToast = useCallback((id: string) => {
+    setToasts(prev => prev.filter(t => t.id !== id));
+  }, []);
+
+  const showToast = useCallback((message: string, type: 'success' | 'error' | 'info' = 'info') => {
     const id = Math.random().toString(36).substr(2, 9);
     setToasts(prev => [...prev, { id, message, type }]);
     setTimeout(() => removeToast(id), 3000);
-  };
-
-  const removeToast = (id: string) => {
-    setToasts(prev => prev.filter(t => t.id !== id));
-  };
+  }, [removeToast]);
 
   if (!isInitialized) {
     return (

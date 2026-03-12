@@ -1,7 +1,7 @@
 
 // views/Pulse.tsx
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
-import { supabase, PulseData, mapRowToPulseData, DB_Pulse, TextStyleConfig } from '../services/supabase';
+import { PulseData, mapRowToPulseData, DB_Pulse, TextStyleConfig } from '../services/supabase';
 import { ANILIST_AUTH_URL, IS_LOGIN_ENABLED } from '../services/auth';
 import { generateBadgeSvg } from '../services/badge';
 import { fetchIconSvg, resolveSlug } from '../services/icons';
@@ -374,10 +374,11 @@ const Pulse = () => {
     setIsLoading(true);
     setPulseData(null);
     try {
-      const q = supabase.from('pulses').select('*');
-      if (type === 'username') q.eq('owner_anilist_id', id); else q.eq('access_key', id);
-      const { data, error } = await q.single();
-      if (!error && data) {
+      const queryParam = type === 'username' ? `owner_id=${id}` : `key=${id}`;
+      const response = await fetch(`/api/pulse?format=json&${queryParam}`);
+      
+      if (response.ok) {
+        const data = await response.json();
         const m = mapRowToPulseData(data as DB_Pulse);
         setPulseData(m);
         if (data.access_key) localStorage.setItem('pulse_access_key', data.access_key);
@@ -468,7 +469,10 @@ const Pulse = () => {
           body: JSON.stringify(updateData)
       });
 
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      if (!response.ok) {
+          const errData = await response.json().catch(() => ({}));
+          throw new Error(errData.error || `HTTP ${response.status}`);
+      }
       
       setSaveStatus('saved'); 
       showToast(t('saveSettings') + ' - Success', 'success'); 
@@ -476,7 +480,7 @@ const Pulse = () => {
     } catch (e: any) { 
       console.error(e);
       setSaveStatus('error'); 
-      showToast('Error saving - Check permissions', 'error'); 
+      showToast(e.message || 'Error saving - Check permissions', 'error'); 
     }
   };
 
@@ -486,7 +490,10 @@ const Pulse = () => {
   };
 
   const getIntegrationUrl = () => {
-    const origin = window.location.origin;
+    let origin = window.location.origin;
+    if (origin.includes('run.app')) {
+        origin = 'https://profilepulse-ani.vercel.app';
+    }
     const cleanFont = (f: string) => f.split(',')[0].replace(/['"]/g, '').trim();
     if (viewMode === 'static') {
         const p = new URLSearchParams();
