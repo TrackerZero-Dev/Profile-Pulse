@@ -1,22 +1,22 @@
 
 import React, { useState } from 'react';
+import { useNavigate, useLocation } from 'react-router-dom';
 import { useApp } from '../context/AppContext';
 import { SunIcon, MoonIcon, MenuIcon, CloseIcon, SettingsIcon } from './Icons';
 import { ANILIST_AUTH_URL, IS_LOGIN_ENABLED } from '../services/auth';
 
 const Navbar = ({ activePage }: { activePage: 'home' | 'pulse' | 'settings' | 'markdown' }) => {
-  const { theme, toggleTheme, currentUser, logout, t, setCurrentPage, currentPage } = useApp();
+  const { theme, toggleTheme, currentUser, logout, t } = useApp();
   const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const navigate = useNavigate();
+  const location = useLocation();
+  const currentPage = location.pathname.substring(1) || 'home';
   
   const closeMenu = () => setIsMenuOpen(false);
 
-  const navigateTo = (page: any) => {
-      setCurrentPage(page);
-      if (page === 'home') window.location.href = '/';
-      else if (page === 'pulse') window.location.href = '/pulse';
-      else if (page === 'settings') window.location.href = '/settings';
-      else if (page === 'markdown') window.location.href = '/markdown';
-      else if (page === 'wrapped') window.location.href = '/wrapped';
+  const navigateTo = (page: string) => {
+      if (page === 'home') navigate('/');
+      else navigate(`/${page}`);
       closeMenu();
   };
 

@@ -1,5 +1,6 @@
 
 import React from 'react';
+import { Link } from 'react-router-dom';
 import { useApp } from '../context/AppContext';
 
 const Footer = () => {
@@ -12,18 +13,18 @@ const Footer = () => {
           &copy; 2025 {t('developedBy')} <a href="https://anilist.co/user/7473299" target="_blank" className="font-bold hover:text-anilist-blue transition-colors">TrackerZero</a>. {t('notAffiliated')}
         </p>
         <div className="flex gap-8">
-          <a 
-            href="/privacy" 
+          <Link 
+            to="/privacy" 
             className="text-[10px] font-black uppercase text-gray-400 hover:text-anilist-blue transition-colors tracking-widest"
           >
             {t('privacy')}
-          </a>
-          <a 
-            href="/terms" 
+          </Link>
+          <Link 
+            to="/terms" 
             className="text-[10px] font-black uppercase text-gray-400 hover:text-anilist-blue transition-colors tracking-widest"
           >
             {t('terms')}
-          </a>
+          </Link>
         </div>
       </div>
     </footer>

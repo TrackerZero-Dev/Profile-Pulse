@@ -177,107 +177,56 @@ query ($search: String) {
 }
 `;
 
-const LIST_QUERY = `
-query ($userName: String) {
-  anime: MediaListCollection(userName: $userName, type: ANIME) {
-    lists {
-      entries {
-        status
-        score
-        progress
-        progressVolumes
-        updatedAt
-        startedAt {
-          year
-          month
-          day
-        }
-        completedAt {
-          year
-          month
-          day
-        }
-        media {
-          id
-          type
-          title {
-            romaji
-            english
-          }
-          coverImage {
-            large
-            medium
-          }
-          bannerImage
-          format
-          episodes
-          duration
-          chapters
-          volumes
-          genres
-          startDate {
-            year
-          }
-          tags {
-            name
-          }
-          averageScore
-          studios(isMain: true) {
-            nodes {
-              name
-            }
-          }
-        }
-      }
+const CHUNKED_LIST_QUERY = `
+query ($userId: Int, $page: Int) {
+  Page(page: $page, perPage: 500) {
+    pageInfo {
+      hasNextPage
     }
-  }
-  manga: MediaListCollection(userName: $userName, type: MANGA) {
-    lists {
-      entries {
-        status
-        score
-        progress
-        progressVolumes
-        updatedAt
-        startedAt {
-          year
-          month
-          day
+    mediaList(userId: $userId) {
+      status
+      score
+      progress
+      progressVolumes
+      updatedAt
+      startedAt {
+        year
+        month
+        day
+      }
+      completedAt {
+        year
+        month
+        day
+      }
+      media {
+        id
+        type
+        title {
+          romaji
+          english
         }
-        completedAt {
-          year
-          month
-          day
+        coverImage {
+          large
+          medium
         }
-        media {
-          id
-          type
-          title {
-            romaji
-            english
-          }
-          coverImage {
-            large
-            medium
-          }
-          bannerImage
-          format
-          episodes
-          duration
-          chapters
-          volumes
-          genres
-          startDate {
-            year
-          }
-          tags {
+        bannerImage
+        format
+        episodes
+        duration
+        chapters
+        volumes
+        genres
+        startDate {
+          year
+        }
+        tags {
+          name
+        }
+        averageScore
+        studios(isMain: true) {
+          nodes {
             name
-          }
-          averageScore
-          studios(isMain: true) {
-            nodes {
-              name
-            }
           }
         }
       }
@@ -359,48 +308,48 @@ export const searchAnilistUsers = async (searchTerm: string): Promise<AnilistSea
   }
 };
 
-export const fetchUserMediaList = async (username: string): Promise<MediaListEntry[]> => {
-  try {
-    const response = await fetch(ANILIST_API_URL, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Accept': 'application/json',
-      },
-      body: JSON.stringify({
-        query: LIST_QUERY,
-        variables: { userName: username }
-      })
-    });
+export const fetchUserMediaList = async (userId: number, onProgress?: (page: number) => void): Promise<MediaListEntry[]> => {
+  let allEntries: MediaListEntry[] = [];
+  let page = 1;
+  let hasNextPage = true;
 
-    if (!response.ok) {
+  try {
+    while (hasNextPage) {
+      if (onProgress) onProgress(page);
+      
+      const response = await fetch(ANILIST_API_URL, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Accept': 'application/json',
+        },
+        body: JSON.stringify({
+          query: CHUNKED_LIST_QUERY,
+          variables: { userId, page }
+        })
+      });
+
+      if (!response.ok) {
         if (response.status === 403) throw new Error("This user's list is private.");
         if (response.status === 404) throw new Error("User list not found.");
         throw new Error(`Failed to fetch media list: ${response.statusText}`);
-    }
-    const data = await response.json();
-    
-    if (data.errors) throw new Error(data.errors[0].message);
+      }
+      
+      const data = await response.json();
+      
+      if (data.errors) throw new Error(data.errors[0].message);
 
-    const animeCollection = data.data.anime;
-    const mangaCollection = data.data.manga;
-    
-    let allEntries: MediaListEntry[] = [];
-    
-    if (animeCollection && animeCollection.lists) {
-        animeCollection.lists.forEach((list: any) => {
-            if (list.entries) {
-                allEntries = [...allEntries, ...list.entries];
-            }
-        });
-    }
-    
-    if (mangaCollection && mangaCollection.lists) {
-        mangaCollection.lists.forEach((list: any) => {
-            if (list.entries) {
-                allEntries = [...allEntries, ...list.entries];
-            }
-        });
+      const pageData = data.data.Page;
+      if (pageData && pageData.mediaList) {
+        allEntries = [...allEntries, ...pageData.mediaList.filter((e: any) => e !== null)];
+      }
+      
+      hasNextPage = pageData?.pageInfo?.hasNextPage || false;
+      page++;
+      
+      if (hasNextPage) {
+        await new Promise(resolve => setTimeout(resolve, 300));
+      }
     }
     
     return allEntries;
@@ -451,7 +400,7 @@ query ($userId: Int, $page: Int, $createdAt_greater: Int, $createdAt_lesser: Int
 }
 `;
 
-export const fetchUserActivities = async (userId: number, year: number | 'all'): Promise<Activity[]> => {
+export const fetchUserActivities = async (userId: number, year: number | 'all', onProgress?: (page: number) => void): Promise<Activity[]> => {
   let allActivities: Activity[] = [];
   let page = 1;
   let hasNextPage = true;
@@ -467,6 +416,8 @@ export const fetchUserActivities = async (userId: number, year: number | 'all'):
   try {
     // Limit to 10 pages (500 activities) to avoid rate limits and long load times
     while (hasNextPage && page <= 10) {
+      if (onProgress) onProgress(page);
+      
       const response = await fetch(ANILIST_API_URL, {
         method: 'POST',
         headers: {

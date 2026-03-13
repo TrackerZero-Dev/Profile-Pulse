@@ -1,6 +1,7 @@
 
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
+import { VitePWA } from 'vite-plugin-pwa';
 import { resolve } from 'path';
 
 const vercelRewritesPlugin = () => ({
@@ -59,13 +60,6 @@ const vercelRewritesPlugin = () => ({
             return;
           }
         }
-        
-        if (pathname === '/pulse') req.url = '/pulse.html' + urlObj.search;
-        else if (pathname === '/markdown') req.url = '/markdown.html' + urlObj.search;
-        else if (pathname === '/wrapped') req.url = '/wrapped.html' + urlObj.search;
-        else if (pathname === '/settings') req.url = '/settings.html' + urlObj.search;
-        else if (pathname === '/privacy') req.url = '/privacy.html' + urlObj.search;
-        else if (pathname === '/terms') req.url = '/terms.html' + urlObj.search;
       } catch (e) {}
       next();
     });
@@ -74,7 +68,34 @@ const vercelRewritesPlugin = () => ({
 
 // https://vitejs.dev/config/
 export default defineConfig({
-  plugins: [react(), vercelRewritesPlugin()],
+  plugins: [
+    react(), 
+    vercelRewritesPlugin(),
+    VitePWA({
+      registerType: 'autoUpdate',
+      includeAssets: ['favicon.svg', 'apple-touch-icon.png', 'masked-icon.svg'],
+      manifest: {
+        name: 'Profile Pulse',
+        short_name: 'ProfilePulse',
+        description: 'The ultimate tool for Anilist profile customization.',
+        theme_color: '#0b1622',
+        background_color: '#0b1622',
+        display: 'standalone',
+        icons: [
+          {
+            src: 'favicon.svg',
+            sizes: '192x192',
+            type: 'image/svg+xml'
+          },
+          {
+            src: 'favicon.svg',
+            sizes: '512x512',
+            type: 'image/svg+xml'
+          }
+        ]
+      }
+    })
+  ],
   define: {
     ...(process.env.VITE_SUPABASE_URL ? { 'import.meta.env.VITE_SUPABASE_URL': JSON.stringify(process.env.VITE_SUPABASE_URL) } : {}),
     ...(process.env.SUPABASE_URL ? { 'import.meta.env.VITE_SUPABASE_URL': JSON.stringify(process.env.SUPABASE_URL) } : {}),
@@ -100,12 +121,6 @@ export default defineConfig({
     rollupOptions: {
       input: {
         main: resolve('index.html'),
-        pulse: resolve('pulse.html'),
-        markdown: resolve('markdown.html'),
-        wrapped: resolve('wrapped.html'),
-        settings: resolve('settings.html'),
-        privacy: resolve('privacy.html'),
-        terms: resolve('terms.html'),
       },
     },
   },

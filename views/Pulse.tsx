@@ -375,7 +375,9 @@ const Pulse = () => {
     setPulseData(null);
     try {
       const queryParam = type === 'username' ? `owner_id=${id}` : `key=${id}`;
-      const response = await fetch(`/api/pulse?format=json&${queryParam}`);
+      const fetchUrl = `${window.location.origin}/api/pulse?format=json&${queryParam}`;
+      
+      const response = await fetch(fetchUrl);
       
       if (response.ok) {
         const data = await response.json();
@@ -388,12 +390,18 @@ const Pulse = () => {
         setMinDigits(s.minDigits); setLeftStyle(s.leftStyle); setRightStyle(s.rightStyle);
         setRenderLeft(s.renderLeft); setRenderRight(s.renderRight); setCycleInterval(s.cycleInterval);
         setIconLS(s.icons.leftStart || ''); setIconLE(s.icons.leftEnd || ''); setIconRS(s.icons.rightStart || ''); setIconRE(s.icons.rightEnd || '');
-      } else if (type === 'key') {
-          localStorage.removeItem('pulse_access_key');
-          showToast('Invalid key or unauthorized', 'error');
-          setPulseData(null);
+      } else {
+          const errorText = await response.text();
+          if (type === 'key') {
+              localStorage.removeItem('pulse_access_key');
+              showToast('Invalid key or unauthorized', 'error');
+              setPulseData(null);
+          }
       }
-    } catch (e) { console.error(e); } finally { setIsLoading(false); }
+    } catch (e) { 
+    } finally { 
+        setIsLoading(false); 
+    }
   }, [showToast]);
 
   useEffect(() => {

@@ -9,6 +9,7 @@ import ColorPicker from '../components/ColorPicker';
 import Dropdown from '../components/Dropdown';
 import { dbService } from '../services/db';
 import Template1 from '../components/Template1';
+import { get, set } from 'idb-keyval';
 
 // --- COLOR EXTRACTION ---
 const extractDominantColor = (imageUrl: string): Promise<string | null> => {
@@ -716,11 +717,15 @@ const Wrapped = () => {
         handleGenerate(user.name);
     };
 
+    const [forceRefresh, setForceRefresh] = useState(false);
+    const [progressMsg, setProgressMsg] = useState('');
+
     const handleGenerate = async (targetName?: string) => {
         const userToFetch = targetName || username;
         if (!userToFetch.trim()) return;
         
         setLoading(true);
+        setProgressMsg('Fetching user profile...');
         setStats(null);
         setMediaList(null);
         setUserProfile(null);
@@ -729,14 +734,43 @@ const Wrapped = () => {
             if (!userProfileData) throw new Error("User not found. Please check the username.");
             setUserProfile(userProfileData);
             
-            const list = await fetchUserMediaList(userToFetch);
-            if (!list || list.length === 0) {
-                throw new Error("No completed entries found for this user on AniList.");
+            const currentYear = year === 'all' ? 'all' : Number(year);
+            const cacheKey = `wrapped_raw_${userProfileData.id}_${currentYear}`;
+            
+            let list: MediaListEntry[] = [];
+            let activities: any[] = [];
+            
+            if (!forceRefresh) {
+                setProgressMsg('Checking local cache...');
+                const cachedData = await get(cacheKey);
+                if (cachedData && cachedData.list && cachedData.activities) {
+                    list = cachedData.list;
+                    activities = cachedData.activities;
+                }
             }
+            
+            if (list.length === 0) {
+                setProgressMsg('Fetching media list (this might take a moment)...');
+                list = await fetchUserMediaList(userProfileData.id, (page) => {
+                    setProgressMsg(`Fetching media list (Page ${page})...`);
+                });
+                
+                if (!list || list.length === 0) {
+                    throw new Error("No completed entries found for this user on AniList.");
+                }
+                
+                setProgressMsg('Fetching activities...');
+                activities = await fetchUserActivities(userProfileData.id, currentYear as any, (page) => {
+                    setProgressMsg(`Fetching activities (Page ${page})...`);
+                });
+                
+                // Cache the raw data
+                await set(cacheKey, { list, activities, timestamp: Date.now() });
+            }
+            
             setMediaList(list);
             
-            const currentYear = year === 'all' ? 'all' : Number(year);
-            const activities = await fetchUserActivities(userProfileData.id, currentYear as any);
+            setProgressMsg('Crunching the numbers...');
             const processed = processStats(list, currentYear as any, userProfileData.mediaListOptions?.scoreFormat || 'POINT_100', activities);
             
             // If filtering by year and no entries match
@@ -750,6 +784,7 @@ const Wrapped = () => {
             showToast(e.message || "Failed to fetch data. Please try again later.", "error");
         } finally {
             setLoading(false);
+            setProgressMsg('');
         }
     };
 
@@ -1011,6 +1046,28 @@ const Wrapped = () => {
                         >
                             {loading ? <div className="w-4 h-4 border-2 border-white/50 border-t-white rounded-full animate-spin"></div> : t('generate')}
                         </button>
+                    </div>
+                    
+                    {/* Force Refresh Checkbox & Progress */}
+                    <div className="mt-4 flex flex-col items-center justify-center gap-2">
+                        <label className="flex items-center gap-2 text-xs text-gray-500 dark:text-gray-400 cursor-pointer hover:text-gray-700 dark:hover:text-gray-200 transition-colors">
+                            <input 
+                                type="checkbox" 
+                                checked={forceRefresh} 
+                                onChange={(e) => setForceRefresh(e.target.checked)}
+                                className="w-3.5 h-3.5 rounded border-gray-300 text-anilist-blue focus:ring-anilist-blue"
+                            />
+                            Force fresh fetch (Bypass local cache)
+                            <span className="group relative ml-1">
+                                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="opacity-50 hover:opacity-100"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg>
+                                <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 w-48 p-2 bg-gray-900 text-white text-[10px] rounded shadow-xl opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all z-50 pointer-events-none text-center">
+                                    We cache your raw AniList data locally to speed up generation and save API calls. Check this if your AniList profile has recently changed.
+                                </div>
+                            </span>
+                        </label>
+                        {loading && progressMsg && (
+                            <div className="text-xs font-bold text-anilist-blue animate-pulse">{progressMsg}</div>
+                        )}
                     </div>
                 </div>
 

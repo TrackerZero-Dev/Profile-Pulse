@@ -1,5 +1,6 @@
 
 import React, { useState, useEffect, useRef } from 'react';
+import { useNavigate, Link } from 'react-router-dom';
 import { fetchAnilistUser, searchAnilistUsers, AnilistUser, AnilistSearchResult } from '../services/anilist';
 import { useApp } from '../context/AppContext';
 import { ActivityIcon, ToolIcon } from '../components/Icons';
@@ -75,7 +76,7 @@ const OnboardingStep: React.FC<{ number: string, title: string, desc: string, ic
 );
 
 const ToolkitSummaryItem: React.FC<{ title: string, desc: string, icon: string, link: string, status: string }> = ({ title, desc, icon, link, status }) => (
-  <a href={link} className="flex flex-col p-8 bg-white dark:bg-anilist-gray rounded-[2.5rem] border border-gray-100 dark:border-anilist-highlight hover:border-anilist-blue shadow-lg hover:shadow-2xl transition-all duration-500 group">
+  <Link to={link} className="flex flex-col p-8 bg-white dark:bg-anilist-gray rounded-[2.5rem] border border-gray-100 dark:border-anilist-highlight hover:border-anilist-blue shadow-lg hover:shadow-2xl transition-all duration-500 group">
     <div className="flex items-center justify-between mb-6">
       <div className="w-14 h-14 bg-gray-50 dark:bg-anilist-dark rounded-2xl flex items-center justify-center text-3xl group-hover:scale-110 group-hover:rotate-6 transition-transform">
         {icon}
@@ -84,7 +85,7 @@ const ToolkitSummaryItem: React.FC<{ title: string, desc: string, icon: string, 
     </div>
     <h4 className="text-xl font-bold text-gray-800 dark:text-white mb-2 group-hover:text-anilist-blue transition-colors">{title}</h4>
     <p className="text-sm text-gray-500 dark:text-gray-400 leading-relaxed">{desc}</p>
-  </a>
+  </Link>
 );
 
 const Home = () => {
@@ -132,7 +133,7 @@ const Home = () => {
         setSuggestions([]);
         setShowDropdown(false);
       }
-    }, 300);
+    }, 500);
     return () => clearTimeout(timer);
   }, [username, searchedUser]);
 
@@ -203,9 +204,11 @@ const Home = () => {
     'bg-pink-100 text-pink-600 dark:bg-pink-900/30 dark:text-pink-400'
   ];
 
-  const navigateTo = (page: any) => {
-      setCurrentPage(page);
-      window.location.href = `/${page === 'home' ? '' : page}`;
+  const navigate = useNavigate();
+
+  const navigateTo = (page: string) => {
+      if (page === 'home') navigate('/');
+      else navigate(`/${page}`);
   };
 
   return (

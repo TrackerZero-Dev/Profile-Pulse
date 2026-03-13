@@ -51,6 +51,7 @@ export default async function handler(req: Request) {
           });
           
           if (error) {
+              console.error(`[API /api/pulse] POST Supabase error:`, error);
               if (error.code === '23505') return new Response(JSON.stringify({ error: 'User already has a Pulse' }), { status: 409, headers: { 'Content-Type': 'application/json' } });
               return new Response(JSON.stringify({ error: error.message }), { status: 500, headers: { 'Content-Type': 'application/json' } });
           }
@@ -64,7 +65,10 @@ export default async function handler(req: Request) {
           if (!accessKey) return new Response(JSON.stringify({ error: 'Unauthorized: Missing access key' }), { status: 401, headers: { 'Content-Type': 'application/json' } });
           
           const { data: pulseData, error: fetchError } = await supabase.from('pulses').select('access_key').eq('access_key', accessKey).single();
-          if (fetchError || !pulseData) return new Response(JSON.stringify({ error: `Unauthorized: Invalid access key. Details: ${fetchError?.message || 'Not found'}` }), { status: 401, headers: { 'Content-Type': 'application/json' } });
+          if (fetchError || !pulseData) {
+              console.error(`[API /api/pulse] PATCH Unauthorized error:`, fetchError);
+              return new Response(JSON.stringify({ error: `Unauthorized: Invalid access key. Details: ${fetchError?.message || 'Not found'}` }), { status: 401, headers: { 'Content-Type': 'application/json' } });
+          }
           
           // Sanitize body to prevent updating restricted fields like view_count, access_key, etc.
           const allowedFields = [
@@ -87,7 +91,10 @@ export default async function handler(req: Request) {
           }
 
           const { error: updateError } = await supabase.from('pulses').update(sanitizedBody).eq('access_key', accessKey);
-          if (updateError) return new Response(JSON.stringify({ error: `Database error: ${updateError.message}` }), { status: 500, headers: { 'Content-Type': 'application/json' } });
+          if (updateError) {
+              console.error(`[API /api/pulse] PATCH update error:`, updateError);
+              return new Response(JSON.stringify({ error: `Database error: ${updateError.message}` }), { status: 500, headers: { 'Content-Type': 'application/json' } });
+          }
           
           return new Response(JSON.stringify({ success: true }), { status: 200, headers: { 'Content-Type': 'application/json' } });
       }
@@ -101,19 +108,29 @@ export default async function handler(req: Request) {
       if (format === 'json') {
           if (accessKey) {
               const { data, error } = await supabase.from('pulses').select('*').eq('access_key', accessKey).single();
-              if (error || !data) return new Response(JSON.stringify({ error: 'Not found' }), { status: 404, headers: { 'Content-Type': 'application/json' } });
+              if (error || !data) {
+                  console.error(`[API /api/pulse] GET JSON by accessKey error:`, error);
+                  return new Response(JSON.stringify({ error: 'Not found' }), { status: 404, headers: { 'Content-Type': 'application/json' } });
+              }
               return new Response(JSON.stringify(data), { status: 200, headers: { 'Content-Type': 'application/json' } });
           } else if (ownerId) {
               const { data, error } = await supabase.from('pulses').select('*').eq('owner_anilist_id', ownerId).single();
-              if (error || !data) return new Response(JSON.stringify({ error: 'Not found' }), { status: 404, headers: { 'Content-Type': 'application/json' } });
+              if (error || !data) {
+                  console.error(`[API /api/pulse] GET JSON by ownerId error:`, error);
+                  return new Response(JSON.stringify({ error: 'Not found' }), { status: 404, headers: { 'Content-Type': 'application/json' } });
+              }
               return new Response(JSON.stringify(data), { status: 200, headers: { 'Content-Type': 'application/json' } });
           } else if (user) {
               const { data, error } = await supabase.from('pulses').select('*').eq('username', user).single();
-              if (error || !data) return new Response(JSON.stringify({ error: 'Not found' }), { status: 404, headers: { 'Content-Type': 'application/json' } });
+              if (error || !data) {
+                  console.error(`[API /api/pulse] GET JSON by user error:`, error);
+                  return new Response(JSON.stringify({ error: 'Not found' }), { status: 404, headers: { 'Content-Type': 'application/json' } });
+              }
               // Remove access_key from response if querying by username
               const { access_key, ...safeData } = data;
               return new Response(JSON.stringify(safeData), { status: 200, headers: { 'Content-Type': 'application/json' } });
           }
+          console.warn(`[API /api/pulse] GET JSON missing parameters`);
           return new Response(JSON.stringify({ error: 'Missing parameters' }), { status: 400, headers: { 'Content-Type': 'application/json' } });
       }
 

@@ -1,29 +1,75 @@
 
-import React from 'react';
+import React, { useEffect } from 'react';
 import { createRoot } from 'react-dom/client';
-import { AppProvider, useApp } from './context/AppContext';
+import { BrowserRouter, Routes, Route, useLocation } from 'react-router-dom';
+import { AppProvider } from './context/AppContext';
 import Layout from './components/Layout';
 import Home from './views/Home';
+import Pulse from './views/Pulse';
+import MarkdownStudio from './views/MarkdownStudio';
+import Wrapped from './views/Wrapped';
+import Settings from './views/Settings';
 import Privacy from './views/Privacy';
 import Terms from './views/Terms';
 import './index.css';
 
-const AppContent = () => {
-  const { currentPage } = useApp();
+const ScrollRestoration = () => {
+  const location = useLocation();
 
-  const renderView = () => {
-    switch (currentPage) {
-      case 'privacy': return <Privacy />;
-      case 'terms': return <Terms />;
-      default: return <Home />;
+  useEffect(() => {
+    const handleScroll = () => {
+      sessionStorage.setItem(`scroll-${location.pathname}`, window.scrollY.toString());
+    };
+
+    window.addEventListener('scroll', handleScroll, { passive: true });
+
+    return () => {
+      window.removeEventListener('scroll', handleScroll);
+    };
+  }, [location.pathname]);
+
+  useEffect(() => {
+    const savedPosition = sessionStorage.getItem(`scroll-${location.pathname}`);
+    if (savedPosition !== null) {
+      const targetY = parseInt(savedPosition, 10);
+      window.scrollTo(0, targetY);
+      
+      const timeoutId = setTimeout(() => {
+        window.scrollTo(0, targetY);
+      }, 100);
+      
+      return () => clearTimeout(timeoutId);
+    } else {
+      window.scrollTo(0, 0);
     }
-  };
+  }, [location.pathname]);
 
-  const activePage = (currentPage === 'home' || currentPage === 'privacy' || currentPage === 'terms') ? 'home' : 'pulse';
+  return null;
+};
+
+const AppContent = () => {
+  const location = useLocation();
+  const path = location.pathname;
+  
+  let activePage = 'home';
+  if (path === '/pulse') activePage = 'pulse';
+  if (path === '/markdown') activePage = 'markdown';
+  if (path === '/wrapped') activePage = 'wrapped';
+  if (path === '/settings') activePage = 'settings';
 
   return (
     <Layout activePage={activePage as any}>
-      {renderView()}
+      <ScrollRestoration />
+      <Routes>
+        <Route path="/" element={<Home />} />
+        <Route path="/pulse" element={<Pulse />} />
+        <Route path="/markdown" element={<MarkdownStudio />} />
+        <Route path="/wrapped" element={<Wrapped />} />
+        <Route path="/settings" element={<Settings />} />
+        <Route path="/privacy" element={<Privacy />} />
+        <Route path="/terms" element={<Terms />} />
+        <Route path="*" element={<Home />} />
+      </Routes>
     </Layout>
   );
 };
@@ -31,7 +77,9 @@ const AppContent = () => {
 const App = () => {
   return (
     <AppProvider>
-      <AppContent />
+      <BrowserRouter>
+        <AppContent />
+      </BrowserRouter>
     </AppProvider>
   );
 };

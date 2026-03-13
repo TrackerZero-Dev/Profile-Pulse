@@ -80,6 +80,7 @@
     "html-to-image": "https://esm.sh/html-to-image@^1.11.13",
     "react/": "https://esm.sh/react@^19.2.3/",
     "react": "https://esm.sh/react@^19.2.3",
+    "react-router-dom": "https://esm.sh/react-router-dom@^6.22.3",
     "@supabase/supabase-js": "https://esm.sh/@supabase/supabase-js@^2.89.0",
     "vite": "https://esm.sh/vite@^7.3.0",
     "@vitejs/plugin-react": "https://esm.sh/@vitejs/plugin-react@^5.1.2",
@@ -90,7 +91,52 @@
 </script>
 </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <style>
+        .initial-loader {
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          justify-content: center;
+          min-height: 100vh;
+          background-color: #f8f9fa;
+          font-family: 'Overpass', sans-serif;
+          padding: 2rem;
+          box-sizing: border-box;
+        }
+        .dark .initial-loader {
+          background-color: #0b1622;
+        }
+        .skeleton {
+          background: #e2e8f0;
+          border-radius: 8px;
+          animation: pulse 1.5s infinite ease-in-out;
+        }
+        .dark .skeleton {
+          background: #152232;
+        }
+        @keyframes pulse {
+          0% { opacity: 1; }
+          50% { opacity: 0.5; }
+          100% { opacity: 1; }
+        }
+        .sk-nav { height: 60px; width: 100%; max-width: 1200px; margin-bottom: 4rem; border-radius: 12px; }
+        .sk-hero-title { height: 60px; width: 60%; max-width: 600px; margin-bottom: 1.5rem; border-radius: 16px; }
+        .sk-hero-subtitle { height: 24px; width: 40%; max-width: 400px; margin-bottom: 4rem; border-radius: 8px; }
+        .sk-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 2rem; max-width: 1200px; width: 100%; }
+        .sk-card { height: 200px; border-radius: 24px; }
+      </style>
+      <div class="initial-loader">
+        <div class="skeleton sk-nav"></div>
+        <div class="skeleton sk-hero-title"></div>
+        <div class="skeleton sk-hero-subtitle"></div>
+        <div class="sk-grid">
+          <div class="skeleton sk-card"></div>
+          <div class="skeleton sk-card"></div>
+          <div class="skeleton sk-card"></div>
+        </div>
+      </div>
+    </div>
     <script type="module" src="/index.tsx"></script>
   </body>
 </html>
