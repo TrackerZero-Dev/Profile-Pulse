@@ -8,12 +8,14 @@ export interface WrappedStats {
     totalDays: string;
     avgScore: number;
     userScoreFormat: string;
-    topGenres: { name: string; count: number; percentage: number }[];
+    topGenres: { name: string; count: number; percentage: number; userAvgScore: number; anilistAvgScore: number }[];
     topTags: { name: string; count: number; percentage: number }[];
     topStudios: { name: string; count: number }[];
     topFormats: { name: string; count: number }[];
     topAnime: MediaListEntry[];
     scoreDistribution: Record<number, number>;
+    anilistScoreDistribution: Record<number, number>;
+    anilistAvgScore: number;
     personaTitle: string;
     animeStats: {
         epsWatched: number;
@@ -41,17 +43,26 @@ export interface WrappedStats {
         statusPosts: number;
         messagesReceived: number;
         listActivityCount: number;
+        totalLikes: number;
+        biggestFan: { name: string; count: number } | null;
     };
 }
 
 export const processStats = (entries: MediaListEntry[], year: number | 'all', scoreFormat: string = 'POINT_100', activities: Activity[] = []): WrappedStats => {
     let filtered = entries;
+    let filteredActivities = activities;
+    
     if (year !== 'all') {
         filtered = entries.filter(e => {
             const completedInYear = e.completedAt?.year === year;
             const startedInYear = e.startedAt?.year === year;
             const updatedInYear = e.updatedAt ? new Date(e.updatedAt * 1000).getFullYear() === year : false;
             return completedInYear || startedInYear || updatedInYear;
+        });
+        
+        filteredActivities = activities.filter(a => {
+            const activityYear = new Date(a.createdAt * 1000).getFullYear();
+            return activityYear === year;
         });
     }
 
@@ -76,7 +87,7 @@ export const processStats = (entries: MediaListEntry[], year: number | 'all', sc
     let totalMangaScore = 0;
     let mangaScoreCount = 0;
 
-    const genreMap: Record<string, number> = {};
+    const genreMap: Record<string, { count: number; userTotalScore: number; userScoreCount: number; anilistTotalScore: number; anilistScoreCount: number }> = {};
     const tagMap: Record<string, number> = {};
     const studioMap: Record<string, number> = {};
     const formatMap: Record<string, number> = {};
@@ -84,7 +95,14 @@ export const processStats = (entries: MediaListEntry[], year: number | 'all', sc
     // Normalize graph to 10 buckets (1-10) regardless of scoring format
     // Initialize buckets
     const scoreDist: Record<number, number> = {};
-    for(let i=1; i<=10; i++) scoreDist[i] = 0;
+    const anilistScoreDist: Record<number, number> = {};
+    for(let i=1; i<=10; i++) {
+        scoreDist[i] = 0;
+        anilistScoreDist[i] = 0;
+    }
+    
+    let totalAnilistScore = 0;
+    let anilistScoreCount = 0;
     
     let hottestTake: { media: MediaListEntry['media'], diff: number, userScore: number, averageScore: number } | null = null;
 
@@ -143,6 +161,17 @@ export const processStats = (entries: MediaListEntry[], year: number | 'all', sc
             
             scoreDist[bucket] = (scoreDist[bucket] || 0) + 1;
 
+            // Calculate Anilist Score Dist for the same anime
+            if (entry.media.averageScore) {
+                let anilistBucket = Math.round(entry.media.averageScore / 10);
+                if (anilistBucket < 1) anilistBucket = 1;
+                if (anilistBucket > 10) anilistBucket = 10;
+                anilistScoreDist[anilistBucket] = (anilistScoreDist[anilistBucket] || 0) + 1;
+                
+                totalAnilistScore += entry.media.averageScore;
+                anilistScoreCount++;
+            }
+
             // Calculate Hottest Take
             if (entry.media.averageScore) {
                 let userScore100 = entry.score;
@@ -160,7 +189,25 @@ export const processStats = (entries: MediaListEntry[], year: number | 'all', sc
         // Safety check for genres
         if (entry.media.genres && Array.isArray(entry.media.genres)) {
             entry.media.genres.forEach(g => {
-                genreMap[g] = (genreMap[g] || 0) + 1;
+                if (!genreMap[g]) {
+                    genreMap[g] = { count: 0, userTotalScore: 0, userScoreCount: 0, anilistTotalScore: 0, anilistScoreCount: 0 };
+                }
+                genreMap[g].count += 1;
+                
+                if (entry.score > 0) {
+                    let userScore100 = entry.score;
+                    if (scoreFormat === 'POINT_10_DECIMAL' || scoreFormat === 'POINT_10') userScore100 = entry.score * 10;
+                    else if (scoreFormat === 'POINT_5') userScore100 = entry.score * 20;
+                    else if (scoreFormat === 'POINT_3') userScore100 = (entry.score / 3) * 100;
+                    
+                    genreMap[g].userTotalScore += userScore100;
+                    genreMap[g].userScoreCount += 1;
+                }
+                
+                if (entry.media.averageScore) {
+                    genreMap[g].anilistTotalScore += entry.media.averageScore;
+                    genreMap[g].anilistScoreCount += 1;
+                }
             });
         }
 
@@ -214,12 +261,14 @@ export const processStats = (entries: MediaListEntry[], year: number | 'all', sc
 
     // Top Genres
     const topGenres = Object.entries(genreMap)
-        .sort((a, b) => b[1] - a[1])
+        .sort((a, b) => b[1].count - a[1].count)
         .slice(0, 20)
-        .map(([name, count]) => ({
+        .map(([name, data]) => ({
             name,
-            count,
-            percentage: totalAnime > 0 ? Math.round((count / totalAnime) * 100) : 0
+            count: data.count,
+            percentage: totalAnime > 0 ? Math.round((data.count / totalAnime) * 100) : 0,
+            userAvgScore: data.userScoreCount > 0 ? data.userTotalScore / data.userScoreCount : 0,
+            anilistAvgScore: data.anilistScoreCount > 0 ? data.anilistTotalScore / data.anilistScoreCount : 0
         }));
 
     // Top Tags
@@ -235,7 +284,7 @@ export const processStats = (entries: MediaListEntry[], year: number | 'all', sc
     // Top Studios
     const topStudios = Object.entries(studioMap)
         .sort((a, b) => b[1] - a[1])
-        .slice(0, 3)
+        .slice(0, 5)
         .map(([name, count]) => ({ name, count }));
 
     // Top Formats
@@ -277,13 +326,24 @@ export const processStats = (entries: MediaListEntry[], year: number | 'all', sc
     let statusPosts = 0;
     let messagesReceived = 0;
     let listActivityCount = 0;
+    let totalLikes = 0;
+    const fanMap: Record<string, number> = {};
     const dailyActivity: Record<string, number> = {};
     const activeDaysSet = new Set<string>();
 
-    activities.forEach(activity => {
+    filteredActivities.forEach(activity => {
         const date = new Date(activity.createdAt * 1000);
         const dateString = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
         activeDaysSet.add(dateString);
+
+        if (activity.likeCount) {
+            totalLikes += activity.likeCount;
+        }
+        if (activity.likes) {
+            activity.likes.forEach(user => {
+                fanMap[user.name] = (fanMap[user.name] || 0) + 1;
+            });
+        }
 
         if (activity.type === 'TEXT') {
             statusPosts++;
@@ -334,6 +394,13 @@ export const processStats = (entries: MediaListEntry[], year: number | 'all', sc
         }
     }
 
+    let biggestFan: { name: string; count: number } | null = null;
+    for (const [name, count] of Object.entries(fanMap)) {
+        if (!biggestFan || count > biggestFan.count) {
+            biggestFan = { name, count };
+        }
+    }
+
     return {
         totalAnime,
         totalEpisodes,
@@ -347,6 +414,8 @@ export const processStats = (entries: MediaListEntry[], year: number | 'all', sc
         topFormats,
         topAnime,
         scoreDistribution: scoreDist,
+        anilistScoreDistribution: anilistScoreDist,
+        anilistAvgScore: anilistScoreCount > 0 ? parseFloat((totalAnilistScore / anilistScoreCount).toFixed(1)) : 0,
         personaTitle,
         animeStats: {
             epsWatched: totalEpisodes,
@@ -373,7 +442,9 @@ export const processStats = (entries: MediaListEntry[], year: number | 'all', sc
             mostActiveDay,
             statusPosts,
             messagesReceived,
-            listActivityCount
+            listActivityCount,
+            totalLikes,
+            biggestFan
         }
     };
 };

@@ -3,6 +3,22 @@ const ANILIST_API_URL = import.meta.env.DEV ? `${window.location.origin}/api/ani
 const CACHE_KEY_PREFIX = 'anilist_user_cache_';
 const CACHE_EXPIRY = 1000 * 60 * 10; // 10 minutes
 
+const fetchWithRetry = async (url: string, options: RequestInit, retries = 3): Promise<Response> => {
+  for (let i = 0; i < retries; i++) {
+    const response = await fetch(url, options);
+    if (response.status === 429) {
+      const retryAfter = response.headers.get('Retry-After');
+      // AniList usually returns Retry-After in seconds
+      const waitTime = retryAfter ? (parseInt(retryAfter) * 1000) + 1000 : 60000; 
+      console.warn(`Rate limited (429). Waiting ${waitTime}ms before retrying...`);
+      await new Promise(resolve => setTimeout(resolve, waitTime));
+      continue; // Retry the request
+    }
+    return response;
+  }
+  throw new Error('Max retries reached for rate limit.');
+};
+
 export interface AnilistUser {
   id: number;
   name: string;
@@ -177,9 +193,50 @@ query ($search: String) {
 }
 `;
 
+const LIST_QUERY = `
+query ($userName: String) {
+  anime: MediaListCollection(userName: $userName, type: ANIME) {
+    lists {
+      entries {
+        status
+        score
+        progress
+        progressVolumes
+        updatedAt
+        startedAt { year month day }
+        completedAt { year month day }
+        media {
+          id type title { romaji english }
+          coverImage { large medium } bannerImage format episodes duration chapters volumes genres
+          startDate { year } tags { name } averageScore studios(isMain: true) { nodes { name } }
+        }
+      }
+    }
+  }
+  manga: MediaListCollection(userName: $userName, type: MANGA) {
+    lists {
+      entries {
+        status
+        score
+        progress
+        progressVolumes
+        updatedAt
+        startedAt { year month day }
+        completedAt { year month day }
+        media {
+          id type title { romaji english }
+          coverImage { large medium } bannerImage format episodes duration chapters volumes genres
+          startDate { year } tags { name } averageScore studios(isMain: true) { nodes { name } }
+        }
+      }
+    }
+  }
+}
+`;
+
 const CHUNKED_LIST_QUERY = `
-query ($userId: Int, $page: Int) {
-  Page(page: $page, perPage: 500) {
+query ($userId: Int, $page: Int, $perPage: Int) {
+  Page(page: $page, perPage: $perPage) {
     pageInfo {
       hasNextPage
     }
@@ -247,7 +304,7 @@ export const fetchAnilistUser = async (username: string): Promise<AnilistUser | 
   }
 
   try {
-    const response = await fetch(ANILIST_API_URL, {
+    const response = await fetchWithRetry(ANILIST_API_URL, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -287,7 +344,7 @@ export const fetchAnilistUser = async (username: string): Promise<AnilistUser | 
 export const searchAnilistUsers = async (searchTerm: string): Promise<AnilistSearchResult[]> => {
   if (!searchTerm || searchTerm.length < 2) return [];
   try {
-    const response = await fetch(ANILIST_API_URL, {
+    const response = await fetchWithRetry(ANILIST_API_URL, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -308,25 +365,47 @@ export const searchAnilistUsers = async (searchTerm: string): Promise<AnilistSea
   }
 };
 
-export const fetchUserMediaList = async (userId: number, onProgress?: (page: number) => void): Promise<MediaListEntry[]> => {
-  let allEntries: MediaListEntry[] = [];
-  let page = 1;
-  let hasNextPage = true;
+export const fetchUserMediaList = async (userId: number, username: string, fetchMethod: 'auto' | 'no_limit' | 'low_limit' | 'high_limit', onProgress?: (info: string | number) => void): Promise<MediaListEntry[]> => {
+  const fetchFull = async () => {
+    if (onProgress) onProgress('Fetching all at once (Fastest)...');
+    const response = await fetchWithRetry(ANILIST_API_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+      body: JSON.stringify({ query: LIST_QUERY, variables: { userName: username } })
+    });
 
-  try {
+    if (!response.ok) {
+        if (response.status === 403) throw new Error("This user's list is private.");
+        if (response.status === 404) throw new Error("User list not found.");
+        throw new Error(`Failed to fetch media list: ${response.statusText}`);
+    }
+    const data = await response.json();
+    if (data.errors) throw new Error(data.errors[0].message);
+
+    const animeCollection = data.data.anime;
+    const mangaCollection = data.data.manga;
+    let allEntries: MediaListEntry[] = [];
+    
+    if (animeCollection && animeCollection.lists) {
+        animeCollection.lists.forEach((list: any) => { if (list.entries) allEntries = [...allEntries, ...list.entries]; });
+    }
+    if (mangaCollection && mangaCollection.lists) {
+        mangaCollection.lists.forEach((list: any) => { if (list.entries) allEntries = [...allEntries, ...list.entries]; });
+    }
+    return allEntries;
+  };
+
+  const fetchChunked = async (perPage: number) => {
+    let allEntries: MediaListEntry[] = [];
+    let page = 1;
+    let hasNextPage = true;
+
     while (hasNextPage) {
-      if (onProgress) onProgress(page);
-      
-      const response = await fetch(ANILIST_API_URL, {
+      if (onProgress) onProgress(`Fetching ${perPage}/page (Page ${page})...`);
+      const response = await fetchWithRetry(ANILIST_API_URL, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Accept': 'application/json',
-        },
-        body: JSON.stringify({
-          query: CHUNKED_LIST_QUERY,
-          variables: { userId, page }
-        })
+        headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+        body: JSON.stringify({ query: CHUNKED_LIST_QUERY, variables: { userId, page, perPage } })
       });
 
       if (!response.ok) {
@@ -336,7 +415,6 @@ export const fetchUserMediaList = async (userId: number, onProgress?: (page: num
       }
       
       const data = await response.json();
-      
       if (data.errors) throw new Error(data.errors[0].message);
 
       const pageData = data.data.Page;
@@ -347,15 +425,31 @@ export const fetchUserMediaList = async (userId: number, onProgress?: (page: num
       hasNextPage = pageData?.pageInfo?.hasNextPage || false;
       page++;
       
-      if (hasNextPage) {
-        await new Promise(resolve => setTimeout(resolve, 300));
+      if (hasNextPage) await new Promise(resolve => setTimeout(resolve, 300));
+    }
+    return allEntries;
+  };
+
+  if (fetchMethod === 'no_limit') {
+    try { return await fetchFull(); } catch (error) { console.error("Failed to fetch user list:", error); throw error; }
+  } else if (fetchMethod === 'high_limit') {
+    try { return await fetchChunked(4000); } catch (error) { console.error("Failed to fetch user list:", error); throw error; }
+  } else if (fetchMethod === 'low_limit') {
+    try { return await fetchChunked(500); } catch (error) { console.error("Failed to fetch user list:", error); throw error; }
+  } else {
+    // Auto (Dynamic Fallback)
+    try {
+      return await fetchFull();
+    } catch (error: any) {
+      if (error.message.includes('private') || error.message.includes('not found')) throw error;
+      console.warn("Fast fetch failed, falling back to 3000/page...", error);
+      try {
+        return await fetchChunked(3000);
+      } catch (error2: any) {
+        console.warn("3000/page fetch failed, falling back to 500/page...", error2);
+        return await fetchChunked(500);
       }
     }
-    
-    return allEntries;
-  } catch (error) {
-    console.error("Failed to fetch user list:", error);
-    throw error;
   }
 };
 
@@ -363,6 +457,8 @@ export interface Activity {
   type: string;
   createdAt: number;
   progress?: string;
+  likeCount?: number;
+  likes?: { name: string }[];
   media?: {
     duration?: number;
     episodes?: number;
@@ -381,6 +477,8 @@ query ($userId: Int, $page: Int, $createdAt_greater: Int, $createdAt_lesser: Int
         type
         createdAt
         progress
+        likeCount
+        likes { name }
         media {
           duration
           episodes
@@ -390,35 +488,45 @@ query ($userId: Int, $page: Int, $createdAt_greater: Int, $createdAt_lesser: Int
       ... on TextActivity {
         type
         createdAt
+        likeCount
+        likes { name }
       }
       ... on MessageActivity {
         type
         createdAt
+        likeCount
+        likes { name }
       }
     }
   }
 }
 `;
 
-export const fetchUserActivities = async (userId: number, year: number | 'all', onProgress?: (page: number) => void): Promise<Activity[]> => {
+export const fetchUserActivities = async (userId: number, year: number | 'all', onProgress?: (page: number) => void, sinceTimestamp?: number): Promise<Activity[]> => {
   let allActivities: Activity[] = [];
   let page = 1;
   let hasNextPage = true;
   
-  let createdAt_greater = undefined;
+  let createdAt_greater = sinceTimestamp;
   let createdAt_lesser = undefined;
   
   if (year !== 'all') {
-    createdAt_greater = Math.floor(new Date(year, 0, 1).getTime() / 1000);
+    const yearStart = Math.floor(new Date(year, 0, 1).getTime() / 1000);
+    createdAt_greater = sinceTimestamp ? Math.max(sinceTimestamp, yearStart) : yearStart;
     createdAt_lesser = Math.floor(new Date(year + 1, 0, 1).getTime() / 1000);
+    
+    // If the sinceTimestamp is already past the end of the requested year, there are no new activities to fetch for this year.
+    if (createdAt_greater >= createdAt_lesser) {
+        return [];
+    }
   }
 
   try {
-    // Limit to 10 pages (500 activities) to avoid rate limits and long load times
-    while (hasNextPage && page <= 10) {
+    // Fetch until no more pages, relying on fetchWithRetry for rate limits
+    while (hasNextPage) {
       if (onProgress) onProgress(page);
       
-      const response = await fetch(ANILIST_API_URL, {
+      const response = await fetchWithRetry(ANILIST_API_URL, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -439,14 +547,24 @@ export const fetchUserActivities = async (userId: number, year: number | 'all', 
 
       const pageData = json.data.Page;
       if (pageData && pageData.activities) {
-        allActivities = [...allActivities, ...pageData.activities.filter((a: any) => a !== null)];
+        const newActivities = pageData.activities.filter((a: any) => a !== null);
+        allActivities = [...allActivities, ...newActivities];
+        
+        // If we fetched activities older than our sinceTimestamp, we can stop
+        if (sinceTimestamp && newActivities.length > 0) {
+            const oldestInPage = newActivities[newActivities.length - 1].createdAt;
+            if (oldestInPage <= sinceTimestamp) {
+                hasNextPage = false;
+                break;
+            }
+        }
       }
       
       hasNextPage = pageData?.pageInfo?.hasNextPage || false;
       page++;
       
       // Add a small delay to respect rate limits
-      if (hasNextPage && page <= 10) {
+      if (hasNextPage) {
         await new Promise(resolve => setTimeout(resolve, 300));
       }
     }

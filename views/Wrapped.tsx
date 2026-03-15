@@ -200,21 +200,35 @@ const PieChart = ({ data, theme, hollow = false }: { data: { value: number, labe
     );
 };
 
-const LineChart = ({ data, theme }: { data: number[], theme: ThemeConfig }) => {
-    const max = Math.max(...data, 1);
-    const points = data.map((d, i) => {
-        const x = (i / (data.length - 1)) * 100;
-        const y = 100 - ((d / max) * 100);
+const LineChart = ({ data, data2, theme }: { data: number[], data2?: number[], theme: ThemeConfig }) => {
+    const max1 = Math.max(...data, 1);
+    const max2 = data2 ? Math.max(...data2, 1) : 1;
+    const overallMax = Math.max(max1, max2);
+
+    const getPoints = (dataset: number[]) => dataset.map((d, i) => {
+        const x = (i / (dataset.length - 1)) * 100;
+        const y = 100 - ((d / overallMax) * 100);
         return `${x},${y}`;
     }).join(' ');
 
+    const points1 = getPoints(data);
+    const points2 = data2 ? getPoints(data2) : '';
+
     return (
         <svg viewBox="0 0 100 100" className="w-full h-full overflow-visible" preserveAspectRatio="none">
-            <polyline fill="none" stroke={theme.accent} strokeWidth="2" points={points} vectorEffect="non-scaling-stroke" />
+            {data2 && <polyline fill="none" stroke={theme.text} strokeOpacity="0.3" strokeWidth="2" strokeDasharray="4 4" points={points2} vectorEffect="non-scaling-stroke" />}
+            <polyline fill="none" stroke={theme.accent} strokeWidth="2" points={points1} vectorEffect="non-scaling-stroke" />
+            
+            {data2 && data2.map((d, i) => {
+                 const x = (i / (data2.length - 1)) * 100;
+                 const y = 100 - ((d / overallMax) * 100);
+                 return <circle key={`d2-${i}`} cx={x} cy={y} r="2" fill={theme.cardBg} stroke={theme.text} strokeOpacity="0.5" strokeWidth="1" />
+            })}
+            
             {data.map((d, i) => {
                  const x = (i / (data.length - 1)) * 100;
-                 const y = 100 - ((d / max) * 100);
-                 return <circle key={i} cx={x} cy={y} r="3" fill={theme.cardBg} stroke={theme.accent} strokeWidth="1" />
+                 const y = 100 - ((d / overallMax) * 100);
+                 return <circle key={`d1-${i}`} cx={x} cy={y} r="3" fill={theme.cardBg} stroke={theme.accent} strokeWidth="1" />
             })}
         </svg>
     );
@@ -423,27 +437,44 @@ const renderers: Record<string, React.FC<WrappedCardProps>> = {
     score_dist: ({ stats, theme, settings }) => {
         const type = settings?.chartType || 'bar';
         const distValues = Object.values(stats.scoreDistribution) as number[];
+        const anilistDistValues = Object.values(stats.anilistScoreDistribution) as number[];
         
         return (
             <div className={`rounded-3xl p-6 border flex flex-col justify-center h-full w-full shadow-sm`} style={{ backgroundColor: settings?.bgColor || theme.cardBg, borderColor: theme.border }}>
                 <div className="flex justify-between items-end mb-6">
-                    <div className="text-xs font-black uppercase tracking-widest opacity-50" style={{ color: settings?.textColor || theme.text }}>Score Dist.</div>
-                    <div className="text-[10px] font-bold opacity-60 px-2 py-1 rounded" style={{ backgroundColor: theme.barBg, color: theme.text }}>Avg: <span style={{ color: theme.accent }}>{stats.avgScore}</span></div>
+                    <div className="flex flex-col gap-1">
+                        <div className="text-xs font-black uppercase tracking-widest opacity-50" style={{ color: settings?.textColor || theme.text }}>Score Dist.</div>
+                        <div className="flex gap-2 items-center text-[8px] font-bold uppercase tracking-wider opacity-60" style={{ color: settings?.textColor || theme.text }}>
+                            <span className="flex items-center gap-1"><div className="w-2 h-2 rounded-sm" style={{ backgroundColor: theme.barFill }}></div> You</span>
+                            <span className="flex items-center gap-1"><div className="w-2 h-2 rounded-sm" style={{ backgroundColor: theme.text, opacity: 0.2 }}></div> AniList</span>
+                        </div>
+                    </div>
+                    <div className="flex flex-col gap-1 items-end">
+                        <div className="text-[10px] font-bold opacity-60 px-2 py-1 rounded" style={{ backgroundColor: theme.barBg, color: theme.text }}>You: <span style={{ color: theme.accent }}>{stats.avgScore}</span></div>
+                        <div className="text-[10px] font-bold opacity-60 px-2 py-1 rounded" style={{ backgroundColor: theme.barBg, color: theme.text }}>AL: <span style={{ color: theme.text, opacity: 0.8 }}>{stats.anilistAvgScore}</span></div>
+                    </div>
                 </div>
                 {type === 'line' ? (
                     <div className="h-32">
-                        <LineChart data={distValues} theme={theme} />
+                        <LineChart data={distValues} data2={anilistDistValues} theme={theme} />
                     </div>
                 ) : (
                     <div className="flex items-end justify-between h-32 gap-1.5">
                         {[1,2,3,4,5,6,7,8,9,10].map(score => {
                             const count = stats.scoreDistribution[score] || 0;
-                            const max = Math.max(...distValues, 1);
-                            const height = max > 0 ? Math.max((count / max) * 100, 5) : 5; 
+                            const anilistCount = stats.anilistScoreDistribution[score] || 0;
+                            const max1 = Math.max(...distValues, 1);
+                            const max2 = Math.max(...anilistDistValues, 1);
+                            const overallMax = Math.max(max1, max2);
+                            
+                            const height1 = overallMax > 0 ? Math.max((count / overallMax) * 100, 2) : 2; 
+                            const height2 = overallMax > 0 ? Math.max((anilistCount / overallMax) * 100, 2) : 2; 
+                            
                             return (
                                 <div key={score} className="flex flex-col items-center flex-1 gap-2 group">
-                                    <div className="w-full relative h-full flex items-end">
-                                        <div className={`w-full rounded-md transition-opacity`} style={{ height: `${height}%`, backgroundColor: theme.barFill, opacity: 0.8 }}></div>
+                                    <div className="w-full relative h-full flex items-end justify-center gap-[1px]">
+                                        <div className={`w-1/2 rounded-t-sm transition-opacity`} style={{ height: `${height1}%`, backgroundColor: theme.barFill, opacity: 0.9 }}></div>
+                                        <div className={`w-1/2 rounded-t-sm transition-opacity`} style={{ height: `${height2}%`, backgroundColor: theme.text, opacity: 0.2 }}></div>
                                     </div>
                                     <span className="text-[9px] font-bold opacity-40" style={{ color: settings?.textColor || theme.text }}>{score}</span>
                                 </div>
@@ -618,9 +649,15 @@ const Wrapped = () => {
         };
 
         handleResize();
+        // Small delay to ensure DOM is updated after stats change
+        const timer = setTimeout(handleResize, 100);
+        
         window.addEventListener('resize', handleResize);
-        return () => window.removeEventListener('resize', handleResize);
-    }, [fitToScreen, mode]);
+        return () => {
+            window.removeEventListener('resize', handleResize);
+            clearTimeout(timer);
+        };
+    }, [fitToScreen, mode, stats]);
 
     useEffect(() => {
         if (currentUser) {
@@ -719,12 +756,34 @@ const Wrapped = () => {
 
     const [forceRefresh, setForceRefresh] = useState(false);
     const [progressMsg, setProgressMsg] = useState('');
+    const [fetchTime, setFetchTime] = useState<number | null>(null);
 
-    const handleGenerate = async (targetName?: string) => {
+    const processStatsWithWorker = (list: any[], currentYear: any, scoreFormat: string, activities: any[]): Promise<any> => {
+        return new Promise((resolve, reject) => {
+            const worker = new Worker(new URL('../workers/wrappedWorker.ts', import.meta.url), { type: 'module' });
+            worker.onmessage = (e) => {
+                if (e.data.type === 'SUCCESS') {
+                    resolve(e.data.stats);
+                } else {
+                    reject(new Error(e.data.error));
+                }
+                worker.terminate();
+            };
+            worker.onerror = (e) => {
+                reject(new Error(e.message));
+                worker.terminate();
+            };
+            worker.postMessage({ list, year: currentYear, scoreFormat, activities });
+        });
+    };
+
+    const handleGenerate = async (targetName?: string, targetYear?: number | 'all') => {
         const userToFetch = targetName || username;
         if (!userToFetch.trim()) return;
         
         setLoading(true);
+        setFetchTime(null);
+        const startTime = performance.now();
         setProgressMsg('Fetching user profile...');
         setStats(null);
         setMediaList(null);
@@ -734,11 +793,15 @@ const Wrapped = () => {
             if (!userProfileData) throw new Error("User not found. Please check the username.");
             setUserProfile(userProfileData);
             
-            const currentYear = year === 'all' ? 'all' : Number(year);
-            const cacheKey = `wrapped_raw_${userProfileData.id}_${currentYear}`;
+            const selectedYear = targetYear !== undefined ? targetYear : year;
+            const currentYear = selectedYear === 'all' ? 'all' : Number(selectedYear);
+            const cacheKey = `wrapped_raw_${userProfileData.id}`;
             
             let list: MediaListEntry[] = [];
             let activities: any[] = [];
+            let cachedYears: (number | 'all')[] = [];
+            let lastActivityTimestamp: number | undefined = undefined;
+            let loadedFromCache = false;
             
             if (!forceRefresh) {
                 setProgressMsg('Checking local cache...');
@@ -746,39 +809,159 @@ const Wrapped = () => {
                 if (cachedData && cachedData.list && cachedData.activities) {
                     list = cachedData.list;
                     activities = cachedData.activities;
+                    cachedYears = cachedData.cachedYears || [];
+                    if (activities.length > 0) {
+                        // Assuming activities are sorted by ID_DESC (newest first)
+                        lastActivityTimestamp = activities[0].createdAt;
+                    }
+                    
+                    // Stale-While-Revalidate: Show cached data immediately if we have the year
+                    if (cachedYears.includes(currentYear) || cachedYears.includes('all')) {
+                        // Check if averageScore is missing from cache (old cache format)
+                        const hasAverageScore = list.some(e => e.media && 'averageScore' in e.media);
+                        
+                        if (!hasAverageScore && list.length > 0) {
+                            console.log("Old cache format detected (missing averageScore). Forcing refresh.");
+                            list = [];
+                            activities = [];
+                            cachedYears = [];
+                        } else {
+                            setProgressMsg('Crunching the numbers from cache...');
+                            const processed = await processStatsWithWorker(list, currentYear, userProfileData.mediaListOptions?.scoreFormat || 'POINT_100', activities);
+                            
+                            if (currentYear !== 'all' && processed.totalAnime === 0 && list.filter(e => e.media.type === 'MANGA' && e.completedAt?.year === currentYear).length === 0) {
+                                // Don't throw here, let it fetch in background or show empty
+                            } else {
+                                setStats(processed);
+                                setMediaList(list);
+                                setLoading(false); // Stop loading spinner, but continue fetching in background
+                                setProgressMsg('Updating data in background...');
+                                loadedFromCache = true;
+                            }
+                        }
+                    }
                 }
             }
             
-            if (list.length === 0) {
+            // Background fetch (or initial fetch if no cache)
+            let isNewData = false;
+            
+            if (list.length === 0 || forceRefresh) {
                 setProgressMsg('Fetching media list (this might take a moment)...');
-                list = await fetchUserMediaList(userProfileData.id, (page) => {
+                list = await fetchUserMediaList(userProfileData.id, userProfileData.name, 'auto', (page) => {
                     setProgressMsg(`Fetching media list (Page ${page})...`);
                 });
                 
                 if (!list || list.length === 0) {
                     throw new Error("No completed entries found for this user on AniList.");
                 }
-                
-                setProgressMsg('Fetching activities...');
-                activities = await fetchUserActivities(userProfileData.id, currentYear as any, (page) => {
-                    setProgressMsg(`Fetching activities (Page ${page})...`);
-                });
-                
-                // Cache the raw data
-                await set(cacheKey, { list, activities, timestamp: Date.now() });
+                isNewData = true;
+            } else {
+                // We could re-fetch the media list in the background to get updates
+                // For now, let's just re-fetch it fully to ensure it's up to date
+                const newList = await fetchUserMediaList(userProfileData.id, userProfileData.name, 'auto');
+                if (newList && newList.length > 0) {
+                    list = newList;
+                    isNewData = true;
+                }
             }
             
-            setMediaList(list);
+            // Determine which activities to fetch
+            const hasFullCacheForYear = cachedYears.includes('all') || cachedYears.includes(currentYear);
+            const sinceTs = hasFullCacheForYear ? lastActivityTimestamp : undefined;
             
-            setProgressMsg('Crunching the numbers...');
-            const processed = processStats(list, currentYear as any, userProfileData.mediaListOptions?.scoreFormat || 'POINT_100', activities);
+            // If we don't have the full cache for this year, we fetch this specific year.
+            // If we do have the full cache, we fetch delta updates for this specific year using sinceTs.
+            const fetchYear = currentYear;
             
-            // If filtering by year and no entries match
-            if (currentYear !== 'all' && processed.totalAnime === 0 && list.filter(e => e.media.type === 'MANGA' && e.completedAt?.year === currentYear).length === 0) {
-                throw new Error(`No completed anime or manga entries found for the year ${currentYear}.`);
+            setProgressMsg('Fetching activities...');
+            const newActivities = await fetchUserActivities(userProfileData.id, fetchYear, (page) => {
+                setProgressMsg(`Fetching activities (Page ${page})...`);
+            }, forceRefresh ? undefined : sinceTs);
+            
+            if (newActivities.length > 0) {
+                // Merge new activities with cached activities, avoiding duplicates
+                const existingIds = new Set(activities.map(a => `${a.type}_${a.createdAt}`));
+                const uniqueNewActivities = newActivities.filter(a => !existingIds.has(`${a.type}_${a.createdAt}`));
+                
+                if (uniqueNewActivities.length > 0) {
+                    activities = [...uniqueNewActivities, ...activities];
+                    // Sort by createdAt descending
+                    activities.sort((a, b) => b.createdAt - a.createdAt);
+                    isNewData = true;
+                }
             }
             
-            setStats(processed);
+            // If we fetched a specific year, add it to cachedYears
+            if (!cachedYears.includes(currentYear)) {
+                cachedYears.push(currentYear);
+                isNewData = true;
+            }
+            if (fetchYear === 'all' && !cachedYears.includes('all')) {
+                cachedYears.push('all');
+                isNewData = true;
+            }
+            
+            if (isNewData || !loadedFromCache) {
+                // Memory Optimization: Strip unused properties before caching
+                const optimizedList = list.map(e => ({
+                    status: e.status,
+                    score: e.score,
+                    progress: e.progress,
+                    progressVolumes: e.progressVolumes,
+                    updatedAt: e.updatedAt,
+                    startedAt: e.startedAt,
+                    completedAt: e.completedAt,
+                    media: {
+                        id: e.media.id,
+                        type: e.media.type,
+                        title: e.media.title,
+                        coverImage: e.media.coverImage,
+                        bannerImage: e.media.bannerImage,
+                        format: e.media.format,
+                        episodes: e.media.episodes,
+                        duration: e.media.duration,
+                        chapters: e.media.chapters,
+                        volumes: e.media.volumes,
+                        genres: e.media.genres,
+                        tags: e.media.tags,
+                        averageScore: e.media.averageScore,
+                        startDate: e.media.startDate,
+                        studios: e.media.studios
+                    }
+                }));
+                
+                const optimizedActivities = activities.map(a => ({
+                    type: a.type,
+                    createdAt: a.createdAt,
+                    progress: a.progress,
+                    media: a.media ? {
+                        duration: a.media.duration,
+                        episodes: a.media.episodes,
+                        chapters: a.media.chapters
+                    } : undefined
+                }));
+
+                // Cache the optimized raw data
+                await set(cacheKey, { list: optimizedList, activities: optimizedActivities, cachedYears, timestamp: Date.now() });
+                
+                setProgressMsg('Crunching the numbers...');
+                const processed = await processStatsWithWorker(optimizedList, currentYear, userProfileData.mediaListOptions?.scoreFormat || 'POINT_100', optimizedActivities);
+                
+                if (currentYear !== 'all' && processed.totalAnime === 0 && optimizedList.filter(e => e.media.type === 'MANGA' && e.completedAt?.year === currentYear).length === 0) {
+                    throw new Error(`No completed anime or manga entries found for the year ${currentYear}.`);
+                }
+                
+                setStats(processed);
+                setMediaList(optimizedList);
+                
+                if (loadedFromCache) {
+                    showToast("New data loaded!", "success");
+                }
+            }
+            
+            const endTime = performance.now();
+            if (!fetchTime) setFetchTime(endTime - startTime);
         } catch (e: any) {
             console.error("Wrapped Generation Error:", e);
             showToast(e.message || "Failed to fetch data. Please try again later.", "error");
@@ -1031,7 +1214,13 @@ const Wrapped = () => {
 
                         <select 
                             value={year} 
-                            onChange={(e) => setYear(e.target.value === 'all' ? 'all' : parseInt(e.target.value))}
+                            onChange={(e) => {
+                                const newYear = e.target.value === 'all' ? 'all' : parseInt(e.target.value);
+                                setYear(newYear);
+                                if (stats && username) {
+                                    handleGenerate(username, newYear);
+                                }
+                            }}
                             className="bg-gray-100 dark:bg-[#0b1622] text-gray-800 dark:text-white px-4 py-3 rounded-xl outline-none border border-transparent focus:border-anilist-blue w-full md:w-32 font-bold cursor-pointer"
                         >
                             {Array.from({ length: new Date().getFullYear() - 2020 }, (_, i) => new Date().getFullYear() - i).map(y => (
@@ -1049,7 +1238,7 @@ const Wrapped = () => {
                     </div>
                     
                     {/* Force Refresh Checkbox & Progress */}
-                    <div className="mt-4 flex flex-col items-center justify-center gap-2">
+                    <div className="mt-4 flex flex-col items-center justify-center gap-3">
                         <label className="flex items-center gap-2 text-xs text-gray-500 dark:text-gray-400 cursor-pointer hover:text-gray-700 dark:hover:text-gray-200 transition-colors">
                             <input 
                                 type="checkbox" 
@@ -1067,6 +1256,11 @@ const Wrapped = () => {
                         </label>
                         {loading && progressMsg && (
                             <div className="text-xs font-bold text-anilist-blue animate-pulse">{progressMsg}</div>
+                        )}
+                        {!loading && fetchTime !== null && (
+                            <div className="text-xs font-bold text-green-500 bg-green-50 dark:bg-green-900/20 px-3 py-1.5 rounded-full border border-green-200 dark:border-green-800">
+                                Data fetched and processed in {(fetchTime / 1000).toFixed(2)} seconds.
+                            </div>
                         )}
                     </div>
                 </div>
