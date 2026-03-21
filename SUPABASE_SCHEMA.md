@@ -56,7 +56,40 @@ The `pulses` table stores the configuration and analytics data for each user's p
 2. **Authentication:** Updates to a badge are authenticated using the `access_key` column, not by checking an `id`. The `access_key` is passed via the `x-pulse-access-key` header in `PATCH` requests.
 3. **Tracking:** Unique visitors are tracked by hashing the visitor's IP address with a salt and storing it in a separate table (or handling it via Edge Functions depending on the implementation).
 
+## Table: `community_diet`
+
+The `community_diet` table stores aggregated, anonymized genre watch time data for all users who opt-in to contribute to the AniWrapped Community Diet.
+
+### Schema
+
+| Column Name | Type | Constraints | Description |
+| :--- | :--- | :--- | :--- |
+| `year` | `text` | **Primary Key** | The year of the data (e.g., `'2023'`, `'2024'`, or `'all'`). |
+| `genre_data` | `jsonb` | Default: `'{}` | A JSON object storing the total minutes watched per genre (e.g., `{"Action": 5000, "Comedy": 2000}`). |
+| `total_contributors` | `integer` | Default: `0` | The number of users who have contributed to this year's data. |
+| `updated_at` | `timestamp` | Default: `now()` | When the data was last updated. |
+
+### RPC Function: `contribute_to_community_diet`
+
+Since multiple users might contribute to the community diet simultaneously, we use a Postgres RPC (Remote Procedure Call) function to safely increment the `genre_data` JSONB object and `total_contributors` count.
+
+*   **Function Name:** `contribute_to_community_diet`
+*   **Arguments:** `p_year` (text), `p_genre_data` (jsonb)
+*   **Security:** `SECURITY DEFINER` (runs with the privileges of the user who created it, allowing it to bypass RLS for the specific update logic).
+
 ### Row Level Security (RLS) Policies
+
+1. **Enable Read Access for Everyone:**
+   - The community diet data needs to be publicly readable so the frontend can fetch the global averages.
+   - `CREATE POLICY "Allow public read access to community_diet" ON community_diet FOR SELECT USING (true);`
+
+2. **No Direct Insert/Update Access:**
+   - To prevent malicious users from overwriting the entire `genre_data` object or manipulating the `total_contributors` count, direct `INSERT` and `UPDATE` access is **disabled** via RLS.
+   - Instead, users must call the `contribute_to_community_diet` RPC function, which safely merges their contribution into the existing data.
+
+---
+
+### Row Level Security (RLS) Policies (Pulses)
 
 *Note: The application currently uses the Supabase Service Role Key (or Anon Key with disabled RLS) in the Edge API routes (`/api/pulse.tsx`) to bypass RLS for server-side operations. If RLS is enabled in the future, the following policies should be applied:*
 

@@ -5,7 +5,7 @@ import { useApp } from '../context/AppContext';
 import { SunIcon, MoonIcon, MenuIcon, CloseIcon, SettingsIcon } from './Icons';
 import { ANILIST_AUTH_URL, IS_LOGIN_ENABLED } from '../services/auth';
 
-const Navbar = ({ activePage }: { activePage: 'home' | 'pulse' | 'settings' | 'markdown' }) => {
+const Navbar = ({ activePage }: { activePage: 'home' | 'pulse' | 'settings' | 'markdown' | 'wrapped' | 'privacy' | 'terms' | 'data' }) => {
   const { theme, toggleTheme, currentUser, logout, t } = useApp();
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const navigate = useNavigate();

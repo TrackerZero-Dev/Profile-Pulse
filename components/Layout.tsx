@@ -4,7 +4,7 @@ import Footer from './Footer';
 
 interface LayoutProps {
   children?: ReactNode;
-  activePage: 'home' | 'pulse' | 'settings';
+  activePage: 'home' | 'pulse' | 'settings' | 'markdown' | 'wrapped' | 'privacy' | 'terms' | 'data';
 }
 
 const Layout = ({ children, activePage }: LayoutProps) => {

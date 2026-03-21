@@ -4,12 +4,14 @@ import { useApp } from '../context/AppContext';
 import { fetchUserMediaList, fetchAnilistUser, searchAnilistUsers, fetchUserActivities, AnilistSearchResult, MediaListEntry, AnilistUser } from '../services/anilist';
 import { processStats, WrappedStats } from '../services/wrappedStats';
 import { toPng } from 'html-to-image';
+import { Link } from 'react-router-dom';
 import { CheckIcon, TrashIcon, SettingsIcon, CloseIcon } from '../components/Icons';
 import ColorPicker from '../components/ColorPicker';
 import Dropdown from '../components/Dropdown';
 import { dbService } from '../services/db';
 import Template1 from '../components/Template1';
 import { get, set } from 'idb-keyval';
+import { supabase } from '../services/supabase';
 
 // --- COLOR EXTRACTION ---
 const extractDominantColor = (imageUrl: string): Promise<string | null> => {
@@ -110,7 +112,7 @@ const CARD_SPECS: Record<string, { fullH: number, halfH: number }> = {
     header: { fullH: 2, halfH: 2 },
     persona: { fullH: 2, halfH: 2 },
     hero: { fullH: 4, halfH: 4 },
-    top_anime: { fullH: 4, halfH: 4 },
+    top_anime: { fullH: 5, halfH: 5 },
     genres: { fullH: 4, halfH: 4 },
     studios: { fullH: 4, halfH: 4 },
     score_dist: { fullH: 4, halfH: 4 },
@@ -525,12 +527,29 @@ const Wrapped = () => {
     const [mediaList, setMediaList] = useState<MediaListEntry[] | null>(null);
     const [userProfile, setUserProfile] = useState<AnilistUser | null>(null);
     
+    // Community Diet State
+    const [contributeToDiet, setContributeToDiet] = useState(false);
+    const [showContributeModal, setShowContributeModal] = useState(false);
+    const [communityDataSource, setCommunityDataSource] = useState<'anilist' | 'aniwrapped'>('anilist');
+    
     // Layout State
     const [mode, setMode] = useState<'standard' | 'custom' | 'template_1'>('template_1');
     const [themeKey, setThemeKey] = useState<string>('dynamic');
     const [customTheme, setCustomTheme] = useState<ThemeConfig>(DEFAULT_THEMES.dark);
     const [dynamicThemeConfig, setDynamicThemeConfig] = useState<ThemeConfig>(DEFAULT_THEMES.dynamic);
     const [aspectRatio, setAspectRatio] = useState<'portrait' | 'square' | 'landscape'>('portrait');
+
+    useEffect(() => {
+        if (year === 'all' || year === new Date().getFullYear()) {
+            setCommunityDataSource('anilist');
+            setContributeToDiet(false);
+        } else if (username) {
+            const hasContributed = localStorage.getItem(`contributed_diet_${year}_${username}`);
+            if (hasContributed) {
+                setContributeToDiet(false);
+            }
+        }
+    }, [year, username]);
 
     // Update dynamic theme when user profile changes
     useEffect(() => {
@@ -598,6 +617,9 @@ const Wrapped = () => {
     // Scaling State for Mobile View
     const [fitToScreen, setFitToScreen] = useState(true);
     const [scale, setScale] = useState(1);
+
+    const abortControllerRef = useRef<AbortController | null>(null);
+    const workerRef = useRef<Worker | null>(null);
 
     // Standard Mode Cards - Improved Defaults
     const defaultSettings: CardSettings = { variant: 'default', opacity: 1, alignment: 'left' };
@@ -750,17 +772,17 @@ const Wrapped = () => {
         const newRecents = [user, ...recentSearches.filter(r => r.id !== user.id)].slice(0, 5);
         setRecentSearches(newRecents);
         localStorage.setItem('recent_searches_wrapped', JSON.stringify(newRecents));
-        
-        handleGenerate(user.name);
     };
 
     const [forceRefresh, setForceRefresh] = useState(false);
     const [progressMsg, setProgressMsg] = useState('');
     const [fetchTime, setFetchTime] = useState<number | null>(null);
+    const [hasContributed, setHasContributed] = useState(false);
 
-    const processStatsWithWorker = (list: any[], currentYear: any, scoreFormat: string, activities: any[]): Promise<any> => {
+    const processStatsWithWorker = (list: any[], currentYear: any, scoreFormat: string, activities: any[], username: string, communityDistribution?: Record<string, number>): Promise<any> => {
         return new Promise((resolve, reject) => {
             const worker = new Worker(new URL('../workers/wrappedWorker.ts', import.meta.url), { type: 'module' });
+            workerRef.current = worker;
             worker.onmessage = (e) => {
                 if (e.data.type === 'SUCCESS') {
                     resolve(e.data.stats);
@@ -768,20 +790,86 @@ const Wrapped = () => {
                     reject(new Error(e.data.error));
                 }
                 worker.terminate();
+                workerRef.current = null;
             };
             worker.onerror = (e) => {
                 reject(new Error(e.message));
                 worker.terminate();
+                workerRef.current = null;
             };
-            worker.postMessage({ list, year: currentYear, scoreFormat, activities });
+            worker.postMessage({ list, year: currentYear, scoreFormat, activities, username, communityDistribution });
         });
+    };
+
+    const fetchCommunityDiet = async (targetYear: number | 'all') => {
+        if (communityDataSource !== 'aniwrapped' || targetYear === 'all') return undefined;
+        try {
+            const { data, error } = await supabase
+                .from('community_diet')
+                .select('genre_data')
+                .eq('year', targetYear.toString())
+                .single();
+            
+            if (error || !data || !data.genre_data) return undefined;
+            
+            const genreData = data.genre_data as Record<string, number>;
+            const totalTime = Object.values(genreData).reduce((sum, val) => sum + val, 0);
+            if (totalTime === 0) return undefined;
+            
+            const distribution: Record<string, number> = {};
+            for (const [genre, time] of Object.entries(genreData)) {
+                distribution[genre] = Math.round((time / totalTime) * 100);
+            }
+            return distribution;
+        } catch (e) {
+            console.error("Failed to fetch community diet:", e);
+            return undefined;
+        }
+    };
+
+    const contributeCommunityDiet = async (targetYear: number | 'all', statsData: WrappedStats) => {
+        if (!contributeToDiet || targetYear === 'all' || targetYear === new Date().getFullYear()) return;
+        
+        const contributedKey = `contributed_diet_${targetYear}_${username}`;
+        if (localStorage.getItem(contributedKey)) return;
+        
+        try {
+            const genreData: Record<string, number> = {};
+            statsData.topGenres.forEach(g => {
+                genreData[g.name] = g.timeWatched;
+            });
+            
+            await supabase.rpc('contribute_to_community_diet', {
+                p_year: targetYear.toString(),
+                p_genre_data: genreData
+            });
+            
+            localStorage.setItem(contributedKey, 'true');
+            setHasContributed(true);
+            showToast("Your data helped update the global AniWrapped averages!", "success");
+        } catch (e) {
+            console.error("Failed to contribute to community diet:", e);
+        }
     };
 
     const handleGenerate = async (targetName?: string, targetYear?: number | 'all') => {
         const userToFetch = targetName || username;
         if (!userToFetch.trim()) return;
         
+        // Cancel any existing generation
+        if (abortControllerRef.current) {
+            abortControllerRef.current.abort();
+        }
+        if (workerRef.current) {
+            workerRef.current.terminate();
+            workerRef.current = null;
+        }
+
+        const controller = new AbortController();
+        abortControllerRef.current = controller;
+
         setLoading(true);
+        setHasContributed(false);
         setFetchTime(null);
         const startTime = performance.now();
         setProgressMsg('Fetching user profile...');
@@ -789,7 +877,7 @@ const Wrapped = () => {
         setMediaList(null);
         setUserProfile(null);
         try {
-            const userProfileData = await fetchAnilistUser(userToFetch);
+            const userProfileData = await fetchAnilistUser(userToFetch, controller.signal);
             if (!userProfileData) throw new Error("User not found. Please check the username.");
             setUserProfile(userProfileData);
             
@@ -803,9 +891,12 @@ const Wrapped = () => {
             let lastActivityTimestamp: number | undefined = undefined;
             let loadedFromCache = false;
             
+            const communityDistribution = await fetchCommunityDiet(currentYear);
+            
             if (!forceRefresh) {
                 setProgressMsg('Checking local cache...');
                 const cachedData = await get(cacheKey);
+                if (controller.signal.aborted) return;
                 if (cachedData && cachedData.list && cachedData.activities) {
                     list = cachedData.list;
                     activities = cachedData.activities;
@@ -827,9 +918,10 @@ const Wrapped = () => {
                             cachedYears = [];
                         } else {
                             setProgressMsg('Crunching the numbers from cache...');
-                            const processed = await processStatsWithWorker(list, currentYear, userProfileData.mediaListOptions?.scoreFormat || 'POINT_100', activities);
+                            const processed = await processStatsWithWorker(list, currentYear, userProfileData.mediaListOptions?.scoreFormat || 'POINT_100', activities, userToFetch, communityDistribution);
+                            if (controller.signal.aborted) return;
                             
-                            if (currentYear !== 'all' && processed.totalAnime === 0 && list.filter(e => e.media.type === 'MANGA' && e.completedAt?.year === currentYear).length === 0) {
+                            if (currentYear !== 'all' && processed.totalAnime === 0 && processed.mangaStats.totalManga === 0) {
                                 // Don't throw here, let it fetch in background or show empty
                             } else {
                                 setStats(processed);
@@ -837,6 +929,7 @@ const Wrapped = () => {
                                 setLoading(false); // Stop loading spinner, but continue fetching in background
                                 setProgressMsg('Updating data in background...');
                                 loadedFromCache = true;
+                                contributeCommunityDiet(currentYear, processed);
                             }
                         }
                     }
@@ -850,7 +943,7 @@ const Wrapped = () => {
                 setProgressMsg('Fetching media list (this might take a moment)...');
                 list = await fetchUserMediaList(userProfileData.id, userProfileData.name, 'auto', (page) => {
                     setProgressMsg(`Fetching media list (Page ${page})...`);
-                });
+                }, controller.signal);
                 
                 if (!list || list.length === 0) {
                     throw new Error("No completed entries found for this user on AniList.");
@@ -859,7 +952,7 @@ const Wrapped = () => {
             } else {
                 // We could re-fetch the media list in the background to get updates
                 // For now, let's just re-fetch it fully to ensure it's up to date
-                const newList = await fetchUserMediaList(userProfileData.id, userProfileData.name, 'auto');
+                const newList = await fetchUserMediaList(userProfileData.id, userProfileData.name, 'auto', undefined, controller.signal);
                 if (newList && newList.length > 0) {
                     list = newList;
                     isNewData = true;
@@ -877,7 +970,7 @@ const Wrapped = () => {
             setProgressMsg('Fetching activities...');
             const newActivities = await fetchUserActivities(userProfileData.id, fetchYear, (page) => {
                 setProgressMsg(`Fetching activities (Page ${page})...`);
-            }, forceRefresh ? undefined : sinceTs);
+            }, forceRefresh ? undefined : sinceTs, controller.signal);
             
             if (newActivities.length > 0) {
                 // Merge new activities with cached activities, avoiding duplicates
@@ -935,6 +1028,8 @@ const Wrapped = () => {
                     type: a.type,
                     createdAt: a.createdAt,
                     progress: a.progress,
+                    likeCount: a.likeCount,
+                    likes: a.likes,
                     media: a.media ? {
                         duration: a.media.duration,
                         episodes: a.media.episodes,
@@ -944,16 +1039,19 @@ const Wrapped = () => {
 
                 // Cache the optimized raw data
                 await set(cacheKey, { list: optimizedList, activities: optimizedActivities, cachedYears, timestamp: Date.now() });
+                if (controller.signal.aborted) return;
                 
                 setProgressMsg('Crunching the numbers...');
-                const processed = await processStatsWithWorker(optimizedList, currentYear, userProfileData.mediaListOptions?.scoreFormat || 'POINT_100', optimizedActivities);
+                const processed = await processStatsWithWorker(optimizedList, currentYear, userProfileData.mediaListOptions?.scoreFormat || 'POINT_100', optimizedActivities, userToFetch, communityDistribution);
+                if (controller.signal.aborted) return;
                 
-                if (currentYear !== 'all' && processed.totalAnime === 0 && optimizedList.filter(e => e.media.type === 'MANGA' && e.completedAt?.year === currentYear).length === 0) {
-                    throw new Error(`No completed anime or manga entries found for the year ${currentYear}.`);
+                if (currentYear !== 'all' && processed.totalAnime === 0 && processed.mangaStats.totalManga === 0) {
+                    throw new Error(`No anime or manga entries found for the year ${currentYear}.`);
                 }
                 
                 setStats(processed);
                 setMediaList(optimizedList);
+                contributeCommunityDiet(currentYear, processed);
                 
                 if (loadedFromCache) {
                     showToast("New data loaded!", "success");
@@ -963,12 +1061,33 @@ const Wrapped = () => {
             const endTime = performance.now();
             if (!fetchTime) setFetchTime(endTime - startTime);
         } catch (e: any) {
+            if (e.name === 'AbortError' || e.message === 'Aborted') {
+                console.log("Generation aborted by user.");
+                return;
+            }
             console.error("Wrapped Generation Error:", e);
             showToast(e.message || "Failed to fetch data. Please try again later.", "error");
         } finally {
-            setLoading(false);
-            setProgressMsg('');
+            if (!controller.signal.aborted) {
+                setLoading(false);
+                setProgressMsg('');
+                abortControllerRef.current = null;
+            }
         }
+    };
+
+    const handleCancel = () => {
+        if (abortControllerRef.current) {
+            abortControllerRef.current.abort();
+            abortControllerRef.current = null;
+        }
+        if (workerRef.current) {
+            workerRef.current.terminate();
+            workerRef.current = null;
+        }
+        setLoading(false);
+        setProgressMsg('');
+        showToast("Generation cancelled", "info");
     };
 
     const handleDownload = async () => {
@@ -1217,9 +1336,6 @@ const Wrapped = () => {
                             onChange={(e) => {
                                 const newYear = e.target.value === 'all' ? 'all' : parseInt(e.target.value);
                                 setYear(newYear);
-                                if (stats && username) {
-                                    handleGenerate(username, newYear);
-                                }
                             }}
                             className="bg-gray-100 dark:bg-[#0b1622] text-gray-800 dark:text-white px-4 py-3 rounded-xl outline-none border border-transparent focus:border-anilist-blue w-full md:w-32 font-bold cursor-pointer"
                         >
@@ -1229,11 +1345,16 @@ const Wrapped = () => {
                             <option value="all">{t('allTime')}</option>
                         </select>
                         <button 
-                            onClick={() => handleGenerate()} 
-                            disabled={loading || !username}
-                            className="bg-anilist-blue text-white px-8 py-3 rounded-xl font-black uppercase shadow-lg hover:bg-blue-500 active:scale-95 transition-all w-full md:w-auto disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+                            onClick={loading ? handleCancel : () => handleGenerate()} 
+                            disabled={!username}
+                            className={`${loading ? 'bg-red-500 hover:bg-red-600' : 'bg-anilist-blue hover:bg-blue-500'} text-white px-8 py-3 rounded-xl font-black uppercase shadow-lg active:scale-95 transition-all w-full md:w-auto disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2`}
                         >
-                            {loading ? <div className="w-4 h-4 border-2 border-white/50 border-t-white rounded-full animate-spin"></div> : t('generate')}
+                            {loading ? (
+                                <>
+                                    <div className="w-4 h-4 border-2 border-white/50 border-t-white rounded-full animate-spin"></div>
+                                    Cancel
+                                </>
+                            ) : t('generate')}
                         </button>
                     </div>
                     
@@ -1254,12 +1375,56 @@ const Wrapped = () => {
                                 </div>
                             </span>
                         </label>
+                        
+                        {year !== 'all' && year !== new Date().getFullYear() && (
+                            <div className="flex flex-col items-center gap-2 w-full max-w-xs">
+                                <label className="flex items-center gap-2 text-xs text-gray-500 dark:text-gray-400 cursor-pointer hover:text-gray-700 dark:hover:text-gray-200 transition-colors">
+                                    <input 
+                                        type="checkbox" 
+                                        checked={contributeToDiet} 
+                                        onChange={(e) => {
+                                            if (e.target.checked) {
+                                                const hasContributed = localStorage.getItem(`contributed_diet_${year}_${username}`);
+                                                if (hasContributed) {
+                                                    setShowContributeModal(true);
+                                                    return;
+                                                }
+                                            }
+                                            setContributeToDiet(e.target.checked);
+                                        }}
+                                        className="w-3.5 h-3.5 rounded border-gray-300 text-anilist-blue focus:ring-anilist-blue"
+                                    />
+                                    Contribute to Community Diet
+                                    <Link to="/data" className="text-[10px] text-anilist-blue hover:underline ml-1">(Learn More)</Link>
+                                </label>
+                                
+                                <div className="w-full mt-2">
+                                    <label className="block text-[10px] font-black text-gray-400 uppercase tracking-widest mb-1 text-center">Community Diet Source</label>
+                                    <select 
+                                        value={communityDataSource}
+                                        onChange={(e) => setCommunityDataSource(e.target.value as any)}
+                                        className="w-full bg-gray-100 dark:bg-[#0b1622] border border-transparent text-gray-800 dark:text-white text-xs rounded-lg focus:border-anilist-blue block p-2 transition-colors outline-none text-center font-bold"
+                                    >
+                                        <option value="anilist">AniList Global (Default)</option>
+                                        <option value="aniwrapped">AniWrapped {year} Users</option>
+                                    </select>
+                                </div>
+                            </div>
+                        )}
+
                         {loading && progressMsg && (
                             <div className="text-xs font-bold text-anilist-blue animate-pulse">{progressMsg}</div>
                         )}
                         {!loading && fetchTime !== null && (
-                            <div className="text-xs font-bold text-green-500 bg-green-50 dark:bg-green-900/20 px-3 py-1.5 rounded-full border border-green-200 dark:border-green-800">
-                                Data fetched and processed in {(fetchTime / 1000).toFixed(2)} seconds.
+                            <div className="flex flex-col items-center gap-2">
+                                <div className="text-xs font-bold text-green-500 bg-green-50 dark:bg-green-900/20 px-3 py-1.5 rounded-full border border-green-200 dark:border-green-800">
+                                    Data fetched and processed in {(fetchTime / 1000).toFixed(2)} seconds.
+                                </div>
+                                {hasContributed && (
+                                    <div className="text-[10px] font-bold text-anilist-blue bg-blue-50 dark:bg-blue-900/20 px-3 py-1 rounded-full border border-blue-200 dark:border-blue-800 animate-fade-in-up">
+                                        🎉 Thank you for contributing to the AniWrapped Community Diet!
+                                    </div>
+                                )}
                             </div>
                         )}
                     </div>
@@ -1726,6 +1891,31 @@ const Wrapped = () => {
                                     </div>
                                 </div>
                             </div>
+                        </div>
+                    </div>
+                </div>
+            )}
+            
+            {showContributeModal && (
+                <div className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+                    <div className="bg-white dark:bg-[#0b1622] rounded-3xl p-8 max-w-md w-full shadow-2xl border border-gray-100 dark:border-anilist-highlight relative">
+                        <button onClick={() => setShowContributeModal(false)} className="absolute top-4 right-4 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200">
+                            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+                        </button>
+                        <div className="text-center">
+                            <div className="w-16 h-16 bg-green-100 dark:bg-green-900/30 text-green-500 rounded-full flex items-center justify-center mx-auto mb-4 text-3xl">
+                                💖
+                            </div>
+                            <h3 className="text-2xl font-black text-gray-800 dark:text-white mb-2">Thank You!</h3>
+                            <p className="text-gray-600 dark:text-gray-400 mb-6 text-sm leading-relaxed">
+                                You have already contributed your data to the Community Diet for {year}. To ensure fair and accurate global averages, each user can only contribute once per year.
+                            </p>
+                            <button 
+                                onClick={() => setShowContributeModal(false)}
+                                className="w-full bg-anilist-blue hover:bg-blue-500 text-white font-bold py-3 rounded-xl transition-colors"
+                            >
+                                Got it!
+                            </button>
                         </div>
                     </div>
                 </div>

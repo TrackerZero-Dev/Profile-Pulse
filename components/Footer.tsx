@@ -12,7 +12,7 @@ const Footer = () => {
         <p className="text-gray-500 dark:text-gray-600 text-xs font-medium">
           &copy; 2025 {t('developedBy')} <a href="https://anilist.co/user/7473299" target="_blank" className="font-bold hover:text-anilist-blue transition-colors">TrackerZero</a>. {t('notAffiliated')}
         </p>
-        <div className="flex gap-8">
+        <div className="flex flex-wrap justify-center gap-6 md:gap-8">
           <Link 
             to="/privacy" 
             className="text-[10px] font-black uppercase text-gray-400 hover:text-anilist-blue transition-colors tracking-widest"
@@ -24,6 +24,12 @@ const Footer = () => {
             className="text-[10px] font-black uppercase text-gray-400 hover:text-anilist-blue transition-colors tracking-widest"
           >
             {t('terms')}
+          </Link>
+          <Link 
+            to="/data" 
+            className="text-[10px] font-black uppercase text-gray-400 hover:text-anilist-blue transition-colors tracking-widest"
+          >
+            Data Transparency
           </Link>
         </div>
       </div>

@@ -11,6 +11,7 @@ import Wrapped from './views/Wrapped';
 import Settings from './views/Settings';
 import Privacy from './views/Privacy';
 import Terms from './views/Terms';
+import DataTransparency from './views/DataTransparency';
 import './index.css';
 
 const ScrollRestoration = () => {
@@ -56,6 +57,7 @@ const AppContent = () => {
   if (path === '/markdown') activePage = 'markdown';
   if (path === '/wrapped') activePage = 'wrapped';
   if (path === '/settings') activePage = 'settings';
+  if (path === '/data') activePage = 'data';
 
   return (
     <Layout activePage={activePage as any}>
@@ -68,6 +70,7 @@ const AppContent = () => {
         <Route path="/settings" element={<Settings />} />
         <Route path="/privacy" element={<Privacy />} />
         <Route path="/terms" element={<Terms />} />
+        <Route path="/data" element={<DataTransparency />} />
         <Route path="*" element={<Home />} />
       </Routes>
     </Layout>

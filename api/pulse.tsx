@@ -154,7 +154,7 @@ export default async function handler(req: Request) {
         const p = url.searchParams;
         
         if (p.entries().next().done && (!user || user === 'undefined')) {
-            const svg = generateBadgeSvg({
+            const svg = await generateBadgeSvg({
                 label: 'Profile Pulse', count: 'Online', style: 'flat',
                 leftColor: '#151f2e', rightColor: '#3db4f2', leftTextColor: '#fff', rightTextColor: '#fff',
                 minDigits: 0, leftStyle: { fontFamily: 'Verdana', isBold: false, isItalic: false, isUnderline: false, isStrikethrough: false },
@@ -187,7 +187,7 @@ export default async function handler(req: Request) {
             p.get('lIconS'), p.get('lIconE'), p.get('rIconS'), p.get('rIconE')
         );
 
-        const svgString = generateBadgeSvg({
+        const svgString = await generateBadgeSvg({
             label: parseStr('label', 'Pulse'),
             count: parseStr('message', 'Badge'),
             style: (parseStr('style', 'flat') as 'flat' | 'plastic'),
@@ -269,7 +269,7 @@ export default async function handler(req: Request) {
       
       const isCycle = pulseData.display_metric === 'cycle';
 
-      const svgString = generateBadgeSvg({
+      const svgString = await generateBadgeSvg({
           label: isCycle ? 'Views' : (pulseData.label || 'Views'),
           count: pulseData.display_metric === 'visitors' ? nextUnique : nextViews,
           style: pulseData.style || 'flat',

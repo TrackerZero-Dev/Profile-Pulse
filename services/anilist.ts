@@ -3,9 +3,9 @@ const ANILIST_API_URL = import.meta.env.DEV ? `${window.location.origin}/api/ani
 const CACHE_KEY_PREFIX = 'anilist_user_cache_';
 const CACHE_EXPIRY = 1000 * 60 * 10; // 10 minutes
 
-const fetchWithRetry = async (url: string, options: RequestInit, retries = 3): Promise<Response> => {
+const fetchWithRetry = async (url: string, options: RequestInit, retries = 3, signal?: AbortSignal): Promise<Response> => {
   for (let i = 0; i < retries; i++) {
-    const response = await fetch(url, options);
+    const response = await fetch(url, { ...options, signal });
     if (response.status === 429) {
       const retryAfter = response.headers.get('Retry-After');
       // AniList usually returns Retry-After in seconds
@@ -69,6 +69,7 @@ export interface MediaListEntry {
   score: number;
   progress: number;
   progressVolumes: number;
+  repeat?: number;
   updatedAt: number;
   startedAt: {
     year: number;
@@ -202,6 +203,7 @@ query ($userName: String) {
         score
         progress
         progressVolumes
+        repeat
         updatedAt
         startedAt { year month day }
         completedAt { year month day }
@@ -220,6 +222,7 @@ query ($userName: String) {
         score
         progress
         progressVolumes
+        repeat
         updatedAt
         startedAt { year month day }
         completedAt { year month day }
@@ -245,6 +248,7 @@ query ($userId: Int, $page: Int, $perPage: Int) {
       score
       progress
       progressVolumes
+      repeat
       updatedAt
       startedAt {
         year
@@ -292,7 +296,7 @@ query ($userId: Int, $page: Int, $perPage: Int) {
 }
 `;
 
-export const fetchAnilistUser = async (username: string): Promise<AnilistUser | null> => {
+export const fetchAnilistUser = async (username: string, signal?: AbortSignal): Promise<AnilistUser | null> => {
   const cacheKey = `${CACHE_KEY_PREFIX}${username.toLowerCase()}`;
   const cached = sessionStorage.getItem(cacheKey);
   
@@ -314,7 +318,7 @@ export const fetchAnilistUser = async (username: string): Promise<AnilistUser | 
         query: USER_QUERY,
         variables: { name: username }
       })
-    });
+    }, 3, signal);
 
     if (!response.ok) {
       if (response.status === 404) return null;
@@ -365,14 +369,14 @@ export const searchAnilistUsers = async (searchTerm: string): Promise<AnilistSea
   }
 };
 
-export const fetchUserMediaList = async (userId: number, username: string, fetchMethod: 'auto' | 'no_limit' | 'low_limit' | 'high_limit', onProgress?: (info: string | number) => void): Promise<MediaListEntry[]> => {
+export const fetchUserMediaList = async (userId: number, username: string, fetchMethod: 'auto' | 'no_limit' | 'low_limit' | 'high_limit', onProgress?: (info: string | number) => void, signal?: AbortSignal): Promise<MediaListEntry[]> => {
   const fetchFull = async () => {
     if (onProgress) onProgress('Fetching all at once (Fastest)...');
     const response = await fetchWithRetry(ANILIST_API_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
       body: JSON.stringify({ query: LIST_QUERY, variables: { userName: username } })
-    });
+    }, 3, signal);
 
     if (!response.ok) {
         if (response.status === 403) throw new Error("This user's list is private.");
@@ -401,12 +405,13 @@ export const fetchUserMediaList = async (userId: number, username: string, fetch
     let hasNextPage = true;
 
     while (hasNextPage) {
+      if (signal?.aborted) throw new Error('Aborted');
       if (onProgress) onProgress(`Fetching ${perPage}/page (Page ${page})...`);
       const response = await fetchWithRetry(ANILIST_API_URL, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
         body: JSON.stringify({ query: CHUNKED_LIST_QUERY, variables: { userId, page, perPage } })
-      });
+      }, 3, signal);
 
       if (!response.ok) {
         if (response.status === 403) throw new Error("This user's list is private.");
@@ -456,10 +461,14 @@ export const fetchUserMediaList = async (userId: number, username: string, fetch
 export interface Activity {
   type: string;
   createdAt: number;
+  status?: string;
   progress?: string;
   likeCount?: number;
   likes?: { name: string }[];
+  replies?: { user?: { name: string } }[];
+  messenger?: { name: string };
   media?: {
+    id: number;
     duration?: number;
     episodes?: number;
     chapters?: number;
@@ -476,10 +485,13 @@ query ($userId: Int, $page: Int, $createdAt_greater: Int, $createdAt_lesser: Int
       ... on ListActivity {
         type
         createdAt
+        status
         progress
         likeCount
         likes { name }
+        replies { user { name } }
         media {
+          id
           duration
           episodes
           chapters
@@ -490,19 +502,22 @@ query ($userId: Int, $page: Int, $createdAt_greater: Int, $createdAt_lesser: Int
         createdAt
         likeCount
         likes { name }
+        replies { user { name } }
       }
       ... on MessageActivity {
         type
         createdAt
         likeCount
         likes { name }
+        replies { user { name } }
+        messenger { name }
       }
     }
   }
 }
 `;
 
-export const fetchUserActivities = async (userId: number, year: number | 'all', onProgress?: (page: number) => void, sinceTimestamp?: number): Promise<Activity[]> => {
+export const fetchUserActivities = async (userId: number, year: number | 'all', onProgress?: (page: number) => void, sinceTimestamp?: number, signal?: AbortSignal): Promise<Activity[]> => {
   let allActivities: Activity[] = [];
   let page = 1;
   let hasNextPage = true;
@@ -524,6 +539,7 @@ export const fetchUserActivities = async (userId: number, year: number | 'all', 
   try {
     // Fetch until no more pages, relying on fetchWithRetry for rate limits
     while (hasNextPage) {
+      if (signal?.aborted) throw new Error('Aborted');
       if (onProgress) onProgress(page);
       
       const response = await fetchWithRetry(ANILIST_API_URL, {
@@ -536,7 +552,7 @@ export const fetchUserActivities = async (userId: number, year: number | 'all', 
           query: ACTIVITIES_QUERY,
           variables: { userId, page, createdAt_greater, createdAt_lesser }
         })
-      });
+      }, 3, signal);
 
       const json = await response.json();
       

@@ -53,10 +53,16 @@ const Privacy = () => {
           <p>
             Configuration settings for your badges are stored in our Supabase database. This includes colors, labels, and fonts. These are public by nature as they are intended for embeddable SVGs.
           </p>
+          <p className="mt-4">
+            If you opt-in to the AniWrapped Community Diet, we also store anonymized, aggregated genre watch times. We do not store any personally identifiable information with this data.
+          </p>
+          <p className="mt-4">
+            For a complete, easy-to-understand breakdown of how your data is accessed and stored, please read our <a href="/data" className="text-anilist-blue hover:underline">Data Transparency</a> page.
+          </p>
         </section>
 
         <div className="pt-8 border-t border-gray-100 dark:border-gray-800 text-[10px] font-bold uppercase tracking-widest text-gray-400">
-          {t('lastUpdated')}: December 2025
+          {t('lastUpdated')}: March 2026
         </div>
       </div>
     </div>

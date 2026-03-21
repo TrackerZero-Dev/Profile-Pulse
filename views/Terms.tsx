@@ -48,7 +48,17 @@ const Terms = () => {
         <section>
           <h2 className="text-lg font-bold text-gray-800 dark:text-white mb-4 flex items-center gap-2">
             <span className="w-2 h-6 bg-purple-50 rounded-full"></span>
-            4. {t('changesToService')}
+            4. Data Collection & Transparency
+          </h2>
+          <p>
+            We are committed to being transparent about how your data is used. By using features like the AniWrapped Community Diet, you agree to the anonymous aggregation of your genre watch times. For a full, easy-to-understand breakdown of our data practices, please review our <a href="/data" className="text-anilist-blue hover:underline">Data Transparency</a> page.
+          </p>
+        </section>
+
+        <section>
+          <h2 className="text-lg font-bold text-gray-800 dark:text-white mb-4 flex items-center gap-2">
+            <span className="w-2 h-6 bg-purple-50 rounded-full"></span>
+            5. {t('changesToService')}
           </h2>
           <p>
             We reserve the right to modify or discontinue any part of the service at any time. As a free community service, we maintain this project for the benefit of all Anilist users.
@@ -56,7 +66,7 @@ const Terms = () => {
         </section>
 
         <div className="pt-8 border-t border-gray-100 dark:border-gray-800 text-[10px] font-bold uppercase tracking-widest text-gray-400">
-          {t('lastUpdated')}: December 2025
+          {t('lastUpdated')}: March 2026
         </div>
       </div>
     </div>

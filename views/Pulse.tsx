@@ -79,23 +79,31 @@ const StyleControls = ({ config, setConfig }: { config: TextStyleConfig, setConf
 );
 
 const BadgePreview = ({ config, isStatic, previewLabel, previewCount, previewLabel2, previewCount2, iconSvgs }: any) => {
-    const svg = useMemo(() => generateBadgeSvg({
-        label: previewLabel, 
-        count: previewCount, 
-        style: config.localStyle, 
-        leftColor: config.leftColor, rightColor: config.rightColor, 
-        leftTextColor: config.leftTextColor, rightTextColor: config.rightTextColor, 
-        minDigits: config.minDigits, 
-        leftStyle: config.leftStyle, rightStyle: config.rightStyle, 
-        renderLeft: config.renderLeft, renderRight: config.renderRight, 
-        isCycle: isStatic ? config.enableStaticAnim : (config.localMetric === 'cycle'),
-        secondLabel: previewLabel2, 
-        secondCount: previewCount2, 
-        animationType: config.localAnim, 
-        cycleInterval: config.cycleInterval,
-        logos: { leftStart: iconSvgs.ls, leftEnd: iconSvgs.le, rightStart: iconSvgs.rs, rightEnd: iconSvgs.re },
-        standalone: false
-    }), [config, isStatic, previewLabel, previewCount, previewLabel2, previewCount2, iconSvgs]);
+    const [svg, setSvg] = useState<string>('');
+
+    useEffect(() => {
+        let isMounted = true;
+        generateBadgeSvg({
+            label: previewLabel, 
+            count: previewCount, 
+            style: config.localStyle, 
+            leftColor: config.leftColor, rightColor: config.rightColor, 
+            leftTextColor: config.leftTextColor, rightTextColor: config.rightTextColor, 
+            minDigits: config.minDigits, 
+            leftStyle: config.leftStyle, rightStyle: config.rightStyle, 
+            renderLeft: config.renderLeft, renderRight: config.renderRight, 
+            isCycle: isStatic ? config.enableStaticAnim : (config.localMetric === 'cycle'),
+            secondLabel: previewLabel2, 
+            secondCount: previewCount2, 
+            animationType: config.localAnim, 
+            cycleInterval: config.cycleInterval,
+            logos: { leftStart: iconSvgs.ls, leftEnd: iconSvgs.le, rightStart: iconSvgs.rs, rightEnd: iconSvgs.re },
+            standalone: false
+        }).then(res => {
+            if (isMounted) setSvg(res);
+        });
+        return () => { isMounted = false; };
+    }, [config, isStatic, previewLabel, previewCount, previewLabel2, previewCount2, iconSvgs]);
 
     return <div className="scale-[0.8] origin-left" dangerouslySetInnerHTML={{ __html: svg }} />;
 };
@@ -530,9 +538,21 @@ const Pulse = () => {
 
   if (isLoadingUser) return <div className="flex items-center justify-center min-h-[60vh] animate-pulse"><div className="w-12 h-12 bg-anilist-blue rounded-full"></div></div>;
 
+  const [dynBadge, setDynBadge] = useState('');
+  const [statBadge, setStatBadge] = useState('');
+
+  useEffect(() => {
+    let isMounted = true;
+    generateBadgeSvg({ label: Math.floor(animCounter / 5) % 2 === 0 ? 'Views' : 'Visitors', count: animCounter % 10, style: 'flat', leftColor: 'SlateGray', rightColor: 'SkyBlue', leftTextColor: 'White', rightTextColor: 'White', minDigits: 0, leftStyle: { fontFamily: 'Verdana', isBold: false, isItalic: false, isUnderline: false, isStrikethrough: false }, rightStyle: { fontFamily: 'Verdana', isBold: true, isItalic: false, isUnderline: false, isStrikethrough: false }, renderLeft: true, renderRight: true, standalone: true }).then(res => {
+        if (isMounted) setDynBadge(res.replace('<?xml version="1.0" encoding="UTF-8"?>', ''));
+    });
+    generateBadgeSvg({ label: 'Hello', count: 'World', style: 'flat', leftColor: 'DeepPink', rightColor: 'Cyan', leftTextColor: 'White', rightTextColor: 'White', minDigits: 0, leftStyle: { fontFamily: 'Verdana', isBold: false, isItalic: false, isUnderline: false, isStrikethrough: false }, rightStyle: { fontFamily: 'Verdana', isBold: true, isItalic: false, isUnderline: false, isStrikethrough: false }, renderLeft: true, renderRight: true, standalone: true }).then(res => {
+        if (isMounted) setStatBadge(res.replace('<?xml version="1.0" encoding="UTF-8"?>', ''));
+    });
+    return () => { isMounted = false; };
+  }, [animCounter]);
+
   if (viewMode === 'selection') {
-      const dynBadge = generateBadgeSvg({ label: Math.floor(animCounter / 5) % 2 === 0 ? 'Views' : 'Visitors', count: animCounter % 10, style: 'flat', leftColor: 'SlateGray', rightColor: 'SkyBlue', leftTextColor: 'White', rightTextColor: 'White', minDigits: 0, leftStyle: { fontFamily: 'Verdana', isBold: false, isItalic: false, isUnderline: false, isStrikethrough: false }, rightStyle: { fontFamily: 'Verdana', isBold: true, isItalic: false, isUnderline: false, isStrikethrough: false }, renderLeft: true, renderRight: true, standalone: true }).replace('<?xml version="1.0" encoding="UTF-8"?>', '');
-      const statBadge = generateBadgeSvg({ label: 'Hello', count: 'World', style: 'flat', leftColor: 'DeepPink', rightColor: 'Cyan', leftTextColor: 'White', rightTextColor: 'White', minDigits: 0, leftStyle: { fontFamily: 'Verdana', isBold: false, isItalic: false, isUnderline: false, isStrikethrough: false }, rightStyle: { fontFamily: 'Verdana', isBold: true, isItalic: false, isUnderline: false, isStrikethrough: false }, renderLeft: true, renderRight: true, standalone: true }).replace('<?xml version="1.0" encoding="UTF-8"?>', '');
       return (
           <div className="max-w-4xl mx-auto py-16 px-6">
               <h1 className="text-4xl font-extrabold text-center mb-12 text-gray-800 dark:text-white uppercase tracking-tighter">{t('accessPulse')}</h1>
@@ -618,19 +638,27 @@ const Pulse = () => {
   const previewLabel2 = isStatic ? staticLabel2 : 'Visitors';
   const previewCount2 = isStatic ? staticMessage2 : (pulseData?.unique_count || 45);
 
-  const previewSvg = generateBadgeSvg({ 
-    label: previewLabel, 
-    count: previewCount, 
-    style: localStyle, 
-    leftColor, rightColor, leftTextColor, rightTextColor, minDigits, leftStyle, rightStyle, renderLeft, renderRight, 
-    isCycle, 
-    secondLabel: previewLabel2, 
-    secondCount: previewCount2, 
-    animationType: localAnim, 
-    cycleInterval, 
-    logos: { leftStart: iconSvgs.ls, leftEnd: iconSvgs.le, rightStart: iconSvgs.rs, rightEnd: iconSvgs.re }, 
-    standalone: false
-  });
+  const [previewSvg, setPreviewSvg] = useState('');
+
+  useEffect(() => {
+    let isMounted = true;
+    generateBadgeSvg({ 
+        label: previewLabel, 
+        count: previewCount, 
+        style: localStyle, 
+        leftColor, rightColor, leftTextColor, rightTextColor, minDigits, leftStyle, rightStyle, renderLeft, renderRight, 
+        isCycle, 
+        secondLabel: previewLabel2, 
+        secondCount: previewCount2, 
+        animationType: localAnim, 
+        cycleInterval, 
+        logos: { leftStart: iconSvgs.ls, leftEnd: iconSvgs.le, rightStart: iconSvgs.rs, rightEnd: iconSvgs.re }, 
+        standalone: false
+    }).then(res => {
+        if (isMounted) setPreviewSvg(res);
+    });
+    return () => { isMounted = false; };
+  }, [previewLabel, previewCount, localStyle, leftColor, rightColor, leftTextColor, rightTextColor, minDigits, leftStyle, rightStyle, renderLeft, renderRight, isCycle, previewLabel2, previewCount2, localAnim, cycleInterval, iconSvgs]);
 
   const url = getIntegrationUrl();
   const snippets = { markdown: `[![Badge](${url})](https://profilepulse-ani.vercel.app)`, html: `<img src="${url}" alt="Badge">`, url: url };

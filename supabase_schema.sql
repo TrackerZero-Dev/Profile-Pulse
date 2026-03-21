@@ -88,3 +88,61 @@ USING (true);
 -- CREATE POLICY "Users can update their own pulses"
 -- ON public.pulses FOR UPDATE
 -- USING (auth.uid() = owner_anilist_id::text::uuid); -- (Requires Supabase Auth integration)
+
+-- 4. Create the `community_diet` table
+CREATE TABLE IF NOT EXISTS public.community_diet (
+    year TEXT PRIMARY KEY, -- 'all' or specific year like '2023'
+    genre_data JSONB DEFAULT '{}'::jsonb,
+    total_contributors INTEGER DEFAULT 0,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now())
+);
+
+-- 5. Create an RPC function to safely increment genre data
+CREATE OR REPLACE FUNCTION contribute_to_community_diet(p_year TEXT, p_genre_data JSONB)
+RETURNS void AS $$
+DECLARE
+    v_current_data JSONB;
+    v_new_data JSONB;
+    v_key TEXT;
+    v_val NUMERIC;
+BEGIN
+    -- Try to select the existing row and lock it for update
+    SELECT genre_data INTO v_current_data FROM community_diet WHERE year = p_year FOR UPDATE;
+
+    IF NOT FOUND THEN
+        -- If it doesn't exist, insert it
+        INSERT INTO community_diet (year, genre_data, total_contributors)
+        VALUES (p_year, p_genre_data, 1);
+    ELSE
+        -- If it exists, merge the data
+        v_new_data := v_current_data;
+        
+        FOR v_key, v_val IN SELECT * FROM jsonb_each_text(p_genre_data)
+        LOOP
+            v_new_data := jsonb_set(
+                v_new_data,
+                ARRAY[v_key],
+                to_jsonb(COALESCE((v_new_data->>v_key)::NUMERIC, 0) + v_val)
+            );
+        END LOOP;
+
+        -- Update the row with the merged data
+        UPDATE community_diet
+        SET genre_data = v_new_data,
+            total_contributors = total_contributors + 1,
+            updated_at = timezone('utc'::text, now())
+        WHERE year = p_year;
+    END IF;
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER;
+
+-- Enable RLS on community_diet
+ALTER TABLE public.community_diet ENABLE ROW LEVEL SECURITY;
+
+-- Policy: Allow public read access to community_diet
+CREATE POLICY "Allow public read access to community_diet" 
+ON public.community_diet FOR SELECT 
+USING (true);
+
+-- Note: Inserts and Updates to community_diet are handled by the SECURITY DEFINER RPC function `contribute_to_community_diet`.
+-- This allows users to increment the data without having direct INSERT/UPDATE access to the table, preventing malicious overwrites.

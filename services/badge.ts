@@ -1,6 +1,6 @@
 
 // services/badge.ts
-import { FONT_DATA, FONT_DATA_BOLD } from './fontData';
+import * as opentype from 'opentype.js';
 
 export interface TextStyle {
     fontFamily: string;
@@ -60,6 +60,75 @@ const FONT_MAP: Record<string, string> = {
   'trebuchet ms': 'family=Roboto:wght@400;700', 
 };
 
+const fontCache = new Map<string, opentype.Font | null>();
+
+export const getFont = async (fontFamily: string, isBold: boolean): Promise<opentype.Font | null> => {
+    const cleanName = fontFamily.split(',')[0].replace(/['"]/g, '').trim().toLowerCase();
+    const cacheKey = `${cleanName}-${isBold}`;
+    
+    if (fontCache.has(cacheKey)) {
+        return fontCache.get(cacheKey)!;
+    }
+
+    let mapKey = cleanName;
+    if (!FONT_MAP[cleanName]) {
+        for (const key of Object.keys(FONT_MAP)) {
+            if (cleanName.includes(key)) {
+                mapKey = key;
+                break;
+            }
+        }
+    }
+
+    if (!FONT_MAP[mapKey]) {
+        mapKey = 'verdana';
+    }
+
+    try {
+        const cssUrl = `${GOOGLE_FONTS_BASE}?${FONT_MAP[mapKey]}`;
+        const cssRes = await fetch(cssUrl, {
+            headers: {
+                'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_6_8) AppleWebKit/534.59.10 (KHTML, like Gecko) Version/5.1.9 Safari/534.59.10'
+            }
+        });
+        const cssText = await cssRes.text();
+        
+        const fontFaces = cssText.split('@font-face').slice(1);
+        let targetUrl = '';
+        let fallbackUrl = '';
+        
+        for (const face of fontFaces) {
+            const weightMatch = face.match(/font-weight:\s*(\d+)/);
+            const weight = weightMatch ? parseInt(weightMatch[1]) : 400;
+            const urlMatch = face.match(/url\((https:\/\/[^)]+)\)/);
+            
+            if (urlMatch && urlMatch[1]) {
+                const url = urlMatch[1].replace(/['"]/g, '');
+                if (!fallbackUrl) fallbackUrl = url;
+                if ((isBold && weight >= 700) || (!isBold && weight === 400)) {
+                    targetUrl = url;
+                    break;
+                }
+            }
+        }
+        
+        if (!targetUrl) targetUrl = fallbackUrl;
+        
+        if (targetUrl) {
+            const fontRes = await fetch(targetUrl);
+            const buffer = await fontRes.arrayBuffer();
+            const font = opentype.parse(buffer);
+            fontCache.set(cacheKey, font);
+            return font;
+        }
+    } catch (e) {
+        console.error('Failed to load font:', e);
+    }
+    
+    fontCache.set(cacheKey, null);
+    return null;
+};
+
 const SYSTEM_FALLBACKS: Record<string, string> = {
   'bangers': "Impact, 'Comic Sans MS', sans-serif",
   'creepster': "Impact, Chiller, 'Comic Sans MS', cursive",
@@ -74,62 +143,6 @@ const SYSTEM_FALLBACKS: Record<string, string> = {
   'courier new': "'Courier New', Courier, monospace",
   'verdana': "Verdana, Geneva, sans-serif",
   'trebuchet ms': "'Trebuchet MS', Helvetica, sans-serif",
-};
-
-const calculateTextWidth = (text: string, fontFamily: string, isBold: boolean, fontSize: number): number => {
-    const rawName = fontFamily.toLowerCase();
-    let fontKey = 'verdana'; 
-
-    for (const key of Object.keys(FONT_DATA)) {
-        if (rawName.includes(key)) {
-            fontKey = key;
-            break;
-        }
-    }
-
-    let metric = FONT_DATA[fontKey];
-    let usingBoldMetric = false;
-
-    if (isBold && FONT_DATA_BOLD[fontKey]) {
-        metric = FONT_DATA_BOLD[fontKey];
-        usingBoldMetric = true;
-    }
-    
-    const scale = fontSize / metric.upm;
-    let totalFontUnits = 0;
-
-    for (let i = 0; i < text.length; i++) {
-        const char = text[i];
-        let w = metric.widths[char];
-        if (w === undefined) w = metric.widths[char.toLowerCase()];
-        if (w === undefined) w = metric.defaultWidth;
-        totalFontUnits += w;
-    }
-
-    let pixelWidth = totalFontUnits * scale;
-    if (isBold && !usingBoldMetric) pixelWidth *= 1.1;
-    return Math.round(pixelWidth);
-};
-
-const generateFontCss = (fonts: string[]) => {
-    const imports = new Set<string>();
-    fonts.forEach(f => {
-        const clean = f.split(',')[0].replace(/['"]/g, '').trim().toLowerCase();
-        let mapKey = clean;
-        if (!FONT_MAP[clean]) {
-             for (const key of Object.keys(FONT_MAP)) {
-                if (clean.includes(key)) {
-                    mapKey = key;
-                    break;
-                }
-            }
-        }
-        if (FONT_MAP[mapKey]) {
-            const url = `${GOOGLE_FONTS_BASE}?${FONT_MAP[mapKey]}&display=block`.replace(/&/g, '&amp;');
-            imports.add(url);
-        }
-    });
-    return Array.from(imports).map(url => `@import url('${url}');`).join('\n');
 };
 
 const formatIcon = (svgContent: string | undefined, x: number, y: number, color: string) => {
@@ -155,7 +168,7 @@ const formatIcon = (svgContent: string | undefined, x: number, y: number, color:
     return `<g transform="translate(${x}, ${y}) scale(${scale})" fill="${color}">${innerContent}</g>`;
 };
 
-export const generateBadgeSvg = (config: BadgeConfig): string => {
+export const generateBadgeSvg = async (config: BadgeConfig): Promise<string> => {
   const { 
     label, count, style, 
     leftColor, rightColor, 
@@ -175,6 +188,9 @@ export const generateBadgeSvg = (config: BadgeConfig): string => {
   const height = 20;
   const logoY = 3;
 
+  const leftFont = await getFont(leftStyle.fontFamily, leftStyle.isBold);
+  const rightFont = await getFont(rightStyle.fontFamily, rightStyle.isBold);
+
   const getPaddedCount = (num: number | string) => {
     const txt = num.toString();
     return minDigits > 1 ? txt.padStart(minDigits, '0') : txt;
@@ -183,14 +199,22 @@ export const generateBadgeSvg = (config: BadgeConfig): string => {
   const countText1 = getPaddedCount(count);
   const countText2 = isCycle ? getPaddedCount(secondCount || 0) : '';
 
+  const calculateTextWidth = (text: string, font: opentype.Font | null, isBold: boolean): number => {
+      if (!font) {
+          // Fallback simple calculation if font failed to load
+          return text.length * (fontSize * 0.6) + (isBold ? 2 : 0);
+      }
+      return font.getAdvanceWidth(text, fontSize);
+  };
+
   const calcStateWidths = (lbl: string, val: string) => {
-    const lTextW = calculateTextWidth(lbl, leftStyle.fontFamily, leftStyle.isBold, fontSize);
+    const lTextW = calculateTextWidth(lbl, leftFont, leftStyle.isBold);
     let lContentW = lTextW;
     if (logos?.leftStart) lContentW += (iconSize + iconPadding);
     if (logos?.leftEnd) lContentW += (iconSize + iconPadding);
     const lW = renderLeft ? lContentW + (paddingX * 2) : 0;
 
-    const rTextW = calculateTextWidth(val, rightStyle.fontFamily, rightStyle.isBold, fontSize);
+    const rTextW = calculateTextWidth(val, rightFont, rightStyle.isBold);
     let rContentW = rTextW;
     if (logos?.rightStart) rContentW += (iconSize + iconPadding);
     if (logos?.rightEnd) rContentW += (iconSize + iconPadding);
@@ -218,39 +242,64 @@ export const generateBadgeSvg = (config: BadgeConfig): string => {
   const lTxt = fmtColor(leftTextColor);
   const rTxt = fmtColor(rightTextColor);
 
-  const getTextElement = (text: string, centerX: number, styleConfig: TextStyle, color: string, className?: string) => {
+  const getTextElement = (text: string, centerX: number, styleConfig: TextStyle, color: string, font: opentype.Font | null, className?: string) => {
       const weight = styleConfig.isBold ? 'bold' : 'normal';
-      const style = styleConfig.isItalic ? 'italic' : 'normal';
+      const fontStyle = styleConfig.isItalic ? 'italic' : 'normal';
       let decoration = '';
       if (styleConfig.isUnderline && styleConfig.isStrikethrough) decoration = 'underline line-through';
       else if (styleConfig.isUnderline) decoration = 'underline';
       else if (styleConfig.isStrikethrough) decoration = 'line-through';
       
+      if (font) {
+          const width = font.getAdvanceWidth(text, fontSize);
+          const x = centerX - width / 2;
+          const y = 14;
+          const path = font.getPath(text, x, y, fontSize);
+          const pathData = path.toPathData(2);
+          const pathSvg = `<path fill="${color}" d="${pathData}" />`;
+
+          let transform = '';
+          if (styleConfig.isItalic) {
+              // Skew around the center point
+              transform = `transform="skewX(-15)" transform-origin="${centerX} 14"`;
+          }
+          
+          let decorations = '';
+          if (styleConfig.isUnderline) {
+              decorations += `<line x1="${centerX - width/2}" y1="16" x2="${centerX + width/2}" y2="16" stroke="${color}" stroke-width="1" />`;
+          }
+          if (styleConfig.isStrikethrough) {
+              decorations += `<line x1="${centerX - width/2}" y1="10" x2="${centerX + width/2}" y2="10" stroke="${color}" stroke-width="1" />`;
+          }
+
+          return `<g class="${className || ''}" ${transform}>${pathSvg}${decorations}</g>`;
+      }
+
+      // Fallback to <text> if font failed to load
       const safeFont = styleConfig.fontFamily.split(',')[0].replace(/['"]/g, '').trim();
       const fallback = SYSTEM_FALLBACKS[safeFont.toLowerCase()] || 'sans-serif';
-      
-      return `<text x="${centerX}" y="14" fill="${color}" class="${className || ''}" text-decoration="${decoration}" text-anchor="middle" font-family="'${safeFont}', ${fallback}" font-weight="${weight}" font-style="${style}" font-size="${fontSize}">${text}</text>`;
+      return `<text x="${centerX}" y="14" fill="${color}" class="${className || ''}" text-decoration="${decoration}" text-anchor="middle" font-family="'${safeFont}', ${fallback}" font-weight="${weight}" font-style="${fontStyle}" font-size="${fontSize}">${text}</text>`;
   };
 
   const renderSide = (lbl: string, val: string, s: typeof state1, className: string) => {
     let group = `<g class="${className}">`;
     if (renderLeft) {
-        let cursorX = paddingX; 
+        let cursorX = paddingX + (labelWidth - s.labelWidth) / 2; 
         if (logos?.leftStart) {
             group += formatIcon(logos.leftStart, cursorX, logoY, lTxt);
             cursorX += (iconSize + iconPadding);
         }
-        group += getTextElement(lbl, cursorX + (s.leftTextWidth / 2), leftStyle, lTxt);
+        group += getTextElement(lbl, cursorX + (s.leftTextWidth / 2), leftStyle, lTxt, leftFont);
         cursorX += s.leftTextWidth;
         if (logos?.leftEnd) group += formatIcon(logos.leftEnd, cursorX + iconPadding, logoY, lTxt);
     }
     if (renderRight) {
-        let cursorX = labelWidth + paddingX; 
+        let cursorX = labelWidth + paddingX + (countWidth - s.countWidth) / 2; 
         if (logos?.rightStart) {
             group += formatIcon(logos.rightStart, cursorX, logoY, rTxt);
             cursorX += (iconSize + iconPadding);
         }
-        group += getTextElement(val, cursorX + (s.rightTextWidth / 2), rightStyle, rTxt);
+        group += getTextElement(val, cursorX + (s.rightTextWidth / 2), rightStyle, rTxt, rightFont);
         cursorX += s.rightTextWidth;
         if (logos?.rightEnd) group += formatIcon(logos.rightEnd, cursorX + iconPadding, logoY, rTxt);
     }
@@ -339,13 +388,10 @@ export const generateBadgeSvg = (config: BadgeConfig): string => {
       }
   }
 
-  const fontCss = standalone ? generateFontCss([leftStyle.fontFamily, rightStyle.fontFamily]) : '';
-
   const svg = `
     <svg width="${totalWidth}" height="${height}" viewBox="0 0 ${totalWidth} ${height}" xmlns="http://www.w3.org/2000/svg">
       <defs>
         <style>
-          ${fontCss}
           ${cycleStyles}
           text { text-rendering: geometricPrecision; }
           g { transform-box: fill-box; }
