@@ -1,16 +1,21 @@
 // api/pulse.tsx
 import { createClient } from '@supabase/supabase-js';
-import { generateBadgeSvg } from '../services/badge';
-import { fetchIconSvg } from '../services/icons';
+import { generateBadgeSvg } from '../services/badge.js';
+import { fetchIconSvg } from '../services/icons.js';
 
 export const config = { runtime: 'edge' };
 
 const supabaseUrl = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
 const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY;
 
-const supabase = createClient(supabaseUrl!, supabaseKey!, {
-  auth: { persistSession: false }
-});
+let supabase: any;
+if (supabaseUrl && supabaseKey) {
+  supabase = createClient(supabaseUrl, supabaseKey, {
+    auth: { persistSession: false }
+  });
+} else {
+  console.error('[API /api/pulse] Missing Supabase environment variables. Please set VITE_SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY (or VITE_SUPABASE_ANON_KEY).');
+}
 
 const SAFE_COLUMNS = `
   username, view_count, unique_count, label, style, display_metric, animation_type, min_digits, cycle_interval,
@@ -30,6 +35,9 @@ async function hashIp(ip: string, salt: string): Promise<string> {
 }
 
 export default async function handler(req: Request) {
+  if (!supabase) {
+    return new Response(JSON.stringify({ error: 'Server misconfiguration: Missing database credentials' }), { status: 500, headers: { 'Content-Type': 'application/json' } });
+  }
   try {
       const url = new URL(req.url);
 

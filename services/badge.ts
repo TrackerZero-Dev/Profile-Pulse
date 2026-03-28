@@ -43,21 +43,20 @@ export interface BadgeConfig {
   };
 }
 
-const GOOGLE_FONTS_BASE = "https://fonts.googleapis.com/css2";
-const FONT_MAP: Record<string, string> = {
-  'bangers': 'family=Bangers',
-  'creepster': 'family=Creepster',
-  'dancing script': 'family=Dancing+Script:wght@400;700',
-  'lobster': 'family=Lobster',
-  'orbitron': 'family=Orbitron:wght@400;700',
-  'vt323': 'family=VT323',
-  'chewy': 'family=Chewy',
-  'cinzel': 'family=Cinzel:wght@400;700',
-  'rye': 'family=Rye',
-  'press start 2p': 'family=Press+Start+2P',
-  'courier new': 'family=Courier+Prime:wght@400;700', 
-  'verdana': 'family=Open+Sans:wght@400;700', 
-  'trebuchet ms': 'family=Roboto:wght@400;700', 
+const FONT_URL_MAP: Record<string, { regular: string, bold: string }> = {
+  'bangers': { regular: 'bangers/files/bangers-latin-400-normal.woff', bold: 'bangers/files/bangers-latin-400-normal.woff' },
+  'creepster': { regular: 'creepster/files/creepster-latin-400-normal.woff', bold: 'creepster/files/creepster-latin-400-normal.woff' },
+  'dancing script': { regular: 'dancing-script/files/dancing-script-latin-400-normal.woff', bold: 'dancing-script/files/dancing-script-latin-700-normal.woff' },
+  'lobster': { regular: 'lobster/files/lobster-latin-400-normal.woff', bold: 'lobster/files/lobster-latin-400-normal.woff' },
+  'orbitron': { regular: 'orbitron/files/orbitron-latin-400-normal.woff', bold: 'orbitron/files/orbitron-latin-700-normal.woff' },
+  'vt323': { regular: 'vt323/files/vt323-latin-400-normal.woff', bold: 'vt323/files/vt323-latin-400-normal.woff' },
+  'chewy': { regular: 'chewy/files/chewy-latin-400-normal.woff', bold: 'chewy/files/chewy-latin-400-normal.woff' },
+  'cinzel': { regular: 'cinzel/files/cinzel-latin-400-normal.woff', bold: 'cinzel/files/cinzel-latin-700-normal.woff' },
+  'rye': { regular: 'rye/files/rye-latin-400-normal.woff', bold: 'rye/files/rye-latin-400-normal.woff' },
+  'press start 2p': { regular: 'press-start-2p/files/press-start-2p-latin-400-normal.woff', bold: 'press-start-2p/files/press-start-2p-latin-400-normal.woff' },
+  'courier new': { regular: 'courier-prime/files/courier-prime-latin-400-normal.woff', bold: 'courier-prime/files/courier-prime-latin-700-normal.woff' },
+  'verdana': { regular: 'open-sans/files/open-sans-latin-400-normal.woff', bold: 'open-sans/files/open-sans-latin-700-normal.woff' },
+  'trebuchet ms': { regular: 'roboto/files/roboto-latin-400-normal.woff', bold: 'roboto/files/roboto-latin-700-normal.woff' },
 };
 
 const fontCache = new Map<string, opentype.Font | null>();
@@ -71,8 +70,8 @@ export const getFont = async (fontFamily: string, isBold: boolean): Promise<open
     }
 
     let mapKey = cleanName;
-    if (!FONT_MAP[cleanName]) {
-        for (const key of Object.keys(FONT_MAP)) {
+    if (!FONT_URL_MAP[cleanName]) {
+        for (const key of Object.keys(FONT_URL_MAP)) {
             if (cleanName.includes(key)) {
                 mapKey = key;
                 break;
@@ -80,47 +79,20 @@ export const getFont = async (fontFamily: string, isBold: boolean): Promise<open
         }
     }
 
-    if (!FONT_MAP[mapKey]) {
+    if (!FONT_URL_MAP[mapKey]) {
         mapKey = 'verdana';
     }
 
     try {
-        const cssUrl = `${GOOGLE_FONTS_BASE}?${FONT_MAP[mapKey]}`;
-        const cssRes = await fetch(cssUrl, {
-            headers: {
-                'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_6_8) AppleWebKit/534.59.10 (KHTML, like Gecko) Version/5.1.9 Safari/534.59.10'
-            }
-        });
-        const cssText = await cssRes.text();
+        const fontPath = isBold ? FONT_URL_MAP[mapKey].bold : FONT_URL_MAP[mapKey].regular;
+        const targetUrl = `https://cdn.jsdelivr.net/npm/@fontsource/${fontPath}`;
         
-        const fontFaces = cssText.split('@font-face').slice(1);
-        let targetUrl = '';
-        let fallbackUrl = '';
-        
-        for (const face of fontFaces) {
-            const weightMatch = face.match(/font-weight:\s*(\d+)/);
-            const weight = weightMatch ? parseInt(weightMatch[1]) : 400;
-            const urlMatch = face.match(/url\((https:\/\/[^)]+)\)/);
-            
-            if (urlMatch && urlMatch[1]) {
-                const url = urlMatch[1].replace(/['"]/g, '');
-                if (!fallbackUrl) fallbackUrl = url;
-                if ((isBold && weight >= 700) || (!isBold && weight === 400)) {
-                    targetUrl = url;
-                    break;
-                }
-            }
-        }
-        
-        if (!targetUrl) targetUrl = fallbackUrl;
-        
-        if (targetUrl) {
-            const fontRes = await fetch(targetUrl);
-            const buffer = await fontRes.arrayBuffer();
-            const font = opentype.parse(buffer);
-            fontCache.set(cacheKey, font);
-            return font;
-        }
+        const fontRes = await fetch(targetUrl);
+        if (!fontRes.ok) throw new Error(`HTTP ${fontRes.status} for ${targetUrl}`);
+        const buffer = await fontRes.arrayBuffer();
+        const font = opentype.parse(buffer);
+        fontCache.set(cacheKey, font);
+        return font;
     } catch (e) {
         console.error('Failed to load font:', e);
     }
