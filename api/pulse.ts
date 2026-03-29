@@ -3,8 +3,6 @@ import { createClient } from '@supabase/supabase-js';
 import { generateBadgeSvg } from '../services/badge.js';
 import { fetchIconSvg } from '../services/icons.js';
 
-export const config = { runtime: 'edge' };
-
 const supabaseUrl = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
 const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY;
 
@@ -233,7 +231,7 @@ export default async function handler(req: Request) {
           status: 200,
           headers: {
               'Content-Type': 'image/svg+xml',
-              'Cache-Control': 'public, max-age=3600',
+              'Cache-Control': 'public, s-maxage=60, stale-while-revalidate=300',
               'Content-Disposition': 'inline; filename="badge.svg"'
           }
         });
@@ -315,7 +313,7 @@ export default async function handler(req: Request) {
           status: 200,
           headers: {
               'Content-Type': 'image/svg+xml',
-              'Cache-Control': 'no-cache, no-store, must-revalidate'
+              'Cache-Control': 'public, s-maxage=60, stale-while-revalidate=300'
           }
       });
 
