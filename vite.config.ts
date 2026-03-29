@@ -13,10 +13,10 @@ const vercelRewritesPlugin = () => ({
         const pathname = urlObj.pathname.replace(/\/$/, '');
         
         if (pathname === '/api/pulse') {
-          // Dynamically import the api/pulse.tsx handler
+          // Dynamically import the api/pulse.ts handler
           // We need to use tsx or esbuild to run it, but since we are in Vite, we can use server.ssrLoadModule
           try {
-            const module = await server.ssrLoadModule('/api/pulse.tsx');
+            const module = await server.ssrLoadModule('/api/pulse.ts');
             
             // Convert Node.js req to Web Request
             const protocol = req.headers['x-forwarded-proto'] || 'http';

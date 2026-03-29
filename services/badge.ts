@@ -1,7 +1,7 @@
 
 // services/badge.ts
 import * as opentype from 'opentype.js';
-import { FONTS_BASE64 } from './fonts.js';
+import { FONTS_BASE64 } from './fonts';
 
 export interface TextStyle {
     fontFamily: string;

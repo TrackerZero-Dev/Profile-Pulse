@@ -1,7 +1,7 @@
 // api/pulse.tsx
 import { createClient } from '@supabase/supabase-js';
-import { generateBadgeSvg } from '../services/badge.js';
-import { fetchIconSvg } from '../services/icons.js';
+import { generateBadgeSvg } from '../services/badge';
+import { fetchIconSvg } from '../services/icons';
 
 const supabaseUrl = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
 const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY;
@@ -31,6 +31,10 @@ async function hashIp(ip: string, salt: string): Promise<string> {
   const hashArray = Array.from(new Uint8Array(hashBuffer));
   return hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
 }
+
+export const config = {
+  runtime: 'nodejs',
+};
 
 export default async function handler(req: Request) {
   if (!supabase) {
