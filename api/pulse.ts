@@ -1,7 +1,7 @@
-// api/pulse.tsx
+// api/pulse.ts
 import { createClient } from '@supabase/supabase-js';
-import { generateBadgeSvg } from '../services/badge';
-import { fetchIconSvg } from '../services/icons';
+import { generateBadgeSvg } from '../services/badge.js';
+import { fetchIconSvg } from '../services/icons.js';
 
 const supabaseUrl = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
 const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY;
@@ -36,17 +36,15 @@ export const config = {
   runtime: 'nodejs',
 };
 
-export default async function handler(req: Request) {
+export default async function handler(req: any, res: any) {
   if (!supabase) {
-    return new Response(JSON.stringify({ error: 'Server misconfiguration: Missing database credentials' }), { status: 500, headers: { 'Content-Type': 'application/json' } });
+    return res.status(500).json({ error: 'Server misconfiguration: Missing database credentials' });
   }
   try {
-      const url = new URL(req.url);
-
       if (req.method === 'POST') {
-          const body = await req.json();
+          const body = req.body || {};
           const { username, owner_anilist_id } = body;
-          if (!username) return new Response('Username required', { status: 400 });
+          if (!username) return res.status(400).send('Username required');
           
           const key = crypto.randomUUID();
           const { error } = await supabase.from('pulses').insert({ 
@@ -62,25 +60,24 @@ export default async function handler(req: Request) {
           
           if (error) {
               console.error(`[API /api/pulse] POST Supabase error:`, error);
-              if (error.code === '23505') return new Response(JSON.stringify({ error: 'User already has a Pulse' }), { status: 409, headers: { 'Content-Type': 'application/json' } });
-              return new Response(JSON.stringify({ error: error.message }), { status: 500, headers: { 'Content-Type': 'application/json' } });
+              if (error.code === '23505') return res.status(409).json({ error: 'User already has a Pulse' });
+              return res.status(500).json({ error: error.message });
           }
           
-          return new Response(JSON.stringify({ key }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+          return res.status(200).json({ key });
       }
 
       if (req.method === 'PATCH') {
-          const body = await req.json();
-          const accessKey = req.headers.get('x-pulse-access-key');
-          if (!accessKey) return new Response(JSON.stringify({ error: 'Unauthorized: Missing access key' }), { status: 401, headers: { 'Content-Type': 'application/json' } });
+          const body = req.body || {};
+          const accessKey = req.headers['x-pulse-access-key'];
+          if (!accessKey) return res.status(401).json({ error: 'Unauthorized: Missing access key' });
           
           const { data: pulseData, error: fetchError } = await supabase.from('pulses').select('access_key').eq('access_key', accessKey).single();
           if (fetchError || !pulseData) {
               console.error(`[API /api/pulse] PATCH Unauthorized error:`, fetchError);
-              return new Response(JSON.stringify({ error: `Unauthorized: Invalid access key. Details: ${fetchError?.message || 'Not found'}` }), { status: 401, headers: { 'Content-Type': 'application/json' } });
+              return res.status(401).json({ error: `Unauthorized: Invalid access key. Details: ${fetchError?.message || 'Not found'}` });
           }
           
-          // Sanitize body to prevent updating restricted fields like view_count, access_key, etc.
           const allowedFields = [
               'color', 'right_color', 'left_color', 'left_text_color', 'right_text_color',
               'min_digits', 'style', 'label', 'display_metric', 'animation_type', 'cycle_interval',
@@ -97,51 +94,49 @@ export default async function handler(req: Request) {
           }
           
           if (Object.keys(sanitizedBody).length === 0) {
-              return new Response(JSON.stringify({ error: 'No valid fields to update' }), { status: 400, headers: { 'Content-Type': 'application/json' } });
+              return res.status(400).json({ error: 'No valid fields to update' });
           }
 
           const { error: updateError } = await supabase.from('pulses').update(sanitizedBody).eq('access_key', accessKey);
           if (updateError) {
               console.error(`[API /api/pulse] PATCH update error:`, updateError);
-              return new Response(JSON.stringify({ error: `Database error: ${updateError.message}` }), { status: 500, headers: { 'Content-Type': 'application/json' } });
+              return res.status(500).json({ error: `Database error: ${updateError.message}` });
           }
           
-          return new Response(JSON.stringify({ success: true }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+          return res.status(200).json({ success: true });
       }
 
-      let user = url.searchParams.get('user');
-      const format = url.searchParams.get('format');
-      const accessKey = url.searchParams.get('key');
-      const ownerId = url.searchParams.get('owner_id');
+      let user = req.query.user;
+      const format = req.query.format;
+      const accessKey = req.query.key;
+      const ownerId = req.query.owner_id;
 
-      // Return JSON data if requested
       if (format === 'json') {
           if (accessKey) {
               const { data, error } = await supabase.from('pulses').select('*').eq('access_key', accessKey).single();
               if (error || !data) {
                   console.error(`[API /api/pulse] GET JSON by accessKey error:`, error);
-                  return new Response(JSON.stringify({ error: 'Not found' }), { status: 404, headers: { 'Content-Type': 'application/json' } });
+                  return res.status(404).json({ error: 'Not found' });
               }
-              return new Response(JSON.stringify(data), { status: 200, headers: { 'Content-Type': 'application/json' } });
+              return res.status(200).json(data);
           } else if (ownerId) {
               const { data, error } = await supabase.from('pulses').select('*').eq('owner_anilist_id', ownerId).single();
               if (error || !data) {
                   console.error(`[API /api/pulse] GET JSON by ownerId error:`, error);
-                  return new Response(JSON.stringify({ error: 'Not found' }), { status: 404, headers: { 'Content-Type': 'application/json' } });
+                  return res.status(404).json({ error: 'Not found' });
               }
-              return new Response(JSON.stringify(data), { status: 200, headers: { 'Content-Type': 'application/json' } });
+              return res.status(200).json(data);
           } else if (user) {
               const { data, error } = await supabase.from('pulses').select('*').eq('username', user).single();
               if (error || !data) {
                   console.error(`[API /api/pulse] GET JSON by user error:`, error);
-                  return new Response(JSON.stringify({ error: 'Not found' }), { status: 404, headers: { 'Content-Type': 'application/json' } });
+                  return res.status(404).json({ error: 'Not found' });
               }
-              // Remove access_key from response if querying by username
               const { access_key, ...safeData } = data;
-              return new Response(JSON.stringify(safeData), { status: 200, headers: { 'Content-Type': 'application/json' } });
+              return res.status(200).json(safeData);
           }
           console.warn(`[API /api/pulse] GET JSON missing parameters`);
-          return new Response(JSON.stringify({ error: 'Missing parameters' }), { status: 400, headers: { 'Content-Type': 'application/json' } });
+          return res.status(400).json({ error: 'Missing parameters' });
       }
 
       const resolveIcons = async (
@@ -159,11 +154,10 @@ export default async function handler(req: Request) {
 
       const cleanFont = (f: string) => f.split(',')[0].replace(/['"]/g, '').trim();
 
-      // STATIC PULSE LOGIC
       if (!user || user === 'undefined' || user === 'static') {
-        const p = url.searchParams;
+        const p = req.query;
         
-        if (p.entries().next().done && (!user || user === 'undefined')) {
+        if (Object.keys(p).length === 0 || (Object.keys(p).length === 1 && p.user) && (!user || user === 'undefined')) {
             const svg = await generateBadgeSvg({
                 label: 'Profile Pulse', count: 'Online', style: 'flat',
                 leftColor: '#151f2e', rightColor: '#3db4f2', leftTextColor: '#fff', rightTextColor: '#fff',
@@ -171,41 +165,42 @@ export default async function handler(req: Request) {
                 rightStyle: { fontFamily: 'Verdana', isBold: true, isItalic: false, isUnderline: false, isStrikethrough: false },
                 renderLeft: true, renderRight: true, standalone: true
             });
-            return new Response(svg, { status: 200, headers: { 'Content-Type': 'image/svg+xml' } });
+            res.setHeader('Content-Type', 'image/svg+xml');
+            return res.status(200).send(svg);
         }
 
         const parseBool = (key: string, def: boolean) => {
-            const val = p.get(key);
+            const val = p[key];
             if (val === 'true' || val === '1') return true;
             if (val === 'false' || val === '0') return false;
             return def;
         };
         const parseStr = (key: string, def: string) => {
-            const val = p.get(key);
-            return val ? decodeURIComponent(val) : def;
+            const val = p[key];
+            return val ? decodeURIComponent(val as string) : def;
         };
-        const parseColor = (raw: string | null, def: string) => {
+        const parseColor = (raw: string | null | undefined, def: string) => {
             if (!raw) return def;
             const val = decodeURIComponent(raw).trim();
             return /^[0-9a-fA-F]{3,8}$/.test(val) ? `#${val}` : val;
         };
 
-        const lTextColor = parseColor(p.get('leftTextColor'), '#ffffff');
-        const rTextColor = parseColor(p.get('rightTextColor'), '#ffffff');
+        const lTextColor = parseColor(p.leftTextColor as string, '#ffffff');
+        const rTextColor = parseColor(p.rightTextColor as string, '#ffffff');
 
         const logos = await resolveIcons(
-            p.get('lIconS'), p.get('lIconE'), p.get('rIconS'), p.get('rIconE')
+            p.lIconS as string, p.lIconE as string, p.rIconS as string, p.rIconE as string
         );
 
         const svgString = await generateBadgeSvg({
             label: parseStr('label', 'Pulse'),
             count: parseStr('message', 'Badge'),
             style: (parseStr('style', 'flat') as 'flat' | 'plastic'),
-            leftColor: parseColor(p.get('leftColor'), '#555555'),
-            rightColor: parseColor(p.get('rightColor'), '#3db4f2'),
+            leftColor: parseColor(p.leftColor as string, '#555555'),
+            rightColor: parseColor(p.rightColor as string, '#3db4f2'),
             leftTextColor: lTextColor,
             rightTextColor: rTextColor,
-            minDigits: parseInt(p.get('minDigits') || '0'),
+            minDigits: parseInt((p.minDigits as string) || '0'),
             leftStyle: {
                 fontFamily: cleanFont(parseStr('leftFont', 'Verdana')),
                 isBold: parseBool('leftBold', false),
@@ -228,28 +223,22 @@ export default async function handler(req: Request) {
             secondLabel: parseStr('label2', 'Static'),
             secondCount: parseStr('message2', 'Badge'),
             animationType: (parseStr('anim', 'typing') as any),
-            cycleInterval: parseInt(p.get('cycleInterval') || '5')
+            cycleInterval: parseInt((p.cycleInterval as string) || '5')
         });
 
-        return new Response(svgString, {
-          status: 200,
-          headers: {
-              'Content-Type': 'image/svg+xml',
-              'Cache-Control': 'public, s-maxage=60, stale-while-revalidate=300',
-              'Content-Disposition': 'inline; filename="badge.svg"'
-          }
-        });
+        res.setHeader('Content-Type', 'image/svg+xml');
+        res.setHeader('Content-Disposition', 'inline; filename="badge.svg"');
+        return res.status(200).send(svgString);
       }
 
-      // DYNAMIC PULSE LOGIC
       user = decodeURIComponent(user).replace(/\.svg$/i, '');
       const { data: pulseData, error: fetchError } = await supabase.from('pulses').select(SAFE_COLUMNS).eq('username', user).single();
 
       if (fetchError || !pulseData) {
-          return new Response('User not found', { status: 404 });
+          return res.status(404).send('User not found');
       }
 
-      const ip = req.headers.get('x-forwarded-for')?.split(',')[0] || req.headers.get('x-real-ip') || '0.0.0.0';
+      const ip = req.headers['x-forwarded-for']?.split(',')[0] || req.headers['x-real-ip'] || '0.0.0.0';
       const ipHash = await hashIp(ip, user);
       
       const { data: existingVisit } = await supabase
@@ -313,15 +302,12 @@ export default async function handler(req: Request) {
           cycleInterval: pulseData.cycle_interval || 5
       });
 
-      return new Response(svgString, {
-          status: 200,
-          headers: {
-              'Content-Type': 'image/svg+xml',
-              'Cache-Control': 'public, s-maxage=60, stale-while-revalidate=300'
-          }
-      });
+      res.setHeader('Content-Type', 'image/svg+xml');
+      res.setHeader('Content-Disposition', 'inline; filename="badge.svg"');
+      return res.status(200).send(svgString);
 
   } catch (err: any) {
-      return new Response('Error generating pulse', { status: 500 });
+      console.error('[API /api/pulse] Unhandled error:', err);
+      return res.status(500).send('Error generating pulse');
   }
 }

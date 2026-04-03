@@ -516,9 +516,19 @@ const Pulse = () => {
         p.append('label', localLabel); p.append('message', staticMessage); p.append('style', localStyle);
         p.append('leftColor', leftColor.replace('#', '')); p.append('rightColor', rightColor.replace('#', '')); p.append('leftTextColor', leftTextColor.replace('#', '')); p.append('rightTextColor', rightTextColor.replace('#', ''));
         p.append('leftFont', cleanFont(leftStyle.fontFamily)); p.append('rightFont', cleanFont(rightStyle.fontFamily));
-        if (leftStyle.isBold) p.append('leftBold', '1'); if (leftStyle.isItalic) p.append('leftItalic', '1');
-        if (rightStyle.isBold) p.append('rightBold', '1'); if (rightStyle.isItalic) p.append('rightItalic', '1');
-        if (!renderLeft) p.append('renderLeft', '0'); if (!renderRight) p.append('renderRight', '0');
+        if (minDigits > 0) p.append('minDigits', minDigits.toString());
+        if (leftStyle.isBold) p.append('leftBold', '1'); 
+        if (leftStyle.isItalic) p.append('leftItalic', '1');
+        if (leftStyle.isUnderline) p.append('leftUnderline', '1');
+        if (leftStyle.isStrikethrough) p.append('leftStrike', '1');
+        
+        if (!rightStyle.isBold) p.append('rightBold', '0'); 
+        if (rightStyle.isItalic) p.append('rightItalic', '1');
+        if (rightStyle.isUnderline) p.append('rightUnderline', '1');
+        if (rightStyle.isStrikethrough) p.append('rightStrike', '1');
+        
+        if (!renderLeft) p.append('renderLeft', '0'); 
+        if (!renderRight) p.append('renderRight', '0');
         if (iconLS) p.append('lIconS', iconLS); if (iconLE) p.append('lIconE', iconLE); if (iconRS) p.append('rIconS', iconRS); if (iconRE) p.append('rIconE', iconRE);
         if (enableStaticAnim) {
             p.append('isCycle', '1');
@@ -527,7 +537,7 @@ const Pulse = () => {
             p.append('anim', localAnim);
             p.append('cycleInterval', cycleInterval.toString());
         }
-        return `${origin}/api/pulse?${p.toString()}`;
+        return `${origin}/api/pulse?${p.toString()}&.svg`;
     }
     return `${origin}/api/pulse/${encodeURIComponent(pulseData?.user_id || '')}.svg`;
   };
