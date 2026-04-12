@@ -10,6 +10,8 @@ import ColorPicker from '../components/ColorPicker';
 import Dropdown from '../components/Dropdown';
 import { dbService } from '../services/db';
 import Template1 from '../components/Template1';
+import Template2 from '../components/Template2';
+import Template3 from '../components/Template3';
 import { get, set } from 'idb-keyval';
 import { supabase } from '../services/supabase';
 
@@ -533,7 +535,7 @@ const Wrapped = () => {
     const [communityDataSource, setCommunityDataSource] = useState<'anilist' | 'aniwrapped'>('anilist');
     
     // Layout State
-    const [mode, setMode] = useState<'standard' | 'custom' | 'template_1'>('template_1');
+    const [mode, setMode] = useState<'standard' | 'custom' | 'template_1' | 'template_2' | 'template_3'>('template_1');
     const [themeKey, setThemeKey] = useState<string>('dynamic');
     const [customTheme, setCustomTheme] = useState<ThemeConfig>(DEFAULT_THEMES.dark);
     const [dynamicThemeConfig, setDynamicThemeConfig] = useState<ThemeConfig>(DEFAULT_THEMES.dynamic);
@@ -664,7 +666,7 @@ const Wrapped = () => {
             if (previewContainerRef.current) {
                 const parentWidth = previewContainerRef.current.clientWidth;
                 const availableWidth = Math.max(300, parentWidth - 110);
-                const w = mode === 'template_1' ? 1440 : BASE_WIDTH;
+                const w = mode === 'template_1' ? 1440 : mode === 'template_2' ? 1080 : mode === 'template_3' ? 1920 : BASE_WIDTH;
                 const newScale = Math.min(1, availableWidth / w);
                 setScale(newScale);
             }
@@ -1090,36 +1092,75 @@ const Wrapped = () => {
         showToast("Generation cancelled", "info");
     };
 
+    const [isDownloading, setIsDownloading] = useState(false);
+    const [downloadProgressMsg, setDownloadProgressMsg] = useState('');
+
     const handleDownload = async () => {
         if (!cardRef.current) return;
         try {
+            setIsDownloading(true);
+            setDownloadProgressMsg('Pre-fetching assets...');
+            
+            // 1. Pre-fetch fonts
+            await document.fonts.ready;
+            
+            // 2. Pre-fetch images to ensure they are cached
+            const images = Array.from(cardRef.current.querySelectorAll('img'));
+            await Promise.all(images.map(img => {
+                if (!img.src) return Promise.resolve();
+                return new Promise((resolve) => {
+                    const tempImg = new Image();
+                    tempImg.crossOrigin = "anonymous";
+                    tempImg.onload = resolve;
+                    tempImg.onerror = resolve; // Resolve anyway to not block
+                    tempImg.src = img.src;
+                });
+            }));
+
+            setDownloadProgressMsg('Preparing layout...');
+            
             const originalTransform = cardRef.current.style.transform;
             cardRef.current.style.transform = 'none';
             
             // Wait for reflow
-            await new Promise(resolve => setTimeout(resolve, 50));
+            await new Promise(resolve => setTimeout(resolve, 100));
             
-            const scaleFactor = 2;
+            const width = mode === 'template_1' ? 1440 : mode === 'template_2' ? 1080 : mode === 'template_3' ? 1920 : 1080;
+            const height = mode === 'template_1' ? 1080 : mode === 'template_2' ? 1920 : mode === 'template_3' ? 1080 : cardRef.current.offsetHeight;
+            
+            setDownloadProgressMsg('Rendering high-quality image...');
+            const scaleFactor = 1; // Set to 1 as requested
             const node = cardRef.current;
             const param = { 
                 cacheBust: true, 
                 pixelRatio: scaleFactor, 
-                width: mode === 'template_1' ? 1440 : 1080,
-                height: mode === 'template_1' ? 1080 : node.offsetHeight,
-                style: { transform: 'none', fontVariantLigatures: 'none', textRendering: 'geometricPrecision' }
+                width,
+                height,
+                style: { transform: 'none', fontVariantLigatures: 'none', textRendering: 'geometricPrecision' },
+                skipAutoScale: true
             };
             
             const dataUrl = await toPng(node, param as any);
             
             cardRef.current.style.transform = originalTransform;
 
+            setDownloadProgressMsg('Saving...');
             const link = document.createElement('a');
             link.download = `${username}-aniwrapped-${year}-${mode}.png`;
             link.href = dataUrl;
             link.click();
+            
+            showToast("Download complete!", "success");
         } catch (e) {
             console.error(e);
-            showToast("Download failed", "error");
+            showToast(`Download failed: ${e instanceof Error ? e.message : 'Unknown error'}`, "error");
+        } finally {
+            setIsDownloading(false);
+            setDownloadProgressMsg('');
+            if (cardRef.current) {
+                // Restore transform just in case it failed midway
+                cardRef.current.style.transform = `scale(${scale})`;
+            }
         }
     };
 
@@ -1260,8 +1301,8 @@ const Wrapped = () => {
     };
 
     const currentLayoutSpec = LAYOUT_SPECS[aspectRatio];
-    const totalHeight = mode === 'template_1' ? 1080 : (currentLayoutSpec.rows * UNIT_SIZE) + (PADDING * 2);
-    const currentWidth = mode === 'template_1' ? 1440 : BASE_WIDTH;
+    const totalHeight = mode === 'template_1' ? 1080 : mode === 'template_2' ? 1920 : mode === 'template_3' ? 1080 : (currentLayoutSpec.rows * UNIT_SIZE) + (PADDING * 2);
+    const currentWidth = mode === 'template_1' ? 1440 : mode === 'template_2' ? 1080 : mode === 'template_3' ? 1920 : BASE_WIDTH;
 
     const validCustomLayout = customLayout.map(item => ({
         ...item,
@@ -1270,6 +1311,15 @@ const Wrapped = () => {
 
     return (
         <div className="min-h-[calc(100vh-73px)] w-full bg-gray-50 dark:bg-[#0b1622] flex flex-col py-8 px-4 transition-colors relative z-20">
+            {/* Download Loading Overlay */}
+            {isDownloading && (
+                <div className="fixed inset-0 z-[9999] flex flex-col items-center justify-center bg-black/80 backdrop-blur-sm">
+                    <div className="w-16 h-16 border-4 border-anilist-blue border-t-transparent rounded-full animate-spin mb-6"></div>
+                    <h2 className="text-2xl font-black text-white uppercase tracking-widest mb-2">Generating Image</h2>
+                    <p className="text-gray-300 font-medium animate-pulse">{downloadProgressMsg}</p>
+                </div>
+            )}
+
             {/* Header Area */}
             <div className={`w-full max-w-7xl mx-auto flex flex-col items-center transition-all duration-700 ${stats ? 'mb-8' : 'mb-20 mt-12 md:mt-24'}`}>
                 <div className={`text-center transition-all duration-700 ${stats ? 'mb-6 scale-90' : 'mb-12 scale-100'}`}>
@@ -1467,7 +1517,11 @@ const Wrapped = () => {
                         <div className="bg-white dark:bg-[#151f2e] p-2 rounded-2xl border border-gray-100 dark:border-gray-800 shadow-lg flex flex-wrap gap-2">
                             <button onClick={() => { setMode('standard'); setActiveCardId(null); }} className={`flex-1 py-3 rounded-xl text-xs font-black uppercase transition-all ${mode === 'standard' ? 'bg-anilist-blue text-white shadow-md' : 'text-gray-500 hover:bg-gray-50 dark:hover:bg-gray-800'}`}>Standard</button>
                             <button onClick={() => { setMode('custom'); setActiveCardId(null); }} className={`flex-1 py-3 rounded-xl text-xs font-black uppercase transition-all ${mode === 'custom' ? 'bg-anilist-blue text-white shadow-md' : 'text-gray-500 hover:bg-gray-50 dark:hover:bg-gray-800'}`}>Custom Grid</button>
-                            <button onClick={() => { setMode('template_1'); setActiveCardId(null); }} className={`w-full py-3 rounded-xl text-xs font-black uppercase transition-all ${mode === 'template_1' ? 'bg-anilist-blue text-white shadow-md' : 'text-gray-500 hover:bg-gray-50 dark:hover:bg-gray-800'}`}>Template 1</button>
+                            <div className="w-full flex gap-2">
+                                <button onClick={() => { setMode('template_1'); setActiveCardId(null); }} className={`flex-1 py-3 rounded-xl text-xs font-black uppercase transition-all ${mode === 'template_1' ? 'bg-anilist-blue text-white shadow-md' : 'text-gray-500 hover:bg-gray-50 dark:hover:bg-gray-800'}`}>Template 1</button>
+                                <button onClick={() => { setMode('template_2'); setActiveCardId(null); }} className={`flex-1 py-3 rounded-xl text-xs font-black uppercase transition-all ${mode === 'template_2' ? 'bg-anilist-blue text-white shadow-md' : 'text-gray-500 hover:bg-gray-50 dark:hover:bg-gray-800'}`}>Template 2</button>
+                                <button onClick={() => { setMode('template_3'); setActiveCardId(null); }} className={`flex-1 py-3 rounded-xl text-xs font-black uppercase transition-all ${mode === 'template_3' ? 'bg-anilist-blue text-white shadow-md' : 'text-gray-500 hover:bg-gray-50 dark:hover:bg-gray-800'}`}>Template 3</button>
+                            </div>
                         </div>
 
                         {/* Layout & Export */}
@@ -1505,14 +1559,15 @@ const Wrapped = () => {
                                 </div>
                             ) : null}
                             
-                            {mode !== 'template_1' && (
-                                <div className="flex items-center justify-between">
+                            {(!mode.startsWith('template_')) && (
+                                <div className="flex items-center justify-between mb-4">
                                     <span className="text-xs font-bold text-gray-600 dark:text-gray-300">{t('showUsername')}</span>
                                     <button onClick={() => setShowUser(!showUser)} className={`w-10 h-5 rounded-full relative transition-colors ${showUser ? 'bg-anilist-blue' : 'bg-gray-300 dark:bg-gray-700'}`}>
                                         <div className={`absolute top-1 w-3 h-3 rounded-full bg-white transition-transform ${showUser ? 'left-6' : 'left-1'}`} />
                                     </button>
                                 </div>
                             )}
+
                             <button onClick={handleDownload} className="w-full bg-green-500 text-white py-3 rounded-xl font-bold uppercase shadow-lg hover:bg-green-600 active:scale-95 transition-all text-xs flex items-center justify-center gap-2">
                                 <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
                                 {t('downloadImage')}
@@ -1766,7 +1821,6 @@ const Wrapped = () => {
                                     }}
                                 >
                                     {/* Background Pattern */}
-                                    {!bgImage && <div className="absolute inset-0 opacity-[0.03] pointer-events-none" style={{ backgroundImage: 'radial-gradient(circle at 2px 2px, currentColor 1px, transparent 0)', backgroundSize: '24px 24px' }}></div>}
                                     <div className="absolute top-0 right-0 w-[500px] h-[500px] opacity-5 blur-3xl rounded-full -translate-y-1/2 translate-x-1/3" style={{ background: `linear-gradient(to bottom right, ${activeTheme.accent}, transparent)` }}></div>
                                     
                                     {/* Inner Content Wrapper to Enforce Padding */}
@@ -1774,6 +1828,14 @@ const Wrapped = () => {
                                         {mode === 'template_1' && stats && userProfile && mediaList ? (
                                             <div className="absolute inset-[-25px] w-[1440px] h-[1080px]">
                                                 <Template1 stats={stats} user={userProfile} entries={mediaList} year={year} theme={activeTheme} />
+                                            </div>
+                                        ) : mode === 'template_2' && stats && userProfile && mediaList ? (
+                                            <div className="absolute inset-[-25px] w-[1080px] h-[1920px]">
+                                                <Template2 stats={stats} user={userProfile} entries={mediaList} year={year} theme={activeTheme} />
+                                            </div>
+                                        ) : mode === 'template_3' && stats && userProfile && mediaList ? (
+                                            <div className="absolute inset-[-25px] w-[1920px] h-[1080px]">
+                                                <Template3 stats={stats} user={userProfile} entries={mediaList} year={year} theme={activeTheme} />
                                             </div>
                                         ) : mode === 'standard' ? (
                                             /* STANDARD GRID */

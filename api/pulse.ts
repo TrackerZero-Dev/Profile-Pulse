@@ -3,6 +3,14 @@ import { createClient } from '@supabase/supabase-js';
 import { generateBadgeSvg } from '../services/badge.js';
 import { fetchIconSvg } from '../services/icons.js';
 
+// Suppress Vercel's internal url.parse deprecation warning
+const originalEmitWarning = process.emitWarning;
+process.emitWarning = function(warning: any, ...args: any[]) {
+  if (typeof warning === 'string' && warning.includes('url.parse')) return;
+  if (warning && warning.name === 'DeprecationWarning' && warning.message?.includes('url.parse')) return;
+  return originalEmitWarning.call(process, warning, ...args);
+};
+
 const supabaseUrl = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
 const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY;
 
@@ -166,6 +174,7 @@ export default async function handler(req: any, res: any) {
                 renderLeft: true, renderRight: true, standalone: true
             });
             res.setHeader('Content-Type', 'image/svg+xml');
+            res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
             return res.status(200).send(svg);
         }
 
@@ -228,6 +237,7 @@ export default async function handler(req: any, res: any) {
 
         res.setHeader('Content-Type', 'image/svg+xml');
         res.setHeader('Content-Disposition', 'inline; filename="badge.svg"');
+        res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
         return res.status(200).send(svgString);
       }
 
@@ -304,6 +314,7 @@ export default async function handler(req: any, res: any) {
 
       res.setHeader('Content-Type', 'image/svg+xml');
       res.setHeader('Content-Disposition', 'inline; filename="badge.svg"');
+      res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
       return res.status(200).send(svgString);
 
   } catch (err: any) {

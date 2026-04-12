@@ -537,7 +537,7 @@ const Pulse = () => {
             p.append('anim', localAnim);
             p.append('cycleInterval', cycleInterval.toString());
         }
-        return `${origin}/api/pulse?${p.toString()}&.svg`;
+        return `${origin}/api/pulse.svg?${p.toString()}`;
     }
     return `${origin}/api/pulse/${encodeURIComponent(pulseData?.user_id || '')}.svg`;
   };

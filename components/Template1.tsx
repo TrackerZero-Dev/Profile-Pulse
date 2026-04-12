@@ -79,21 +79,33 @@ const Template2025: React.FC<Template2025Props> = ({ stats, user, entries, year,
         return `${x},${y}`;
     }).join(' ');
 
-    // Fun Facts (Removed)
+    const hexToRgb = (hex: string) => {
+        const result = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex);
+        return result ? `${parseInt(result[1], 16)}, ${parseInt(result[2], 16)}, ${parseInt(result[3], 16)}` : '11, 18, 30';
+    };
+    const bgRgb = hexToRgb(theme?.bg || '#0b121e');
 
     return (
         <div className="relative w-full h-full overflow-hidden font-sans" style={{ backgroundColor: theme?.bg || '#0b121e', color: theme?.text || 'white', backgroundImage: `radial-gradient(circle at 50% 0%, ${theme?.cardBg || '#1a2b4c'} 0%, ${theme?.bg || '#0b121e'} 70%)` }}>
-            {/* Background Pattern */}
-            <div className="absolute inset-0 opacity-10 pointer-events-none" style={{ backgroundImage: 'radial-gradient(circle at 2px 2px, rgba(255,255,255,0.15) 1px, transparent 0)', backgroundSize: '24px 24px' }}></div>
             
             {/* Banner */}
             {user.bannerImage && (
                 <>
-                    <div className="absolute top-0 left-0 right-0 h-48 z-0">
+                    <div className="absolute top-0 left-0 right-0 h-[165px] z-0 pointer-events-none overflow-hidden">
                         <img src={user.bannerImage} className="w-full h-full object-cover opacity-40" crossOrigin="anonymous" />
-                        <div className="absolute inset-0 bg-gradient-to-b from-transparent to-current" style={{ color: theme?.bg || '#0b121e' }}></div>
                     </div>
-                    <div className="absolute top-48 left-0 right-0 h-32 -translate-y-1/2 backdrop-blur-md z-0 pointer-events-none" style={{ WebkitMaskImage: 'linear-gradient(to bottom, transparent 0%, black 50%, transparent 100%)', maskImage: 'linear-gradient(to bottom, transparent 0%, black 50%, transparent 100%)' }}></div>
+                    {/* Bottom Edge Blend */}
+                    <div className="absolute left-0 right-0 h-[80px] z-10 pointer-events-none" style={{ 
+                        top: '125px', 
+                        backgroundImage: `
+                            radial-gradient(100% 50% at 100% 50%, rgba(${bgRgb}, 0.9) 0%, rgba(${bgRgb}, 0) 100%),
+                            linear-gradient(to bottom, rgba(${bgRgb}, 0) 0%, rgba(${bgRgb}, 0.9) 50%, rgba(${bgRgb}, 0) 100%),
+                            radial-gradient(100% 50% at 0% 50%, rgba(${bgRgb}, 0.9) 0%, rgba(${bgRgb}, 0) 100%)
+                        `,
+                        backgroundPosition: 'left center, center center, right center',
+                        backgroundSize: '10% 100%, 80% 100%, 10% 100%',
+                        backgroundRepeat: 'no-repeat'
+                    }}></div>
                 </>
             )}
 
@@ -303,14 +315,14 @@ const Template2025: React.FC<Template2025Props> = ({ stats, user, entries, year,
                         </div>
 
                         {/* First Last */}
-                        <div className="flex flex-col gap-2">
-                            <h3 className="text-xs font-bold" style={{ color: theme?.text || 'white' }}>First & Last</h3>
-                            <div className="flex gap-2 flex-1">
-                                <div className="flex-1 backdrop-blur-sm rounded-xl border overflow-hidden relative" style={{ backgroundColor: theme?.cardBg || '#152238', borderColor: `${theme?.text || 'white'}10` }}>
+                        <div className="flex flex-col gap-2 min-h-0">
+                            <h3 className="text-xs font-bold shrink-0" style={{ color: theme?.text || 'white' }}>First & Last</h3>
+                            <div className="flex gap-2 flex-1 min-h-0">
+                                <div className="flex-1 backdrop-blur-sm rounded-xl border overflow-hidden relative min-h-0" style={{ backgroundColor: theme?.cardBg || '#152238', borderColor: `${theme?.text || 'white'}10` }}>
                                     <span className="absolute top-1 left-0 w-full text-center text-[10px] font-bold z-10 bg-black/50 py-0.5" style={{ color: 'white' }}>First</span>
                                     {firstWatched && <img src={firstWatched.media.coverImage.large} className="w-full h-full object-cover" crossOrigin="anonymous" />}
                                 </div>
-                                <div className="flex-1 backdrop-blur-sm rounded-xl border overflow-hidden relative" style={{ backgroundColor: theme?.cardBg || '#152238', borderColor: `${theme?.text || 'white'}10` }}>
+                                <div className="flex-1 backdrop-blur-sm rounded-xl border overflow-hidden relative min-h-0" style={{ backgroundColor: theme?.cardBg || '#152238', borderColor: `${theme?.text || 'white'}10` }}>
                                     <span className="absolute top-1 left-0 w-full text-center text-[10px] font-bold z-10 bg-black/50 py-0.5" style={{ color: 'white' }}>Last</span>
                                     {lastWatched && <img src={lastWatched.media.coverImage.large} className="w-full h-full object-cover" crossOrigin="anonymous" />}
                                 </div>
