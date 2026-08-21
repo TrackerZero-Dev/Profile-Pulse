@@ -60,17 +60,17 @@ const Template3: React.FC<Template3Props> = ({ stats, user, entries, year, theme
                     {/* Top Row: Quick Stats */}
                     <div className="flex gap-8 shrink-0">
                         <div className="flex-1 rounded-3xl p-8 flex flex-col justify-center border border-white/5 shadow-2xl relative overflow-hidden group" style={{ backgroundColor: cardBg }}>
-                            <div className="absolute -right-4 -bottom-4 opacity-5 text-9xl font-black transition-transform duration-500 group-hover:scale-110 group-hover:-translate-y-2 group-hover:-translate-x-2">{stats.totalAnime}</div>
+                            <div className="absolute -right-4 -bottom-4 opacity-5 text-9xl font-black transition-transform duration-500">{stats.totalAnime}</div>
                             <div className="text-sm font-bold uppercase tracking-widest opacity-60 mb-2">Anime Completed</div>
                             <div className="text-6xl font-black" style={{ color: accent }}>{stats.totalAnime}</div>
                         </div>
                         <div className="flex-1 rounded-3xl p-8 flex flex-col justify-center border border-white/5 shadow-2xl relative overflow-hidden group" style={{ backgroundColor: cardBg }}>
-                            <div className="absolute -right-4 -bottom-4 opacity-5 text-9xl font-black transition-transform duration-500 group-hover:scale-110 group-hover:-translate-y-2 group-hover:-translate-x-2">{stats.totalEpisodes}</div>
+                            <div className="absolute -right-4 -bottom-4 opacity-5 text-9xl font-black transition-transform duration-500">{stats.totalEpisodes}</div>
                             <div className="text-sm font-bold uppercase tracking-widest opacity-60 mb-2">Episodes Watched</div>
                             <div className="text-6xl font-black" style={{ color: accent }}>{stats.totalEpisodes}</div>
                         </div>
                         <div className="flex-1 rounded-3xl p-8 flex flex-col justify-center border border-white/5 shadow-2xl relative overflow-hidden group" style={{ backgroundColor: cardBg }}>
-                            <div className="absolute -right-4 -bottom-4 opacity-5 text-9xl font-black transition-transform duration-500 group-hover:scale-110 group-hover:-translate-y-2 group-hover:-translate-x-2">{stats.avgScore > 0 ? stats.avgScore.toFixed(1) : 'N/A'}</div>
+                            <div className="absolute -right-4 -bottom-4 opacity-5 text-9xl font-black transition-transform duration-500">{stats.avgScore > 0 ? stats.avgScore.toFixed(1) : 'N/A'}</div>
                             <div className="text-sm font-bold uppercase tracking-widest opacity-60 mb-2">Mean Score</div>
                             <div className="text-6xl font-black" style={{ color: accent }}>{stats.avgScore > 0 ? stats.avgScore.toFixed(1) : 'N/A'}</div>
                         </div>
@@ -83,7 +83,7 @@ const Template3: React.FC<Template3Props> = ({ stats, user, entries, year, theme
                         <div className="flex-1 flex gap-6 min-h-0 relative z-10">
                             {topAnime.slice(0, 4).map((anime, i) => (
                                 <div key={anime.media.id} className="flex-1 relative rounded-2xl overflow-hidden group shadow-lg min-h-0 border border-white/10">
-                                    <img src={anime.media.coverImage.large} className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-110" crossOrigin="anonymous" />
+                                    <img src={anime.media.coverImage.large} className="w-full h-full object-cover transition-transform duration-700" crossOrigin="anonymous" />
                                     <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/40 to-transparent"></div>
                                     <div className="absolute bottom-0 left-0 right-0 p-6 flex flex-col justify-end">
                                         <div className="text-6xl font-black opacity-30 absolute bottom-2 right-4 leading-none" style={{ color: accent }}>{i + 1}</div>

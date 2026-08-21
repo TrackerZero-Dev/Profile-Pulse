@@ -95,7 +95,7 @@ const Template2025: React.FC<Template2025Props> = ({ stats, user, entries, year,
                         <img src={user.bannerImage} className="w-full h-full object-cover opacity-40" crossOrigin="anonymous" />
                     </div>
                     {/* Bottom Edge Blend */}
-                    <div className="absolute left-0 right-0 h-[80px] z-10 pointer-events-none" style={{ 
+                    <div className="absolute left-0 right-0 h-[80px] z-[5] pointer-events-none" style={{ 
                         top: '125px', 
                         backgroundImage: `
                             radial-gradient(100% 50% at 100% 50%, rgba(${bgRgb}, 0.9) 0%, rgba(${bgRgb}, 0) 100%),
@@ -128,7 +128,7 @@ const Template2025: React.FC<Template2025Props> = ({ stats, user, entries, year,
             </div>
 
             {/* Main Content Grid */}
-            <div className="absolute top-52 left-12 right-12 bottom-12 grid grid-cols-12 gap-6">
+            <div className="absolute top-52 left-12 right-12 bottom-12 grid grid-cols-12 gap-6 z-10">
                 
                 {/* Left Column (Stats) */}
                 <div className="col-span-3 flex flex-col gap-3 h-full pr-2">

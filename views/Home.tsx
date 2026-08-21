@@ -415,7 +415,7 @@ const Home = () => {
                     desc={t('markdownDesc')} 
                     icon="✍️" 
                     link="/markdown" 
-                    status="POPULAR" 
+                    status="WIP" 
                   />
                   <ToolkitSummaryItem 
                     title={t('generateWrapped')} 
@@ -449,7 +449,7 @@ const Home = () => {
                       desc="A 1:1 rendering editor to craft the perfect 'About Me' bio with layout widgets." 
                       icon="✍️" 
                       link="/markdown" 
-                      status="FREE" 
+                      status="WIP" 
                     />
                     <ToolkitSummaryItem 
                       title="AniWrapped" 

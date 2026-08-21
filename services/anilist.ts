@@ -14,9 +14,14 @@ const fetchWithRetry = async (url: string, options: RequestInit, retries = 3, si
       await new Promise(resolve => setTimeout(resolve, waitTime));
       continue; // Retry the request
     }
+    if (response.status >= 500) {
+      console.warn(`Server error (${response.status}). Retrying...`);
+      await new Promise(resolve => setTimeout(resolve, 2000));
+      continue;
+    }
     return response;
   }
-  throw new Error('Max retries reached for rate limit.');
+  throw new Error('Max retries reached.');
 };
 
 export interface AnilistUser {
@@ -554,7 +559,18 @@ export const fetchUserActivities = async (userId: number, year: number | 'all', 
         })
       }, 3, signal);
 
-      const json = await response.json();
+      if (!response.ok) {
+        console.error(`AniList API returned ${response.status} ${response.statusText}`);
+        break;
+      }
+
+      let json;
+      try {
+        json = await response.json();
+      } catch (e) {
+        console.error('Failed to parse AniList response:', e);
+        break;
+      }
       
       if (json.errors) {
         console.error('AniList API Error fetching activities:', json.errors);

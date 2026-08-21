@@ -94,7 +94,7 @@ const Template2: React.FC<Template2Props> = ({ stats, user, entries, year, theme
                     <div className="flex-1 flex gap-6">
                         {topAnime.slice(0, 4).map((anime, i) => (
                             <div key={anime.media.id} className="flex-1 relative rounded-3xl overflow-hidden group shadow-lg">
-                                <img src={anime.media.coverImage.large} className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-110" crossOrigin="anonymous" />
+                                <img src={anime.media.coverImage.large} className="w-full h-full object-cover transition-transform duration-500" crossOrigin="anonymous" />
                                 <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/30 to-transparent"></div>
                                 <div className="absolute bottom-0 left-0 right-0 p-6 flex flex-col justify-end">
                                     <div className="text-7xl font-black opacity-30 absolute bottom-2 right-4 leading-none" style={{ color: accent }}>{i + 1}</div>

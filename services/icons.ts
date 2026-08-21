@@ -38,7 +38,7 @@ export const fetchIconList = async (): Promise<SimpleIcon[]> => {
         if (!res.ok) throw new Error('Failed to fetch icon metadata');
         
         const rawData = await res.json();
-        const iconsArray = rawData.icons || [];
+        const iconsArray = Array.isArray(rawData) ? rawData : (rawData.icons || []);
         
         iconListCache = iconsArray.map((i: any) => ({
             title: i.title,

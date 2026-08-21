@@ -78,32 +78,47 @@ const StyleControls = ({ config, setConfig }: { config: TextStyleConfig, setConf
     </div>
 );
 
-const BadgePreview = ({ config, isStatic, previewLabel, previewCount, previewLabel2, previewCount2, iconSvgs }: any) => {
+const BadgePreview = ({ config, isStatic, previewLabel, previewCount, previewLabel2, previewCount2 }: any) => {
     const [svg, setSvg] = useState<string>('');
 
     useEffect(() => {
         let isMounted = true;
-        generateBadgeSvg({
-            label: previewLabel, 
-            count: previewCount, 
-            style: config.localStyle, 
-            leftColor: config.leftColor, rightColor: config.rightColor, 
-            leftTextColor: config.leftTextColor, rightTextColor: config.rightTextColor, 
-            minDigits: config.minDigits, 
-            leftStyle: config.leftStyle, rightStyle: config.rightStyle, 
-            renderLeft: config.renderLeft, renderRight: config.renderRight, 
-            isCycle: isStatic ? config.enableStaticAnim : (config.localMetric === 'cycle'),
-            secondLabel: previewLabel2, 
-            secondCount: previewCount2, 
-            animationType: config.localAnim, 
-            cycleInterval: config.cycleInterval,
-            logos: { leftStart: iconSvgs.ls, leftEnd: iconSvgs.le, rightStart: iconSvgs.rs, rightEnd: iconSvgs.re },
-            standalone: false
-        }).then(res => {
-            if (isMounted) setSvg(res);
-        });
+        
+        const loadPreview = async () => {
+            const [ls, le, rs, re] = await Promise.all([
+                config.iconLS ? fetchIconSvg(resolveSlug(config.iconLS)) : Promise.resolve(null),
+                config.iconLE ? fetchIconSvg(resolveSlug(config.iconLE)) : Promise.resolve(null),
+                config.iconRS ? fetchIconSvg(resolveSlug(config.iconRS)) : Promise.resolve(null),
+                config.iconRE ? fetchIconSvg(resolveSlug(config.iconRE)) : Promise.resolve(null),
+            ]);
+            
+            if (!isMounted) return;
+            
+            generateBadgeSvg({
+                label: previewLabel, 
+                count: previewCount, 
+                style: config.localStyle, 
+                leftColor: config.leftColor, rightColor: config.rightColor, 
+                leftTextColor: config.leftTextColor, rightTextColor: config.rightTextColor, 
+                minDigits: config.minDigits, 
+                leftStyle: config.leftStyle, rightStyle: config.rightStyle, 
+                renderLeft: config.renderLeft, renderRight: config.renderRight, 
+                isCycle: isStatic ? config.enableStaticAnim : (config.localMetric === 'cycle'),
+                secondLabel: previewLabel2, 
+                secondCount: previewCount2, 
+                animationType: config.localAnim, 
+                cycleInterval: config.cycleInterval,
+                logos: { leftStart: ls || undefined, leftEnd: le || undefined, rightStart: rs || undefined, rightEnd: re || undefined },
+                standalone: false
+            }).then(res => {
+                if (isMounted) setSvg(res);
+            });
+        };
+        
+        loadPreview();
+
         return () => { isMounted = false; };
-    }, [config, isStatic, previewLabel, previewCount, previewLabel2, previewCount2, iconSvgs]);
+    }, [config, isStatic, previewLabel, previewCount, previewLabel2, previewCount2]);
 
     return <div className="scale-[0.8] origin-left" dangerouslySetInnerHTML={{ __html: svg }} />;
 };
@@ -203,7 +218,7 @@ const Pulse = () => {
           handleSaveBadge(true);
       }, 1000);
       return () => clearTimeout(timer);
-  }, [localStyle, localLabel, leftColor, rightColor, leftTextColor, rightTextColor, renderLeft, renderRight, minDigits, leftStyle, rightStyle, localAnim, cycleInterval, localMetric, staticMessage, enableStaticAnim, staticLabel2, staticMessage2, iconLS, iconLE, iconRS, iconRE]);
+  }, [viewMode, localStyle, localLabel, leftColor, rightColor, leftTextColor, rightTextColor, renderLeft, renderRight, minDigits, leftStyle, rightStyle, localAnim, cycleInterval, localMetric, staticMessage, enableStaticAnim, staticLabel2, staticMessage2, iconLS, iconLE, iconRS, iconRE]);
 
   const loadBadgeConfig = (saved: SavedBadge) => {
       const c = saved.config;
@@ -951,7 +966,7 @@ const Pulse = () => {
                                                     <p className="text-[10px] font-black text-gray-500 uppercase">{t('autoSave')}</p>
                                                     <p className="text-[9px] text-gray-400">{(new Date(recentStatic.updatedAt)).toLocaleTimeString()}</p>
                                                 </div>
-                                                <BadgePreview config={recentStatic.config} isStatic={true} previewLabel={recentStatic.config.localLabel} previewCount={recentStatic.config.staticMessage} previewLabel2={recentStatic.config.staticLabel2} previewCount2={recentStatic.config.staticMessage2} iconSvgs={{ls: recentStatic.config.iconLS, le: recentStatic.config.iconLE, rs: recentStatic.config.iconRS, re: recentStatic.config.iconRE}} />
+                                                <BadgePreview config={recentStatic.config} isStatic={true} previewLabel={recentStatic.config.localLabel} previewCount={recentStatic.config.staticMessage} previewLabel2={recentStatic.config.staticLabel2} previewCount2={recentStatic.config.staticMessage2} />
                                             </div>
                                         </div>
                                     )}
@@ -966,7 +981,7 @@ const Pulse = () => {
                                                         <p className="text-xs font-bold text-gray-700 dark:text-gray-200 truncate pr-8">{(new Date(draft.updatedAt)).toLocaleString()}</p>
                                                         <button onClick={(e) => deleteBadgeDraft(draft.id, e)} className="absolute top-2 right-2 p-1.5 text-gray-300 hover:text-red-500 opacity-0 group-hover:opacity-100 transition-opacity"><TrashIcon size={12}/></button>
                                                     </div>
-                                                    <BadgePreview config={draft.config} isStatic={true} previewLabel={draft.config.localLabel} previewCount={draft.config.staticMessage} previewLabel2={draft.config.staticLabel2} previewCount2={draft.config.staticMessage2} iconSvgs={{ls: draft.config.iconLS, le: draft.config.iconLE, rs: draft.config.iconRS, re: draft.config.iconRE}} />
+                                                    <BadgePreview config={draft.config} isStatic={true} previewLabel={draft.config.localLabel} previewCount={draft.config.staticMessage} previewLabel2={draft.config.staticLabel2} previewCount2={draft.config.staticMessage2} />
                                                 </div>
                                             ))}
                                         </div>
@@ -996,7 +1011,7 @@ const Pulse = () => {
                                                     <p className="text-[10px] font-black text-gray-500 uppercase">{t('autoSave')}</p>
                                                     <p className="text-[9px] text-gray-400">{(new Date(recentDynamic.updatedAt)).toLocaleTimeString()}</p>
                                                 </div>
-                                                <BadgePreview config={recentDynamic.config} isStatic={false} previewLabel="Views" previewCount="123" previewLabel2="Visitors" previewCount2="45" iconSvgs={{ls: recentDynamic.config.iconLS, le: recentDynamic.config.iconLE, rs: recentDynamic.config.iconRS, re: recentDynamic.config.iconRE}} />
+                                                <BadgePreview config={recentDynamic.config} isStatic={false} previewLabel="Views" previewCount="123" previewLabel2="Visitors" previewCount2="45" />
                                             </div>
                                         </div>
                                     )}
@@ -1011,7 +1026,7 @@ const Pulse = () => {
                                                         <p className="text-xs font-bold text-gray-700 dark:text-gray-200 truncate pr-8">{(new Date(draft.updatedAt)).toLocaleString()}</p>
                                                         <button onClick={(e) => deleteBadgeDraft(draft.id, e)} className="absolute top-2 right-2 p-1.5 text-gray-300 hover:text-red-500 opacity-0 group-hover:opacity-100 transition-opacity"><TrashIcon size={12}/></button>
                                                     </div>
-                                                    <BadgePreview config={draft.config} isStatic={false} previewLabel="Views" previewCount="123" previewLabel2="Visitors" previewCount2="45" iconSvgs={{ls: draft.config.iconLS, le: draft.config.iconLE, rs: draft.config.iconRS, re: draft.config.iconRE}} />
+                                                    <BadgePreview config={draft.config} isStatic={false} previewLabel="Views" previewCount="123" previewLabel2="Visitors" previewCount2="45" />
                                                 </div>
                                             ))}
                                         </div>

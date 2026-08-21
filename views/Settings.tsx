@@ -66,8 +66,7 @@ const Settings = () => {
 
   const stats = [
       { label: 'Theme', value: theme === 'dark' ? t('darkMode') : 'Light Mode' },
-      { label: 'Scale', value: `${zoom}%` },
-      { label: 'Version', value: 'v1.2.6' }
+      { label: 'Scale', value: `${zoom}%` }
   ];
 
   return (
@@ -124,7 +123,7 @@ const Settings = () => {
                 </div>
             </div>
             
-            <div className="p-8 bg-gray-50 dark:bg-anilist-dark/30 grid grid-cols-3 gap-4">
+            <div className="p-8 bg-gray-50 dark:bg-anilist-dark/30 grid grid-cols-2 gap-4">
                 {stats.map(s => (
                     <div key={s.label} className="text-center">
                         <p className="text-[9px] font-black uppercase text-gray-400 mb-1">{s.label}</p>

@@ -31,7 +31,7 @@ const parseMarkdown = (text: string) => {
     // Strictly integer width for pixels, or integer percentage
     html = html.replace(/img(\d+%?)\((.*?)\)/g, (match, width, url) => {
         const w = width.includes('%') ? width : width + 'px';
-        return `<img src="${url}" style="width: ${w}; max-width: 100%; border-radius: 4px; display: inline-block; vertical-align: middle; margin: 2px;" />`;
+        return `<img src="${url}" style="width: calc(${w} - 12px); max-width: 100%; border-radius: 4px; display: inline-block; vertical-align: middle; margin: 4px;" />`;
     });
 
     // Standard Image: img(url) or ![alt](url)
@@ -115,7 +115,6 @@ const lintMarkdown = (text: string): LintError[] => {
 const MarkdownStudio = () => {
     const { t, showToast } = useApp();
     const [markdown, setMarkdown] = useState(() => localStorage.getItem('markdown_studio_draft') || '');
-    const [activeTab, setActiveTab] = useState<'editor' | 'preview'>('editor');
     
     // Modal States
     const [modalType, setModalType] = useState<'grid' | 'image' | 'youtube' | 'webm' | null>(null);
@@ -179,10 +178,7 @@ const MarkdownStudio = () => {
             for(let i=0; i<missing; i++) lines.push(placeholderUrl);
         }
         
-        const rawWidth = (100 / gridCols) - 1;
-        const widthVal = Math.floor(rawWidth * 100) / 100; // Keep decimal for calc but regex needs to allow it? User said remove decimal support for image.
-        // If user wants no decimals, we floor it.
-        const widthInt = Math.floor(rawWidth);
+        const widthInt = Math.floor(100 / gridCols);
         const widthStr = `${widthInt}%`;
         
         const gridMarkdown = lines.map(url => `img${widthStr}(${url.trim()})`).join(' ');
@@ -246,7 +242,13 @@ const MarkdownStudio = () => {
     const Separator = () => <div className="w-px h-6 bg-gray-200 dark:bg-gray-700 mx-1"></div>;
 
     return (
-        <div className="flex flex-col flex-1 h-full min-h-[calc(100vh-73px)] relative">
+        <div className="flex flex-col flex-1 min-h-0 relative">
+            {/* Work in Progress Banner */}
+            <div className="bg-yellow-50 dark:bg-yellow-900/20 text-yellow-800 dark:text-yellow-400 text-xs font-medium py-2 px-4 text-center border-b border-yellow-100 dark:border-yellow-900/30 flex justify-center items-center gap-2 shadow-sm">
+                <span>🚧</span>
+                <span>Work in Progress: Markdown Studio is actively being developed and some rendering might not be perfectly 1:1 yet.</span>
+            </div>
+
             {/* ANILIST STYLE TOOLBAR */}
             <div className="bg-white dark:bg-anilist-gray border-b border-gray-100 dark:border-anilist-highlight p-2 sticky top-[73px] z-30 shadow-sm transition-colors">
                 <div className="max-w-6xl mx-auto flex flex-col md:flex-row items-start md:items-center justify-between gap-3">
@@ -289,9 +291,9 @@ const MarkdownStudio = () => {
                 </div>
             </div>
 
-            <div className="flex-1 max-w-6xl w-full mx-auto p-4 md:p-6 flex flex-col md:flex-row gap-6 overflow-hidden">
+            <div className="flex-1 w-full p-4 md:p-6 flex flex-col md:flex-row gap-6 overflow-y-auto md:overflow-hidden">
                 {/* Editor Side */}
-                <div className={`flex-1 flex flex-col h-full ${activeTab === 'preview' ? 'hidden md:flex' : 'flex'}`}>
+                <div className="w-full md:w-1/2 flex flex-col min-h-[60vh] md:min-h-0 md:h-full">
                     <div className="flex items-center justify-between mb-2 px-1">
                         <span className="text-[10px] font-black uppercase text-gray-400 tracking-widest">{t('editor')}</span>
                         <div className="flex gap-2">
@@ -299,16 +301,16 @@ const MarkdownStudio = () => {
                             <span className="text-[9px] font-bold text-anilist-blue bg-blue-50 dark:bg-blue-900/20 px-2 py-0.5 rounded">{markdown.length} {t('chars')}</span>
                         </div>
                     </div>
-                    <div className="flex-1 relative flex flex-col">
+                    <div className="flex-1 relative flex flex-col min-h-0">
                         <textarea 
                             ref={textAreaRef}
                             value={markdown} 
                             onChange={(e) => setMarkdown(e.target.value)} 
                             placeholder={t('writeBio')} 
-                            className="flex-1 w-full bg-white dark:bg-anilist-gray border border-gray-200 dark:border-anilist-highlight rounded-t-2xl p-6 font-mono text-sm text-gray-800 dark:text-gray-200 outline-none focus:border-anilist-blue shadow-sm resize-none transition-all leading-relaxed"
+                            className="flex-1 w-full h-full bg-white dark:bg-anilist-gray border border-gray-200 dark:border-anilist-highlight rounded-t-2xl p-6 font-mono text-sm text-gray-800 dark:text-gray-200 outline-none focus:border-anilist-blue shadow-sm resize-none transition-all leading-relaxed"
                         />
                         {/* LINTER STATUS BAR */}
-                        <div className="bg-gray-50 dark:bg-black/20 border-x border-b border-gray-200 dark:border-anilist-highlight rounded-b-2xl p-2 max-h-32 overflow-y-auto">
+                        <div className="bg-gray-50 dark:bg-black/20 border-x border-b border-gray-200 dark:border-anilist-highlight rounded-b-2xl p-2 max-h-32 overflow-y-auto shrink-0">
                             {lintErrors.length === 0 ? (
                                 <div className="text-[10px] text-green-500 font-bold px-2 flex items-center gap-2">
                                     <span>✓</span> All checks passed
@@ -328,20 +330,16 @@ const MarkdownStudio = () => {
                 </div>
 
                 {/* Preview Side */}
-                <div className={`flex-1 flex flex-col h-full ${activeTab === 'editor' ? 'hidden md:flex' : 'flex'}`}>
+                <div className="w-full md:w-1/2 flex flex-col min-h-[60vh] md:min-h-0 md:h-full">
                     <div className="flex items-center justify-between mb-2 px-1">
                         <span className="text-[10px] font-black uppercase text-gray-400 tracking-widest">{t('preview')}</span>
-                        <div className="flex bg-gray-100 dark:bg-anilist-dark rounded-lg p-0.5 shadow-inner">
-                            <button onClick={() => setActiveTab('editor')} className={`md:hidden px-3 py-1 rounded text-[9px] font-black uppercase ${activeTab === 'editor' ? 'bg-white dark:bg-gray-700 text-anilist-blue' : 'text-gray-400'}`}>{t('editor')}</button>
-                            <button onClick={() => setActiveTab('preview')} className={`px-3 py-1 rounded text-[9px] font-black uppercase ${activeTab === 'preview' ? 'bg-white dark:bg-gray-700 text-anilist-blue' : 'text-gray-400'}`}>{t('preview')}</button>
-                        </div>
                     </div>
                     
                     {/* Mimic Anilist Container Styling */}
                     <div className="flex-1 bg-[#0b1622] rounded-2xl p-6 shadow-2xl overflow-y-auto border border-white/5 custom-scrollbar relative">
                         <div className="absolute top-0 left-0 w-full h-full pointer-events-none opacity-5 bg-[url('/noise.png')]"></div>
                         <div 
-                            className="anilist-markdown-render text-[#bcbedc] text-sm leading-relaxed relative z-10" 
+                            className="anilist-markdown-render text-[#bcbedc] text-sm leading-relaxed relative z-10 break-words" 
                             dangerouslySetInnerHTML={{ __html: renderedHtml || `<div class="opacity-30 text-center py-20 uppercase font-black tracking-widest flex flex-col items-center gap-4"><div class="text-4xl">👀</div>${t('nothingPreview')}</div>` }} 
                         />
                     </div>

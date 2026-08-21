@@ -18,40 +18,40 @@ const vercelRewritesPlugin = () => ({
           try {
             const module = await server.ssrLoadModule('/api/pulse.ts');
             
-            // Convert Node.js req to Web Request
             const protocol = req.headers['x-forwarded-proto'] || 'http';
             const fullUrl = new URL(req.url, `${protocol}://${req.headers.host}`);
+            
+            req.query = Object.fromEntries(fullUrl.searchParams.entries());
             
             const chunks = [];
             for await (const chunk of req) {
               chunks.push(chunk);
             }
-            const body = chunks.length > 0 ? Buffer.concat(chunks) : null;
-            
-            const webReq = new Request(fullUrl.href, {
-              method: req.method,
-              headers: req.headers as HeadersInit,
-              body: (req.method !== 'GET' && req.method !== 'HEAD') ? body : null,
-            });
-            
-            const webRes = await module.default(webReq);
-            
-            res.statusCode = webRes.status;
-            webRes.headers.forEach((value: string, key: string) => {
-              res.setHeader(key, value);
-            });
-            
-            if (webRes.body) {
-              const reader = webRes.body.getReader();
-              while (true) {
-                const { done, value } = await reader.read();
-                if (done) break;
-                res.write(value);
+            if (chunks.length > 0) {
+              const bodyBuffer = Buffer.concat(chunks);
+              try {
+                req.body = JSON.parse(bodyBuffer.toString());
+              } catch (e) {
+                req.body = bodyBuffer.toString();
               }
-              res.end();
             } else {
-              res.end();
+              req.body = {};
             }
+
+            // Mock Vercel response object
+            res.status = function(statusCode: number) {
+              res.statusCode = statusCode;
+              return res;
+            };
+            res.json = function(data: any) {
+              res.setHeader('Content-Type', 'application/json');
+              res.end(JSON.stringify(data));
+            };
+            res.send = function(data: any) {
+              res.end(data);
+            };
+
+            await module.default(req, res);
             return;
           } catch (err) {
             console.error('Error executing /api/pulse:', err);

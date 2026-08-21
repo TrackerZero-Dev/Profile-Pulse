@@ -12,6 +12,7 @@ import { dbService } from '../services/db';
 import Template1 from '../components/Template1';
 import Template2 from '../components/Template2';
 import Template3 from '../components/Template3';
+import Template4 from '../components/Template4';
 import { get, set } from 'idb-keyval';
 import { supabase } from '../services/supabase';
 
@@ -535,7 +536,7 @@ const Wrapped = () => {
     const [communityDataSource, setCommunityDataSource] = useState<'anilist' | 'aniwrapped'>('anilist');
     
     // Layout State
-    const [mode, setMode] = useState<'standard' | 'custom' | 'template_1' | 'template_2' | 'template_3'>('template_1');
+    const [mode, setMode] = useState<'standard' | 'custom' | 'template_1' | 'template_2' | 'template_3' | 'template_4'>('template_1');
     const [themeKey, setThemeKey] = useState<string>('dynamic');
     const [customTheme, setCustomTheme] = useState<ThemeConfig>(DEFAULT_THEMES.dark);
     const [dynamicThemeConfig, setDynamicThemeConfig] = useState<ThemeConfig>(DEFAULT_THEMES.dynamic);
@@ -1301,8 +1302,8 @@ const Wrapped = () => {
     };
 
     const currentLayoutSpec = LAYOUT_SPECS[aspectRatio];
-    const totalHeight = mode === 'template_1' ? 1080 : mode === 'template_2' ? 1920 : mode === 'template_3' ? 1080 : (currentLayoutSpec.rows * UNIT_SIZE) + (PADDING * 2);
-    const currentWidth = mode === 'template_1' ? 1440 : mode === 'template_2' ? 1080 : mode === 'template_3' ? 1920 : BASE_WIDTH;
+    const totalHeight = mode === 'template_1' ? 1080 : mode === 'template_2' ? 1920 : mode === 'template_3' ? 1080 : mode === 'template_4' ? 1024 : (currentLayoutSpec.rows * UNIT_SIZE) + (PADDING * 2);
+    const currentWidth = mode === 'template_1' ? 1440 : mode === 'template_2' ? 1080 : mode === 'template_3' ? 1920 : mode === 'template_4' ? 1024 : BASE_WIDTH;
 
     const validCustomLayout = customLayout.map(item => ({
         ...item,
@@ -1515,12 +1516,15 @@ const Wrapped = () => {
                         
                         {/* Mode Switcher */}
                         <div className="bg-white dark:bg-[#151f2e] p-2 rounded-2xl border border-gray-100 dark:border-gray-800 shadow-lg flex flex-wrap gap-2">
-                            <button onClick={() => { setMode('standard'); setActiveCardId(null); }} className={`flex-1 py-3 rounded-xl text-xs font-black uppercase transition-all ${mode === 'standard' ? 'bg-anilist-blue text-white shadow-md' : 'text-gray-500 hover:bg-gray-50 dark:hover:bg-gray-800'}`}>Standard</button>
-                            <button onClick={() => { setMode('custom'); setActiveCardId(null); }} className={`flex-1 py-3 rounded-xl text-xs font-black uppercase transition-all ${mode === 'custom' ? 'bg-anilist-blue text-white shadow-md' : 'text-gray-500 hover:bg-gray-50 dark:hover:bg-gray-800'}`}>Custom Grid</button>
-                            <div className="w-full flex gap-2">
-                                <button onClick={() => { setMode('template_1'); setActiveCardId(null); }} className={`flex-1 py-3 rounded-xl text-xs font-black uppercase transition-all ${mode === 'template_1' ? 'bg-anilist-blue text-white shadow-md' : 'text-gray-500 hover:bg-gray-50 dark:hover:bg-gray-800'}`}>Template 1</button>
-                                <button onClick={() => { setMode('template_2'); setActiveCardId(null); }} className={`flex-1 py-3 rounded-xl text-xs font-black uppercase transition-all ${mode === 'template_2' ? 'bg-anilist-blue text-white shadow-md' : 'text-gray-500 hover:bg-gray-50 dark:hover:bg-gray-800'}`}>Template 2</button>
-                                <button onClick={() => { setMode('template_3'); setActiveCardId(null); }} className={`flex-1 py-3 rounded-xl text-xs font-black uppercase transition-all ${mode === 'template_3' ? 'bg-anilist-blue text-white shadow-md' : 'text-gray-500 hover:bg-gray-50 dark:hover:bg-gray-800'}`}>Template 3</button>
+                            <button onClick={() => { setMode('custom'); setActiveCardId(null); }} className={`flex-1 py-3 rounded-xl text-xs font-black uppercase transition-all flex items-center justify-center gap-2 ${mode === 'custom' ? 'bg-anilist-blue text-white shadow-md' : 'text-gray-500 hover:bg-gray-50 dark:hover:bg-gray-800'}`}>
+                                Custom Grid
+                                <span className="bg-gradient-to-r from-pink-500 to-orange-400 text-white text-[8px] px-1.5 py-0.5 rounded-sm">BETA</span>
+                            </button>
+                            <div className="w-full grid grid-cols-2 gap-2">
+                                <button onClick={() => { setMode('template_1'); setActiveCardId(null); }} className={`w-full py-3 rounded-xl text-xs font-black uppercase transition-all ${mode === 'template_1' ? 'bg-anilist-blue text-white shadow-md' : 'text-gray-500 hover:bg-gray-50 dark:hover:bg-gray-800'}`}>Template 1</button>
+                                <button onClick={() => { setMode('template_2'); setActiveCardId(null); }} className={`w-full py-3 rounded-xl text-xs font-black uppercase transition-all ${mode === 'template_2' ? 'bg-anilist-blue text-white shadow-md' : 'text-gray-500 hover:bg-gray-50 dark:hover:bg-gray-800'}`}>Template 2</button>
+                                <button onClick={() => { setMode('template_3'); setActiveCardId(null); }} className={`w-full py-3 rounded-xl text-xs font-black uppercase transition-all ${mode === 'template_3' ? 'bg-anilist-blue text-white shadow-md' : 'text-gray-500 hover:bg-gray-50 dark:hover:bg-gray-800'}`}>Template 3</button>
+                                <button onClick={() => { setMode('template_4'); setActiveCardId(null); }} className={`w-full py-3 rounded-xl text-xs font-black uppercase transition-all ${mode === 'template_4' ? 'bg-anilist-blue text-white shadow-md' : 'text-gray-500 hover:bg-gray-50 dark:hover:bg-gray-800'}`}>Template 4</button>
                             </div>
                         </div>
 
@@ -1836,6 +1840,10 @@ const Wrapped = () => {
                                         ) : mode === 'template_3' && stats && userProfile && mediaList ? (
                                             <div className="absolute inset-[-25px] w-[1920px] h-[1080px]">
                                                 <Template3 stats={stats} user={userProfile} entries={mediaList} year={year} theme={activeTheme} />
+                                            </div>
+                                        ) : mode === 'template_4' && stats && userProfile && mediaList ? (
+                                            <div className="absolute inset-[-25px] w-[1024px] h-[1024px]">
+                                                <Template4 stats={stats} user={userProfile} entries={mediaList} year={year} theme={activeTheme} />
                                             </div>
                                         ) : mode === 'standard' ? (
                                             /* STANDARD GRID */
