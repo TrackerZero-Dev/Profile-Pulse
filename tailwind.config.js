@@ -3,11 +3,7 @@
 export default {
   content: [
     "./index.html",
-    "./*.{html,js,ts,jsx,tsx}",
-    "./components/**/*.{js,ts,jsx,tsx}",
-    "./context/**/*.{js,ts,jsx,tsx}",
-    "./services/**/*.{js,ts,jsx,tsx}",
-    "./views/**/*.{js,ts,jsx,tsx}",
+    "./src/**/*.{js,ts,jsx,tsx}",
     "./api/**/*.{js,ts,jsx,tsx}"
   ],
   darkMode: 'class',

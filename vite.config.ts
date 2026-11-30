@@ -117,7 +117,7 @@ export default defineConfig({
   },
   resolve: {
     alias: {
-      '@': resolve('.'),
+      '@': resolve('./src'),
     },
   },
   build: {

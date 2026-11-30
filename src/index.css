@@ -60,21 +60,6 @@ body {
 .animate-delay-300 { animation-delay: 300ms; }
 .animate-delay-500 { animation-delay: 500ms; }
 
-/* Markdown Preview Styles */
-.anilist-markdown-render u { text-decoration: underline; }
-.anilist-markdown-render .anilist-spoiler {
-    background: #2b2d42;
-    color: transparent !important;
-    cursor: pointer;
-    transition: all 0.3s;
-    border-radius: 2px;
-    padding: 0 4px;
-}
-.anilist-markdown-render .anilist-spoiler:hover,
-.anilist-markdown-render .anilist-spoiler:active {
-    color: inherit !important;
-    background: rgba(255,255,255,0.05);
-}
 .custom-scrollbar::-webkit-scrollbar { width: 6px; }
 .custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
 .custom-scrollbar::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.1); border-radius: 10px; }

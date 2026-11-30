@@ -1,7 +1,7 @@
 // api/pulse.ts
 import { createClient } from '@supabase/supabase-js';
-import { generateBadgeSvg } from '../services/badge.js';
-import { fetchIconSvg } from '../services/icons.js';
+import { generateBadgeSvg } from '../src/services/badge.js';
+import { fetchIconSvg } from '../src/services/icons.js';
 
 // Suppress Vercel's internal url.parse deprecation warning
 const originalEmitWarning = process.emitWarning;

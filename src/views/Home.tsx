@@ -402,20 +402,13 @@ const Home = () => {
                         {t('availableTools')}
                     </h3>
                 </div>
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                   <ToolkitSummaryItem 
                     title={t('dynamicPulse')} 
                     desc={t('pulseDescUser')} 
                     icon="⚡" 
                     link="/pulse" 
                     status="HOT" 
-                  />
-                  <ToolkitSummaryItem 
-                    title={t('markdownTitle')} 
-                    desc={t('markdownDesc')} 
-                    icon="✍️" 
-                    link="/markdown" 
-                    status="WIP" 
                   />
                   <ToolkitSummaryItem 
                     title={t('generateWrapped')} 
@@ -436,20 +429,13 @@ const Home = () => {
                     <h3 className="text-4xl font-black text-gray-800 dark:text-white uppercase tracking-tighter mb-4">Discover the Toolkit</h3>
                     <p className="text-gray-500 dark:text-gray-400 max-w-xl mx-auto font-medium">Power up your Anilist profile with our collection of specialized customization tools.</p>
                 </div>
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                     <ToolkitSummaryItem 
                       title="Hit Counter" 
                       desc="Real-time visitor tracking with dynamic SVGs. Choose from multiple badge styles." 
                       icon="⚡" 
                       link="/pulse" 
                       status="HOT" 
-                    />
-                    <ToolkitSummaryItem 
-                      title="Markdown Studio" 
-                      desc="A 1:1 rendering editor to craft the perfect 'About Me' bio with layout widgets." 
-                      icon="✍️" 
-                      link="/markdown" 
-                      status="WIP" 
                     />
                     <ToolkitSummaryItem 
                       title="AniWrapped" 

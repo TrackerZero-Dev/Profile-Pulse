@@ -67,10 +67,25 @@ export const fetchAuthenticatedUser = async (token: string) => {
         statistics {
           anime {
             count
+            meanScore
             minutesWatched
             episodesWatched
+            statuses {
+              status
+              count
+            }
             genres (limit: 5, sort: COUNT_DESC) {
               genre
+              count
+              minutesWatched
+            }
+            formats (limit: 5, sort: COUNT_DESC) {
+              format
+              count
+              minutesWatched
+            }
+            tags (limit: 20, sort: COUNT_DESC) {
+              tag { name }
               count
               minutesWatched
             }
@@ -82,8 +97,13 @@ export const fetchAuthenticatedUser = async (token: string) => {
           }
           manga {
             count
+            meanScore
             chaptersRead
             volumesRead
+            statuses {
+              status
+              count
+            }
             genres (limit: 5, sort: COUNT_DESC) {
               genre
               count

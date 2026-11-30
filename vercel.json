@@ -1,10 +1,14 @@
-
 {
   "cleanUrls": true,
   "rewrites": [
     { "source": "/api/pulse.svg", "destination": "/api/pulse" },
     { "source": "/api/pulse/:user", "destination": "/api/pulse?user=:user" },
-    { "source": "/((?!api/).*)", "destination": "/index.html" }
+    { "source": "/pulse", "destination": "/index.html" },
+    { "source": "/wrapped", "destination": "/index.html" },
+    { "source": "/settings", "destination": "/index.html" },
+    { "source": "/privacy", "destination": "/index.html" },
+    { "source": "/terms", "destination": "/index.html" },
+    { "source": "/data", "destination": "/index.html" }
   ],
   "headers": [
     {

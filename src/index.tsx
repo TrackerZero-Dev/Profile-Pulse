@@ -6,7 +6,6 @@ import { AppProvider } from './context/AppContext';
 import Layout from './components/Layout';
 import Home from './views/Home';
 import Pulse from './views/Pulse';
-import MarkdownStudio from './views/MarkdownStudio';
 import Wrapped from './views/Wrapped';
 import Settings from './views/Settings';
 import Privacy from './views/Privacy';
@@ -54,7 +53,6 @@ const AppContent = () => {
   
   let activePage = 'home';
   if (path === '/pulse') activePage = 'pulse';
-  if (path === '/markdown') activePage = 'markdown';
   if (path === '/wrapped') activePage = 'wrapped';
   if (path === '/settings') activePage = 'settings';
   if (path === '/data') activePage = 'data';
@@ -65,7 +63,6 @@ const AppContent = () => {
       <Routes>
         <Route path="/" element={<Home />} />
         <Route path="/pulse" element={<Pulse />} />
-        <Route path="/markdown" element={<MarkdownStudio />} />
         <Route path="/wrapped" element={<Wrapped />} />
         <Route path="/settings" element={<Settings />} />
         <Route path="/privacy" element={<Privacy />} />

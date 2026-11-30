@@ -1,6 +1,6 @@
 
 const ANILIST_API_URL = import.meta.env.DEV ? `${window.location.origin}/api/anilist` : 'https://graphql.anilist.co';
-const CACHE_KEY_PREFIX = 'anilist_user_cache_';
+const CACHE_KEY_PREFIX = 'anilist_user_cache_v3_';
 const CACHE_EXPIRY = 1000 * 60 * 10; // 10 minutes
 
 const fetchWithRetry = async (url: string, options: RequestInit, retries = 3, signal?: AbortSignal): Promise<Response> => {
@@ -42,15 +42,21 @@ export interface AnilistUser {
   statistics: {
     anime: {
       count: number;
+      meanScore?: number;
       minutesWatched: number;
       episodesWatched: number;
+      statuses?: Array<{ status: string; count: number }>;
       genres: Array<{ genre: string; count: number; minutesWatched: number }>;
+      formats?: Array<{ format: string; count: number; minutesWatched: number }>;
+      tags?: Array<{ tag: { name: string }; count: number; minutesWatched: number }>;
       studios: Array<{ studio: { name: string }; count: number; minutesWatched: number }>;
     } | null;
     manga: {
       count: number;
+      meanScore?: number;
       chaptersRead: number;
       volumesRead: number;
+      statuses?: Array<{ status: string; count: number }>;
       genres: Array<{ genre: string; count: number }>;
     } | null;
   };
@@ -104,13 +110,13 @@ export interface MediaListEntry {
     chapters: number;
     volumes: number;
     genres: string[];
-    tags: { name: string }[];
+    tags: { name: string; rank?: number }[];
     averageScore: number;
     startDate: {
       year: number;
     };
     studios: {
-      nodes: { name: string }[];
+      nodes: { name: string; isAnimationStudio?: boolean }[];
     };
   };
 }
@@ -158,10 +164,25 @@ query ($name: String) {
     statistics {
       anime {
         count
+        meanScore
         minutesWatched
         episodesWatched
+        statuses {
+          status
+          count
+        }
         genres (limit: 5, sort: COUNT_DESC) {
           genre
+          count
+          minutesWatched
+        }
+        formats (limit: 5, sort: COUNT_DESC) {
+          format
+          count
+          minutesWatched
+        }
+        tags (limit: 20, sort: COUNT_DESC) {
+          tag { name }
           count
           minutesWatched
         }
@@ -173,8 +194,13 @@ query ($name: String) {
       }
       manga {
         count
+        meanScore
         chaptersRead
         volumesRead
+        statuses {
+          status
+          count
+        }
         genres (limit: 5, sort: COUNT_DESC) {
           genre
           count
@@ -203,6 +229,7 @@ const LIST_QUERY = `
 query ($userName: String) {
   anime: MediaListCollection(userName: $userName, type: ANIME) {
     lists {
+      isCustomList
       entries {
         status
         score
@@ -215,13 +242,14 @@ query ($userName: String) {
         media {
           id type title { romaji english }
           coverImage { large medium } bannerImage format episodes duration chapters volumes genres
-          startDate { year } tags { name } averageScore studios(isMain: true) { nodes { name } }
+          startDate { year } tags { name rank } averageScore studios { nodes { name isAnimationStudio } }
         }
       }
     }
   }
   manga: MediaListCollection(userName: $userName, type: MANGA) {
     lists {
+      isCustomList
       entries {
         status
         score
@@ -234,7 +262,7 @@ query ($userName: String) {
         media {
           id type title { romaji english }
           coverImage { large medium } bannerImage format episodes duration chapters volumes genres
-          startDate { year } tags { name } averageScore studios(isMain: true) { nodes { name } }
+          startDate { year } tags { name rank } averageScore studios { nodes { name isAnimationStudio } }
         }
       }
     }
@@ -288,11 +316,13 @@ query ($userId: Int, $page: Int, $perPage: Int) {
         }
         tags {
           name
+          rank
         }
         averageScore
-        studios(isMain: true) {
+        studios {
           nodes {
             name
+            isAnimationStudio
           }
         }
       }
@@ -394,12 +424,32 @@ export const fetchUserMediaList = async (userId: number, username: string, fetch
     const animeCollection = data.data.anime;
     const mangaCollection = data.data.manga;
     let allEntries: MediaListEntry[] = [];
-    
+    const seenMediaIds = new Set<number>();
+
+    const appendCollectionLists = (lists: any[]) => {
+      // Process standard lists before custom lists so canonical status entries win on deduplication
+      const ordered = [
+        ...lists.filter((l: any) => !l.isCustomList),
+        ...lists.filter((l: any) => l.isCustomList)
+      ];
+      for (const list of ordered) {
+        if (!list.entries) continue;
+        for (const entry of list.entries) {
+          const mediaId = entry?.media?.id;
+          if (mediaId !== undefined) {
+            if (seenMediaIds.has(mediaId)) continue;
+            seenMediaIds.add(mediaId);
+          }
+          allEntries.push(entry);
+        }
+      }
+    };
+
     if (animeCollection && animeCollection.lists) {
-        animeCollection.lists.forEach((list: any) => { if (list.entries) allEntries = [...allEntries, ...list.entries]; });
+        appendCollectionLists(animeCollection.lists);
     }
     if (mangaCollection && mangaCollection.lists) {
-        mangaCollection.lists.forEach((list: any) => { if (list.entries) allEntries = [...allEntries, ...list.entries]; });
+        appendCollectionLists(mangaCollection.lists);
     }
     return allEntries;
   };

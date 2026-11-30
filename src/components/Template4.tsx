@@ -30,22 +30,22 @@ const Template4: React.FC<Template4Props> = ({ stats, user, entries, year, theme
             <div className="relative z-10 flex gap-6 h-[220px]">
                 <div className="flex-1 rounded-3xl p-8 flex items-center gap-8 shadow-xl relative overflow-hidden" style={{ backgroundColor: cardBg }}>
                     <div className="absolute top-0 right-0 w-48 h-48 opacity-10 -mr-12 -mt-12 rounded-full" style={{ backgroundColor: accent }}></div>
-                    <img src={user.avatar.large} alt={user.name} className="w-36 h-36 rounded-2xl object-cover shadow-lg z-10 border-2" style={{ borderColor: accent }} crossOrigin="anonymous" />
-                    <div className="z-10 flex-1">
-                        <h1 className="text-5xl font-black mb-2 truncate">{user.name}</h1>
-                        <h2 className="text-2xl font-bold opacity-60 tracking-wider uppercase">
+                    <img src={user.avatar.large} alt={user.name} className="w-36 h-36 rounded-2xl object-cover shadow-lg z-10 border-2 shrink-0" style={{ borderColor: accent }} crossOrigin="anonymous" />
+                    <div className="z-10 flex-1 min-w-0">
+                        <h1 className="text-5xl font-black mb-2 truncate whitespace-nowrap">{user.name}</h1>
+                        <h2 className="text-2xl font-bold opacity-60 tracking-wider uppercase whitespace-nowrap">
                             {year === 'all' ? 'All Time' : year} Wrapped
                         </h2>
-                        <div className="mt-4 px-5 py-2 rounded-xl inline-block font-bold text-sm tracking-widest uppercase shadow-md" style={{ backgroundColor: accent, color: bg }}>
+                        <div className="mt-4 px-5 py-2 rounded-xl inline-block font-bold text-sm tracking-widest uppercase shadow-md whitespace-nowrap" style={{ backgroundColor: accent, color: bg }}>
                             {stats.personaTitle}
                         </div>
                     </div>
                 </div>
                 
                 {/* Total Stats Block */}
-                <div className="w-[320px] rounded-3xl p-8 flex flex-col justify-center items-center shadow-xl text-center relative overflow-hidden" style={{ backgroundColor: cardBg }}>
-                    <div className="text-7xl font-black leading-none mb-2" style={{ color: accent }}>{stats.totalDays}</div>
-                    <div className="text-lg font-bold uppercase tracking-widest opacity-60">Days Watched</div>
+                <div className="w-[320px] rounded-3xl p-8 flex flex-col justify-center items-center shadow-xl text-center relative overflow-hidden shrink-0" style={{ backgroundColor: cardBg }}>
+                    <div className="text-7xl font-black leading-none mb-2 whitespace-nowrap" style={{ color: accent }}>{stats.totalDays}</div>
+                    <div className="text-lg font-bold uppercase tracking-widest opacity-60 whitespace-nowrap">Days Watched</div>
                 </div>
             </div>
 
@@ -53,9 +53,9 @@ const Template4: React.FC<Template4Props> = ({ stats, user, entries, year, theme
             <div className="relative z-10 flex-1 flex gap-6 min-h-0">
                 {/* Left: Top 3 Anime Posters */}
                 <div className="w-2/3 rounded-3xl p-8 flex flex-col shadow-xl overflow-hidden" style={{ backgroundColor: cardBg }}>
-                    <div className="text-xl font-bold uppercase tracking-widest opacity-80 mb-6 flex justify-between items-center">
-                        <span>Top Anime</span>
-                        <span style={{ color: accent }}>★ {stats.avgScore > 0 ? stats.avgScore.toFixed(1) : 'N/A'} AVG</span>
+                    <div className="text-xl font-bold uppercase tracking-widest opacity-80 mb-6 flex justify-between items-center whitespace-nowrap">
+                        <span className="whitespace-nowrap">Top Anime</span>
+                        <span className="whitespace-nowrap" style={{ color: accent }}>★ {stats.avgScore > 0 ? stats.avgScore.toFixed(1) : 'N/A'} AVG</span>
                     </div>
                     <div className="flex-1 flex gap-5 min-h-0">
                         {topAnime.slice(0, 3).map((anime, i) => (
@@ -76,22 +76,22 @@ const Template4: React.FC<Template4Props> = ({ stats, user, entries, year, theme
                 {/* Right: Various stats */}
                 <div className="w-1/3 flex flex-col gap-6 min-h-0">
                     <div className="flex-1 rounded-3xl p-8 shadow-xl flex flex-col justify-center relative overflow-hidden border border-white/5" style={{ backgroundColor: cardBg }}>
-                         <div className="text-6xl font-black mb-1" style={{ color: accent }}>{stats.totalAnime}</div>
-                         <div className="text-sm font-bold uppercase tracking-widest opacity-60 mb-6">Completed</div>
+                         <div className="text-6xl font-black mb-1 whitespace-nowrap" style={{ color: accent }}>{stats.totalAnime}</div>
+                         <div className="text-sm font-bold uppercase tracking-widest opacity-60 mb-6 whitespace-nowrap">Completed</div>
                          
-                         <div className="text-6xl font-black mb-1" style={{ color: accent }}>{stats.totalEpisodes}</div>
-                         <div className="text-sm font-bold uppercase tracking-widest opacity-60">Episodes</div>
+                         <div className="text-6xl font-black mb-1 whitespace-nowrap" style={{ color: accent }}>{stats.totalEpisodes}</div>
+                         <div className="text-sm font-bold uppercase tracking-widest opacity-60 whitespace-nowrap">Episodes</div>
                     </div>
                     
                     <div className="flex-1 rounded-3xl p-8 shadow-xl relative overflow-hidden flex flex-col border border-white/5" style={{ backgroundColor: cardBg }}>
-                        <div className="text-sm font-bold uppercase tracking-widest opacity-60 mb-5">Top Genres</div>
+                        <div className="text-sm font-bold uppercase tracking-widest opacity-60 mb-5 whitespace-nowrap">Top Genres</div>
                         <div className="flex flex-col gap-4 flex-1 justify-center">
                             {topGenres.slice(0, 3).map((g: any, i: number) => (
                                 <div key={g.name} className="flex items-center gap-4">
-                                    <div className="w-10 h-10 rounded-full flex items-center justify-center font-black text-sm shadow-md" style={{ backgroundColor: accent, color: bg }}>
+                                    <div className="w-10 h-10 rounded-full flex items-center justify-center font-black text-sm shadow-md shrink-0" style={{ backgroundColor: accent, color: bg }}>
                                         {i + 1}
                                     </div>
-                                    <div className="font-bold text-xl truncate flex-1">{g.name}</div>
+                                    <div className="font-bold text-xl truncate flex-1 whitespace-nowrap">{g.name}</div>
                                 </div>
                             ))}
                         </div>
@@ -103,18 +103,18 @@ const Template4: React.FC<Template4Props> = ({ stats, user, entries, year, theme
             <div className="relative z-10 h-[140px] flex gap-6 shrink-0">
                 <div className="w-1/2 rounded-3xl p-8 shadow-xl flex items-center justify-between border border-white/5" style={{ backgroundColor: cardBg }}>
                      <div>
-                        <div className="text-sm font-bold uppercase tracking-widest opacity-60 mb-2">Manga Read</div>
-                        <div className="text-5xl font-black" style={{ color: accent }}>{stats.mangaStats.totalManga}</div>
+                        <div className="text-sm font-bold uppercase tracking-widest opacity-60 mb-2 whitespace-nowrap">Manga Read</div>
+                        <div className="text-5xl font-black whitespace-nowrap" style={{ color: accent }}>{stats.mangaStats.totalManga}</div>
                      </div>
                      <div className="text-right">
-                        <div className="text-sm font-bold uppercase tracking-widest opacity-60 mb-2">Chapters</div>
-                        <div className="text-5xl font-black" style={{ color: accent }}>{stats.mangaStats.chaptersRead}</div>
+                        <div className="text-sm font-bold uppercase tracking-widest opacity-60 mb-2 whitespace-nowrap">Chapters</div>
+                        <div className="text-5xl font-black whitespace-nowrap" style={{ color: accent }}>{stats.mangaStats.chaptersRead}</div>
                      </div>
                 </div>
                 
                 <div className="w-1/2 rounded-3xl p-8 shadow-xl flex flex-col justify-center text-right border-2" style={{ backgroundColor: cardBg, borderColor: accent }}>
-                    <div className="text-3xl font-black tracking-widest uppercase" style={{ color: accent }}>ANIWRAPPED</div>
-                    <div className="text-sm font-bold uppercase opacity-60 mt-2 tracking-wider">anilist.co/user/{user.name}</div>
+                    <div className="text-3xl font-black tracking-widest uppercase whitespace-nowrap" style={{ color: accent }}>ANIWRAPPED</div>
+                    <div className="text-sm font-bold uppercase opacity-60 mt-2 tracking-wider whitespace-nowrap">anilist.co/user/{user.name}</div>
                 </div>
             </div>
         </div>

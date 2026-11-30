@@ -1,5 +1,5 @@
 
-import { MediaListEntry, Activity } from './anilist';
+import { MediaListEntry, Activity, AnilistUser } from './anilist';
 
 export interface WrappedStats {
     totalAnime: number;
@@ -53,19 +53,62 @@ export interface WrappedStats {
     };
 }
 
-export const processStats = (entries: MediaListEntry[], year: number | 'all', scoreFormat: string = 'POINT_100', activities: Activity[] = [], username: string = '', communityDistribution?: Record<string, number>): WrappedStats => {
-    let filtered = entries;
+export const processStats = (
+    entries: MediaListEntry[],
+    year: number | 'all',
+    scoreFormat: string = 'POINT_100',
+    activities: Activity[] = [],
+    username: string = '',
+    communityDistribution?: Record<string, number>,
+    userStatistics?: AnilistUser['statistics']
+): WrappedStats => {
+    // 1. Deduplicate entries by media.id (prevents custom lists from double-counting the same title)
+    const dedupMap = new Map<number, MediaListEntry>();
+    for (const entry of entries) {
+        const mediaId = entry?.media?.id;
+        if (mediaId === undefined) continue;
+        const existing = dedupMap.get(mediaId);
+        if (!existing) {
+            dedupMap.set(mediaId, entry);
+        } else {
+            // Prefer non-PLANNING, higher progress, or scored entry
+            const existingRank = (existing.status !== 'PLANNING' ? 2 : 0) + (existing.progress > 0 ? 1 : 0);
+            const currentRank = (entry.status !== 'PLANNING' ? 2 : 0) + (entry.progress > 0 ? 1 : 0);
+            if (currentRank > existingRank || (currentRank === existingRank && (entry.score || 0) > (existing.score || 0))) {
+                dedupMap.set(mediaId, entry);
+            }
+        }
+    }
+    const dedupedEntries = Array.from(dedupMap.values());
+    const listedAnimeIds = new Set<number>();
+    const listedMangaIds = new Set<number>();
+    dedupedEntries.forEach(e => {
+        if (e.media.type === 'ANIME') listedAnimeIds.add(e.media.id);
+        else if (e.media.type === 'MANGA') listedMangaIds.add(e.media.id);
+    });
+
+    let filtered = dedupedEntries;
     let filteredActivities = activities;
-    
+    const completedActivityMediaIds = new Set<number>();
+
     if (year !== 'all') {
         filteredActivities = activities.filter(a => {
             const activityYear = new Date(a.createdAt * 1000).getFullYear();
             return activityYear === year;
         });
 
-        const activeMediaIds = new Set(filteredActivities.map(a => a.media?.id).filter(id => id !== undefined));
+        const activeMediaIds = new Set<number>();
+        filteredActivities.forEach(a => {
+            const status = (a.status || '').toLowerCase();
+            if (a.media?.id !== undefined && !status.includes('plans to')) {
+                activeMediaIds.add(a.media.id);
+                if (status === 'completed') {
+                    completedActivityMediaIds.add(a.media.id);
+                }
+            }
+        });
 
-        filtered = entries.filter(e => {
+        filtered = dedupedEntries.filter(e => {
             const completedInYear = e.completedAt?.year === year;
             const startedInYear = e.startedAt?.year === year;
             const hasActivityInYear = activeMediaIds.has(e.media.id);
@@ -73,10 +116,16 @@ export const processStats = (entries: MediaListEntry[], year: number | 'all', sc
         });
     }
 
-    const animeEntries = filtered.filter(e => e.media.type === 'ANIME');
-    const mangaEntries = filtered.filter(e => e.media.type === 'MANGA');
+    // Exclude unwatched PLANNING entries from watched statistics (matching AniList profile counts)
+    const isWatchedEntry = (e: MediaListEntry) =>
+        e.status !== 'PLANNING' || (e.progress || 0) > 0 || (e.progressVolumes || 0) > 0;
+
+    const watchedFiltered = filtered.filter(isWatchedEntry);
+    const animeEntries = watchedFiltered.filter(e => e.media.type === 'ANIME');
+    const mangaEntries = watchedFiltered.filter(e => e.media.type === 'MANGA');
     
-    const totalAnime = animeEntries.length;
+    let totalAnime = animeEntries.length;
+    let totalManga = mangaEntries.length;
     let totalEpisodes = 0;
     let totalMinutes = 0;
     let totalScore = 0;
@@ -113,17 +162,91 @@ export const processStats = (entries: MediaListEntry[], year: number | 'all', sc
     
     let hottestTake: { media: MediaListEntry['media'], diff: number, userScore: number, averageScore: number } | null = null;
 
-    // Sort entries by updatedAt for first/last
-    const nonPlanning = filtered.filter(e => e.status !== 'PLANNING');
-    const sortedByDate = [...nonPlanning].sort((a, b) => a.updatedAt - b.updatedAt);
-    const firstWatched = sortedByDate.length > 0 ? sortedByDate[0] : null;
-    const lastWatched = sortedByDate.length > 0 ? sortedByDate[sortedByDate.length - 1] : null;
+    // First & Last Anime Watched: prioritize anime entry dates (startedAt/completedAt) and watch activities over updatedAt
+    const earliestWatchActivityMs = new Map<number, number>();
+    const latestWatchActivityMs = new Map<number, number>();
+    filteredActivities.forEach(a => {
+        if (a.type !== 'ANIME_LIST' || a.media?.id === undefined) return;
+        const status = (a.status || '').toLowerCase();
+        if (status.includes('plans to') || status.includes('paused') || status.includes('dropped')) return;
+        const isWatchSignal =
+            status.includes('watched') ||
+            status.includes('rewatched') ||
+            status === 'completed' ||
+            (!status && !!a.progress);
+        if (!isWatchSignal) return;
+        const ts = a.createdAt * 1000;
+        const prevEarliest = earliestWatchActivityMs.get(a.media.id);
+        if (prevEarliest === undefined || ts < prevEarliest) earliestWatchActivityMs.set(a.media.id, ts);
+        const prevLatest = latestWatchActivityMs.get(a.media.id);
+        if (prevLatest === undefined || ts > prevLatest) latestWatchActivityMs.set(a.media.id, ts);
+    });
+
+    const fuzzyDateToMs = (
+        d: { year?: number; month?: number; day?: number } | undefined,
+        boundary: 'start' | 'end'
+    ): number | null => {
+        if (!d?.year) return null;
+        if (year !== 'all' && d.year !== year) return null;
+        const month = d.month && d.month >= 1 && d.month <= 12
+            ? d.month
+            : (boundary === 'start' ? 1 : 12);
+        const day = d.day && d.day >= 1 && d.day <= 31
+            ? d.day
+            : (boundary === 'start' ? 1 : new Date(d.year, month, 0).getDate());
+        return new Date(d.year, month - 1, day, 0, 0, 0, 0).getTime();
+    };
+
+    const getFirstMetrics = (entry: MediaListEntry) => {
+        const startedMs = fuzzyDateToMs(entry.startedAt, 'start');
+        const completedMs = fuzzyDateToMs(entry.completedAt, 'start');
+        const actMs = earliestWatchActivityMs.get(entry.media.id) ?? null;
+        const candidates = [startedMs, actMs, completedMs].filter((v): v is number => v !== null);
+        const hasRealDate = candidates.length > 0;
+        const primaryMs = hasRealDate ? Math.min(...candidates) : (entry.updatedAt || 0) * 1000;
+        const tieMs = actMs ?? (entry.updatedAt || 0) * 1000;
+        return { hasRealDate, primaryMs, tieMs };
+    };
+
+    const getLastMetrics = (entry: MediaListEntry) => {
+        const completedMs = fuzzyDateToMs(entry.completedAt, 'end');
+        const startedMs = fuzzyDateToMs(entry.startedAt, 'end');
+        const actMs = latestWatchActivityMs.get(entry.media.id) ?? null;
+        const candidates = [completedMs, startedMs, actMs].filter((v): v is number => v !== null);
+        const hasRealDate = candidates.length > 0;
+        const primaryMs = hasRealDate ? Math.max(...candidates) : (entry.updatedAt || 0) * 1000;
+        const tieMs = actMs ?? (entry.updatedAt || 0) * 1000;
+        return { hasRealDate, primaryMs, tieMs };
+    };
+
+    const firstWatched = animeEntries.length > 0
+        ? [...animeEntries].sort((a, b) => {
+            const ma = getFirstMetrics(a);
+            const mb = getFirstMetrics(b);
+            if (ma.hasRealDate !== mb.hasRealDate) return ma.hasRealDate ? -1 : 1;
+            if (ma.primaryMs !== mb.primaryMs) return ma.primaryMs - mb.primaryMs;
+            return ma.tieMs - mb.tieMs;
+        })[0]
+        : null;
+
+    const lastWatched = animeEntries.length > 0
+        ? [...animeEntries].sort((a, b) => {
+            const ma = getLastMetrics(a);
+            const mb = getLastMetrics(b);
+            if (ma.hasRealDate !== mb.hasRealDate) return mb.hasRealDate ? 1 : -1;
+            if (ma.primaryMs !== mb.primaryMs) return mb.primaryMs - ma.primaryMs;
+            return mb.tieMs - ma.tieMs;
+        })[0]
+        : null;
 
     let longestAnime: MediaListEntry | null = null;
     let oldestAnime: MediaListEntry | null = null;
 
     animeEntries.forEach(entry => {
-        if (entry.status === 'COMPLETED' && (year === 'all' || entry.completedAt?.year === year)) {
+        const isCompletedForScope =
+            entry.status === 'COMPLETED' &&
+            (year === 'all' || entry.completedAt?.year === year || (!entry.completedAt?.year && completedActivityMediaIds.has(entry.media.id)));
+        if (isCompletedForScope) {
             completedAnime++;
             if (!longestAnime || (entry.media.episodes || 0) > (longestAnime.media.episodes || 0)) {
                 longestAnime = entry;
@@ -189,7 +312,9 @@ export const processStats = (entries: MediaListEntry[], year: number | 'all', sc
 
         // Safety check for genres
         if (entry.media.genres && Array.isArray(entry.media.genres)) {
-            const entryTime = (entry.progress || entry.media.episodes || 0) * (entry.media.duration || 0);
+            const repeatCount = entry.repeat || 0;
+            const totalEntryEps = (entry.progress || entry.media.episodes || 0) + repeatCount * (entry.media.episodes || entry.progress || 0);
+            const entryTime = totalEntryEps * (entry.media.duration || 24);
             entry.media.genres.forEach(g => {
                 if (!genreMap[g]) {
                     genreMap[g] = { count: 0, timeWatched: 0, userTotalScore: 0, userScoreCount: 0, anilistTotalScore: 0, anilistScoreCount: 0 };
@@ -214,19 +339,25 @@ export const processStats = (entries: MediaListEntry[], year: number | 'all', sc
             });
         }
 
-        // Safety check for tags
+        // Safety check for tags (AniList only counts tags with rank > 50)
         if (entry.media.tags && Array.isArray(entry.media.tags)) {
+            const seenTags = new Set<string>();
             entry.media.tags.forEach(t => {
-                if (t && t.name) {
+                if (t && t.name && (t.rank === undefined || t.rank > 50) && !seenTags.has(t.name)) {
+                    seenTags.add(t.name);
                     tagMap[t.name] = (tagMap[t.name] || 0) + 1;
                 }
             });
         }
 
-        // Safety check for studios
+        // Safety check for studios (AniList counts all animation studios per media, not only isMain)
         if (entry.media.studios?.nodes && Array.isArray(entry.media.studios.nodes)) {
+            const seenStudios = new Set<string>();
             entry.media.studios.nodes.forEach(s => {
-                studioMap[s.name] = (studioMap[s.name] || 0) + 1;
+                if (s && s.name && s.isAnimationStudio !== false && !seenStudios.has(s.name)) {
+                    seenStudios.add(s.name);
+                    studioMap[s.name] = (studioMap[s.name] || 0) + 1;
+                }
             });
         }
 
@@ -236,7 +367,10 @@ export const processStats = (entries: MediaListEntry[], year: number | 'all', sc
     });
 
     mangaEntries.forEach(entry => {
-        if (entry.status === 'COMPLETED' && (year === 'all' || entry.completedAt?.year === year)) completedManga++;
+        const isCompletedForScope =
+            entry.status === 'COMPLETED' &&
+            (year === 'all' || entry.completedAt?.year === year || (!entry.completedAt?.year && completedActivityMediaIds.has(entry.media.id)));
+        if (isCompletedForScope) completedManga++;
         if (entry.status === 'DROPPED') droppedManga++;
         if (entry.status === 'PAUSED') pausedManga++;
 
@@ -301,7 +435,7 @@ export const processStats = (entries: MediaListEntry[], year: number | 'all', sc
 
     // Monthly activity
     const monthlyData = new Array(12).fill(0);
-    filtered.forEach(e => {
+    watchedFiltered.forEach(e => {
         if (e.completedAt?.month && e.completedAt.month >= 1 && e.completedAt.month <= 12) {
             if (year === 'all' || e.completedAt.year === year) {
                 monthlyData[e.completedAt.month - 1]++;
@@ -333,7 +467,7 @@ export const processStats = (entries: MediaListEntry[], year: number | 'all', sc
         }));
 
     // Top Tags
-    const topTags = Object.entries(tagMap)
+    let topTags = Object.entries(tagMap)
         .sort((a, b) => b[1] - a[1])
         .slice(0, 20)
         .map(([name, count]) => ({
@@ -343,13 +477,13 @@ export const processStats = (entries: MediaListEntry[], year: number | 'all', sc
         }));
 
     // Top Studios
-    const topStudios = Object.entries(studioMap)
+    let topStudios = Object.entries(studioMap)
         .sort((a, b) => b[1] - a[1])
         .slice(0, 5)
         .map(([name, count]) => ({ name, count }));
 
     // Top Formats
-    const topFormats = Object.entries(formatMap)
+    let topFormats = Object.entries(formatMap)
         .sort((a, b) => b[1] - a[1])
         .slice(0, 3)
         .map(([name, count]) => ({ name, count }));
@@ -392,6 +526,33 @@ export const processStats = (entries: MediaListEntry[], year: number | 'all', sc
     const dailyActivity: Record<string, number> = {};
     const activeDaysSet = new Set<string>();
 
+    // Track media IDs that already have explicit episode/chapter progress activities
+    // so direct "completed" activities do not double-count titles with incremental logs
+    const animeWithIncrementalLogs = new Set<number>();
+    const mangaWithIncrementalLogs = new Set<number>();
+
+    filteredActivities.forEach(activity => {
+        const status = (activity.status || '').toLowerCase();
+        const mediaId = activity.media?.id;
+        if (mediaId === undefined) return;
+        if (activity.type === 'ANIME_LIST' && (status.includes('watched') || status.includes('rewatched')) && activity.progress) {
+            animeWithIncrementalLogs.add(mediaId);
+        } else if (activity.type === 'MANGA_LIST' && (status.includes('read') || status.includes('reread')) && activity.progress) {
+            mangaWithIncrementalLogs.add(mediaId);
+        }
+    });
+
+    const parseRangeOrSingle = (progress?: string): number => {
+        if (!progress) return 0;
+        const rangeMatch = progress.match(/(\d+)\s*-\s*(\d+)/);
+        if (rangeMatch) {
+            return Math.max(0, parseInt(rangeMatch[2], 10) - parseInt(rangeMatch[1], 10) + 1);
+        }
+        const singleMatch = progress.match(/(\d+)/);
+        if (singleMatch) return 1;
+        return 0;
+    };
+
     filteredActivities.forEach(activity => {
         const date = new Date(activity.createdAt * 1000);
         const dateString = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
@@ -422,40 +583,67 @@ export const processStats = (entries: MediaListEntry[], year: number | 'all', sc
             messagesReceived++;
         } else if (activity.type === 'ANIME_LIST' || activity.type === 'MANGA_LIST') {
             listActivityCount++;
-            
-            // Calculate daily activity duration
+            const status = (activity.status || '').toLowerCase();
+            const mediaId = activity.media?.id;
+
+            // Calculate daily activity duration accurately without counting planning/paused/dropped or unlisted entries
             let duration = 0;
             if (activity.type === 'ANIME_LIST') {
-                let eps = 1;
-                if (activity.progress) {
-                    const match = activity.progress.match(/(\d+)\s*-\s*(\d+)/);
-                    if (match) {
-                        eps = parseInt(match[2]) - parseInt(match[1]) + 1;
+                let eps = 0;
+                const isListed = mediaId !== undefined && listedAnimeIds.has(mediaId);
+                if (!isListed) {
+                    eps = 0;
+                } else if (status.includes('plans to') || status.includes('paused') || status.includes('dropped')) {
+                    eps = 0;
+                } else if (status.includes('watched') || status.includes('rewatched')) {
+                    eps = activity.progress ? parseRangeOrSingle(activity.progress) : (activity.media?.episodes || 1);
+                } else if (status === 'completed') {
+                    if (activity.progress) {
+                        eps = parseRangeOrSingle(activity.progress);
+                    } else if (!animeWithIncrementalLogs.has(mediaId)) {
+                        eps = activity.media?.episodes || 1;
                     }
+                } else if (!status && activity.progress) {
+                    // Fallback if legacy cached activity lacks status
+                    eps = parseRangeOrSingle(activity.progress);
                 }
-                if (year !== 'all') {
+
+                if (year !== 'all' && eps > 0) {
                     totalEpisodes += eps;
                     totalMinutes += eps * (activity.media?.duration || 24);
                 }
                 duration = eps * (activity.media?.duration || 24);
             } else if (activity.type === 'MANGA_LIST') {
-                let chapters = 1;
-                if (activity.progress) {
-                    const match = activity.progress.match(/(\d+)\s*-\s*(\d+)/);
-                    if (match) {
-                        chapters = parseInt(match[2]) - parseInt(match[1]) + 1;
+                let chapters = 0;
+                const isListed = mediaId !== undefined && listedMangaIds.has(mediaId);
+                if (!isListed) {
+                    chapters = 0;
+                } else if (status.includes('plans to') || status.includes('paused') || status.includes('dropped')) {
+                    chapters = 0;
+                } else if (status.includes('read') || status.includes('reread')) {
+                    chapters = activity.progress ? parseRangeOrSingle(activity.progress) : (activity.media?.chapters || 1);
+                } else if (status === 'completed') {
+                    if (activity.progress) {
+                        chapters = parseRangeOrSingle(activity.progress);
+                    } else if (!mangaWithIncrementalLogs.has(mediaId)) {
+                        chapters = activity.media?.chapters || 1;
                     }
+                } else if (!status && activity.progress) {
+                    chapters = parseRangeOrSingle(activity.progress);
                 }
-                if (year !== 'all') {
+
+                if (year !== 'all' && chapters > 0) {
                     totalChapters += chapters;
                 }
                 duration = chapters * 5;
             }
             
-            if (!dailyActivity[dateString]) {
-                dailyActivity[dateString] = 0;
+            if (duration > 0) {
+                if (!dailyActivity[dateString]) {
+                    dailyActivity[dateString] = 0;
+                }
+                dailyActivity[dateString] += duration;
             }
-            dailyActivity[dateString] += duration;
         }
     });
 
@@ -464,7 +652,8 @@ export const processStats = (entries: MediaListEntry[], year: number | 'all', sc
     for (const [date, duration] of Object.entries(dailyActivity)) {
         if (duration > maxDuration) {
             maxDuration = duration;
-            mostActiveDay = new Date(date).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+            const [y, m, d] = date.split('-').map(Number);
+            mostActiveDay = new Date(y, m - 1, d).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
         }
     }
 
@@ -480,17 +669,65 @@ export const processStats = (entries: MediaListEntry[], year: number | 'all', sc
         totalEpisodes = 0;
         totalMinutes = 0;
         animeEntries.forEach(entry => {
-            totalEpisodes += entry.progress || 0;
-            totalMinutes += (entry.progress || 0) * (entry.media.duration || 24);
+            const repeatCount = entry.repeat || 0;
+            const watchedEps = (entry.progress || 0) + repeatCount * (entry.media.episodes || entry.progress || 0);
+            totalEpisodes += watchedEps;
+            totalMinutes += watchedEps * (entry.media.duration || 24);
         });
     }
     if (year === 'all' || (totalChapters === 0 && mangaEntries.length > 0)) {
         totalChapters = 0;
         totalVolumes = 0;
         mangaEntries.forEach(entry => {
-            totalChapters += entry.progress || 0;
-            totalVolumes += entry.progressVolumes || 0;
+            const repeatCount = entry.repeat || 0;
+            totalChapters += (entry.progress || 0) + repeatCount * (entry.media.chapters || entry.progress || 0);
+            totalVolumes += (entry.progressVolumes || 0) + repeatCount * (entry.media.volumes || entry.progressVolumes || 0);
         });
+    }
+
+    // For All Time mode, synchronize top-level anime & manga counts with AniList's official User.statistics
+    if (year === 'all' && userStatistics) {
+        if (userStatistics.anime) {
+            totalAnime = userStatistics.anime.count;
+            totalEpisodes = userStatistics.anime.episodesWatched;
+            totalMinutes = userStatistics.anime.minutesWatched;
+            if (userStatistics.anime.statuses && userStatistics.anime.statuses.length > 0) {
+                const statusMap = new Map(userStatistics.anime.statuses.map(s => [s.status, s.count]));
+                completedAnime = statusMap.get('COMPLETED') ?? completedAnime;
+                droppedAnime = statusMap.get('DROPPED') ?? droppedAnime;
+                pausedAnime = statusMap.get('PAUSED') ?? pausedAnime;
+            }
+            if (userStatistics.anime.tags && userStatistics.anime.tags.length > 0) {
+                topTags = userStatistics.anime.tags.slice(0, 20).map(t => ({
+                    name: t.tag.name,
+                    count: t.count,
+                    percentage: totalAnime > 0 ? Math.round((t.count / totalAnime) * 100) : 0
+                }));
+            }
+            if (userStatistics.anime.studios && userStatistics.anime.studios.length > 0) {
+                topStudios = userStatistics.anime.studios.slice(0, 5).map(s => ({
+                    name: s.studio.name,
+                    count: s.count
+                }));
+            }
+            if (userStatistics.anime.formats && userStatistics.anime.formats.length > 0) {
+                topFormats = userStatistics.anime.formats.slice(0, 3).map(f => ({
+                    name: f.format,
+                    count: f.count
+                }));
+            }
+        }
+        if (userStatistics.manga) {
+            totalManga = userStatistics.manga.count;
+            totalChapters = userStatistics.manga.chaptersRead;
+            totalVolumes = userStatistics.manga.volumesRead;
+            if (userStatistics.manga.statuses && userStatistics.manga.statuses.length > 0) {
+                const statusMap = new Map(userStatistics.manga.statuses.map(s => [s.status, s.count]));
+                completedManga = statusMap.get('COMPLETED') ?? completedManga;
+                droppedManga = statusMap.get('DROPPED') ?? droppedManga;
+                pausedManga = statusMap.get('PAUSED') ?? pausedManga;
+            }
+        }
     }
 
     const degeneracyWeights: Record<string, number> = {
@@ -588,7 +825,7 @@ export const processStats = (entries: MediaListEntry[], year: number | 'all', sc
             meanScore: avg
         },
         mangaStats: {
-            totalManga: mangaEntries.length,
+            totalManga,
             chaptersRead: totalChapters,
             volumesRead: totalVolumes,
             completed: completedManga,

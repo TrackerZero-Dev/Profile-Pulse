@@ -12,7 +12,7 @@ interface Toast {
   type: 'success' | 'error' | 'info';
 }
 
-type Page = 'home' | 'pulse' | 'privacy' | 'terms' | 'settings' | 'markdown' | 'wrapped' | 'data';
+type Page = 'home' | 'pulse' | 'privacy' | 'terms' | 'settings' | 'wrapped' | 'data';
 
 interface AppContextType {
   theme: 'light' | 'dark';
@@ -44,7 +44,6 @@ export const AppProvider = ({ children }: { children?: ReactNode }) => {
       if (path === '/terms') return 'terms';
       if (path === '/data') return 'data';
       if (path === '/settings') return 'settings';
-      if (path === '/markdown') return 'markdown';
       if (path === '/wrapped') return 'wrapped';
       return 'home';
   });
