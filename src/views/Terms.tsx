@@ -12,7 +12,7 @@ const Terms = () => {
       <div className="bg-white dark:bg-anilist-gray p-8 md:p-12 rounded-[3rem] border border-gray-100 dark:border-anilist-highlight shadow-2xl space-y-8 text-sm leading-relaxed text-gray-600 dark:text-gray-400">
         <section>
           <h2 className="text-lg font-bold text-gray-800 dark:text-white mb-4 flex items-center gap-2">
-            <span className="w-2 h-6 bg-purple-50 rounded-full"></span>
+            <span className="w-2 h-6 bg-anilist-blue rounded-full"></span>
             1. Acceptance of Terms
           </h2>
           <p>
@@ -22,7 +22,7 @@ const Terms = () => {
 
         <section>
           <h2 className="text-lg font-bold text-gray-800 dark:text-white mb-4 flex items-center gap-2">
-            <span className="w-2 h-6 bg-purple-50 rounded-full"></span>
+            <span className="w-2 h-6 bg-anilist-blue rounded-full"></span>
             2. {t('usageRules')}
           </h2>
           <p>
@@ -37,7 +37,7 @@ const Terms = () => {
 
         <section>
           <h2 className="text-lg font-bold text-gray-800 dark:text-white mb-4 flex items-center gap-2">
-            <span className="w-2 h-6 bg-purple-50 rounded-full"></span>
+            <span className="w-2 h-6 bg-anilist-blue rounded-full"></span>
             3. {t('disclaimer')}
           </h2>
           <p>
@@ -47,7 +47,7 @@ const Terms = () => {
 
         <section>
           <h2 className="text-lg font-bold text-gray-800 dark:text-white mb-4 flex items-center gap-2">
-            <span className="w-2 h-6 bg-purple-50 rounded-full"></span>
+            <span className="w-2 h-6 bg-anilist-blue rounded-full"></span>
             4. Data Collection & Transparency
           </h2>
           <p>
@@ -57,7 +57,7 @@ const Terms = () => {
 
         <section>
           <h2 className="text-lg font-bold text-gray-800 dark:text-white mb-4 flex items-center gap-2">
-            <span className="w-2 h-6 bg-purple-50 rounded-full"></span>
+            <span className="w-2 h-6 bg-anilist-blue rounded-full"></span>
             5. {t('changesToService')}
           </h2>
           <p>

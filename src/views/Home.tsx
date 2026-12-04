@@ -2,18 +2,34 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { fetchAnilistUser, searchAnilistUsers, AnilistUser, AnilistSearchResult } from '../services/anilist';
+import { generateBadgeSvg } from '../services/badge';
 import { useApp } from '../context/AppContext';
-import { ActivityIcon, ToolIcon } from '../components/Icons';
+import {
+  ToolIcon,
+  CloseIcon,
+  ArrowLeftIcon,
+  ArrowUpRightIcon,
+  UserRadarIcon,
+  PaletteSwatchIcon,
+  ShareLaunchIcon,
+  PulseWaveformIcon,
+  AnalyticsChartIcon,
+  TvMediaIcon,
+  HourglassTimeIcon,
+  BookOpenIcon,
+  BookmarkIcon,
+  LockShieldIcon
+} from '../components/Icons';
 import { IS_LOGIN_ENABLED } from '../services/auth';
 
-const ToolCard: React.FC<{ title: string, description: string, status: string, icon: string, disabled?: boolean, onClick?: () => void }> = ({ title, description, status, icon, disabled = true, onClick }) => (
+const ToolCard: React.FC<{ title: string, description: string, status: string, icon: React.ReactNode, disabled?: boolean, onClick?: () => void }> = ({ title, description, status, icon, disabled = true, onClick }) => (
   <div onClick={!disabled ? onClick : undefined} className={`p-6 rounded-[2.5rem] border transition-all duration-300 group animate-scale-in flex flex-col justify-between
     ${disabled ? 'bg-anilist-light-bg dark:bg-anilist-dark border-gray-200 dark:border-anilist-highlight opacity-75 cursor-not-allowed hover:opacity-100' : 'bg-white dark:bg-anilist-gray border-gray-100 dark:border-anilist-highlight hover:shadow-2xl hover:-translate-y-1 cursor-pointer'}
   `}>
     <div>
       <div className="flex items-center justify-between mb-2">
         <div className="flex items-center gap-3">
-          <span className="text-2xl group-hover:rotate-12 transition-transform duration-500">{icon}</span>
+          <span className="text-anilist-blue group-hover:scale-110 transition-transform duration-300 flex items-center justify-center">{icon}</span>
           <h4 className="text-lg font-bold text-gray-800 dark:text-white">{title}</h4>
         </div>
         <span className={`text-[10px] font-black uppercase px-2 py-1 rounded ${disabled ? 'bg-gray-200 dark:bg-gray-800 text-gray-600 dark:text-gray-400' : 'bg-anilist-blue text-white'}`}>{status}</span>
@@ -23,7 +39,7 @@ const ToolCard: React.FC<{ title: string, description: string, status: string, i
   </div>
 );
 
-const StatItem: React.FC<{ label: string, value: string | number, subValue?: string, icon: string, color: string, comparison?: { diff: string, better: boolean } }> = ({ label, value, subValue, icon, color, comparison }) => (
+const StatItem: React.FC<{ label: string, value: string | number, subValue?: string, icon: React.ReactNode, color: string, comparison?: { diff: string, better: boolean } }> = ({ label, value, subValue, icon, color, comparison }) => (
   <div className="bg-white/50 dark:bg-anilist-dark/30 backdrop-blur-md p-4 rounded-2xl border border-white/20 dark:border-anilist-highlight/50 flex flex-col gap-3 group hover:border-anilist-blue/50 transition-all duration-300 active:scale-95 animate-scale-in">
     <div className="flex items-center gap-3">
       <div className={`w-8 h-8 rounded-lg flex items-center justify-center text-lg shadow-sm group-hover:scale-110 transition-transform duration-500 ${color}`}>
@@ -64,28 +80,96 @@ const FavoriteCard: React.FC<{ item: any }> = ({ item }) => (
   </div>
 );
 
-const OnboardingStep: React.FC<{ number: string, title: string, desc: string, icon: React.ReactNode, delay: string, t: any }> = ({ number, title, desc, icon, delay, t }) => (
-  <div className={`flex flex-col items-center text-center p-6 bg-white dark:bg-anilist-gray rounded-[2.5rem] border border-gray-100 dark:border-anilist-highlight shadow-sm hover:shadow-xl transition-all duration-500 hover:-translate-y-1 group animate-fade-in-up ${delay}`}>
-    <div className="w-16 h-16 rounded-[2rem] bg-blue-50 dark:bg-blue-900/20 text-anilist-blue flex items-center justify-center mb-6 text-3xl shadow-inner group-hover:scale-110 transition-transform duration-500">
-      {icon}
+const WorkflowStep: React.FC<{
+  index: string;
+  title: string;
+  desc: string;
+  icon: React.ReactNode;
+  artifact: React.ReactNode;
+}> = ({ index, title, desc, icon, artifact }) => (
+  <div className="py-8 px-2 sm:px-6 lg:px-8 flex flex-col justify-between gap-6 group">
+    <div className="space-y-4">
+      <div className="flex items-center justify-between">
+        <span className="font-mono text-sm font-bold tracking-wider text-anilist-blue tabular-nums">{index}</span>
+        <div className="text-anilist-blue/85 group-hover:text-anilist-blue group-hover:scale-105 transition-all duration-200">
+          {icon}
+        </div>
+      </div>
+      <div className="space-y-2">
+        <h4 className="text-lg font-bold text-gray-900 dark:text-white tracking-tight">{title}</h4>
+        <p className="text-sm text-gray-500 dark:text-gray-400 leading-relaxed">{desc}</p>
+      </div>
     </div>
-    <span className="text-[10px] font-black text-anilist-blue uppercase mb-2 tracking-widest bg-blue-50 dark:bg-blue-900/30 px-2 py-0.5 rounded-full">Step {number}</span>
-    <h4 className="font-bold text-gray-800 dark:text-white mb-2">{title}</h4>
-    <p className="text-xs text-gray-500 dark:text-gray-400 leading-relaxed">{desc}</p>
+    <div className="pt-4 border-t border-gray-200/70 dark:border-anilist-highlight/60">
+      {artifact}
+    </div>
   </div>
 );
 
-const ToolkitSummaryItem: React.FC<{ title: string, desc: string, icon: string, link: string, status: string }> = ({ title, desc, icon, link, status }) => (
-  <Link to={link} className="flex flex-col p-8 bg-white dark:bg-anilist-gray rounded-[2.5rem] border border-gray-100 dark:border-anilist-highlight hover:border-anilist-blue shadow-lg hover:shadow-2xl transition-all duration-500 group">
-    <div className="flex items-center justify-between mb-6">
-      <div className="w-14 h-14 bg-gray-50 dark:bg-anilist-dark rounded-2xl flex items-center justify-center text-3xl group-hover:scale-110 group-hover:rotate-6 transition-transform">
-        {icon}
+const WrappedMiniPreview = () => (
+  <div className="bg-[#0b1622] text-white p-5 rounded-t-xl border-t border-x border-white/10 shadow-inner select-none">
+    <div className="flex items-center justify-between pb-3 mb-3 border-b border-white/10">
+      <div className="flex items-center gap-2.5">
+        <div className="w-7 h-7 rounded-lg bg-gradient-to-br from-[#3db4f2] to-cyan-400 flex items-center justify-center text-[11px] font-black text-[#0b1622]">
+          AW
+        </div>
+        <div>
+          <div className="text-[11px] font-bold tracking-tight text-white">AniWrapped 2026</div>
+          <div className="text-[9px] text-gray-400 font-mono tabular-nums">142 Anime · 1,840 Episodes</div>
+        </div>
       </div>
-      <span className="px-3 py-1 bg-blue-50 dark:bg-blue-900/20 text-anilist-blue text-[9px] font-black uppercase rounded-lg border border-blue-100 dark:border-blue-900/30">{status}</span>
+      <div className="text-[10px] font-mono text-[#3db4f2] tabular-nums">4:3 · 9:16 · 16:9 · 1:1</div>
     </div>
-    <h4 className="text-xl font-bold text-gray-800 dark:text-white mb-2 group-hover:text-anilist-blue transition-colors">{title}</h4>
-    <p className="text-sm text-gray-500 dark:text-gray-400 leading-relaxed">{desc}</p>
-  </Link>
+
+    <div className="grid grid-cols-12 gap-3">
+      <div className="col-span-7 bg-[#151f2e] rounded-lg p-3 border border-white/5 space-y-2">
+        <div className="flex items-center justify-between text-[9px] text-gray-400 font-semibold">
+          <span>Top Genres</span>
+          <span className="font-mono text-[#3db4f2] tabular-nums">86.4 hrs</span>
+        </div>
+        <div className="space-y-1.5">
+          {[
+            { label: 'Action', pct: '86%', color: '#3db4f2' },
+            { label: 'Drama', pct: '68%', color: '#818cf8' },
+            { label: 'Sci-Fi', pct: '52%', color: '#34d399' },
+          ].map((g) => (
+            <div key={g.label} className="space-y-0.5">
+              <div className="flex justify-between text-[9px] text-gray-300">
+                <span>{g.label}</span>
+                <span className="font-mono text-gray-400 tabular-nums">{g.pct}</span>
+              </div>
+              <div className="h-1.5 w-full bg-[#0b1622] rounded-full overflow-hidden">
+                <div className="h-full rounded-full" style={{ width: g.pct, backgroundColor: g.color }} />
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      <div className="col-span-5 bg-[#151f2e] rounded-lg p-3 border border-white/5 flex flex-col justify-between">
+        <div className="flex items-center justify-between text-[9px] text-gray-400 font-semibold">
+          <span>Activity Pulse</span>
+          <span className="font-mono text-emerald-400 tabular-nums">8.4 avg</span>
+        </div>
+        <svg viewBox="0 0 120 44" className="w-full h-11 overflow-visible my-1" aria-hidden="true">
+          <polyline
+            fill="none"
+            stroke="#3db4f2"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            points="4,36 22,28 40,32 58,14 76,20 94,8 116,12"
+          />
+          <circle cx="94" cy="8" r="2.8" fill="#3db4f2" />
+        </svg>
+        <div className="flex items-center justify-between text-[8px] font-mono text-gray-400 tabular-nums">
+          <span>JAN</span>
+          <span>JUN</span>
+          <span>DEC</span>
+        </div>
+      </div>
+    </div>
+  </div>
 );
 
 const Home = () => {
@@ -100,11 +184,57 @@ const Home = () => {
   const [recentSearches, setRecentSearches] = useState<AnilistSearchResult[]>([]);
   const [isSticky, setIsSticky] = useState(false);
   const [viewSelf, setViewSelf] = useState(false);
+  const [hitBadgeSvg, setHitBadgeSvg] = useState('');
+  const [customBadgeSvg, setCustomBadgeSvg] = useState('');
   
   const dropdownRef = useRef<HTMLFormElement>(null);
   const markerRef = useRef<HTMLDivElement>(null);
 
   const displayedUser = searchedUser || (viewSelf && currentUser ? currentUser : null);
+
+  useEffect(() => {
+    let active = true;
+    const baseStyle = { fontFamily: 'Verdana', isBold: false, isItalic: false, isUnderline: false, isStrikethrough: false };
+    const rightStyle = { fontFamily: 'Verdana', isBold: true, isItalic: false, isUnderline: false, isStrikethrough: false };
+    Promise.all([
+      generateBadgeSvg({
+        label: 'Profile Views',
+        count: '1,428',
+        style: 'flat',
+        leftColor: '#151f2e',
+        rightColor: '#3db4f2',
+        leftTextColor: '#ffffff',
+        rightTextColor: '#ffffff',
+        minDigits: 0,
+        leftStyle: baseStyle,
+        rightStyle,
+        renderLeft: true,
+        renderRight: true,
+        standalone: false,
+      }),
+      generateBadgeSvg({
+        label: 'Watching',
+        count: 'Frieren',
+        style: 'plastic',
+        leftColor: '#1e1b4b',
+        rightColor: '#ec4899',
+        leftTextColor: '#ffffff',
+        rightTextColor: '#ffffff',
+        minDigits: 0,
+        leftStyle: baseStyle,
+        rightStyle,
+        renderLeft: true,
+        renderRight: true,
+        standalone: false,
+      }),
+    ]).then(([hit, custom]) => {
+      if (active) {
+        setHitBadgeSvg(hit);
+        setCustomBadgeSvg(custom);
+      }
+    }).catch(() => {});
+    return () => { active = false; };
+  }, []);
 
   useEffect(() => {
     const handleScroll = () => {
@@ -226,7 +356,7 @@ const Home = () => {
               <span className="w-1.5 h-1.5 rounded-full bg-anilist-blue animate-ping"></span>
               {t('liveCounter')}
             </div>
-            <h2 className="text-5xl md:text-7xl font-black text-gray-800 dark:text-white mb-6 tracking-tighter leading-[0.95] drop-shadow-sm animate-fade-in-up">
+            <h2 className="text-5xl md:text-7xl font-black text-gray-800 dark:text-white mb-6 tracking-tighter leading-[0.95] drop-shadow-sm animate-fade-in-up text-balance">
               {t('heroTitle1')} <br/><span className="text-anilist-blue">{t('heroTitle2')}</span>
             </h2>
             <p className="text-lg text-gray-500 dark:text-gray-400 mb-10 max-w-md mx-auto animate-fade-in-up animate-delay-100">
@@ -236,9 +366,10 @@ const Home = () => {
               <div className="animate-fade-in-up animate-delay-200">
                 <button 
                     onClick={() => setViewSelf(true)}
-                    className="group relative inline-flex items-center justify-center px-8 py-3 font-black text-white transition-all duration-200 bg-anilist-blue text-sm uppercase tracking-wider rounded-2xl hover:bg-blue-500 hover:scale-105 shadow-lg shadow-blue-500/30"
+                    className="group relative inline-flex items-center justify-center gap-2 px-8 py-3 font-black text-white transition-all duration-200 bg-anilist-blue text-sm uppercase tracking-wider rounded-2xl hover:bg-blue-500 hover:scale-105 shadow-lg shadow-blue-500/30"
                 >
-                    <span className="mr-2">⚡</span> {t('myAccount')} Dashboard
+                    <PulseWaveformIcon size={18} />
+                    <span>{t('myAccount')} Dashboard</span>
                 </button>
                 <p className="mt-3 text-[10px] font-bold text-gray-400 uppercase tracking-widest">{t('loggedInAs')} {currentUser.name}</p>
               </div>
@@ -254,8 +385,8 @@ const Home = () => {
             <form onSubmit={(e) => { e.preventDefault(); handleSearch(); }} className="relative group animate-fade-in animate-delay-200 z-50" ref={dropdownRef}>
               <div className={`absolute -inset-1 bg-gradient-to-r from-anilist-blue to-cyan-400 rounded-3xl blur opacity-10 group-focus-within:opacity-40 transition-opacity duration-700 ${isSticky ? 'hidden' : ''}`}></div>
               <input type="text" placeholder={t('findUser')} value={username} onChange={(e) => { setUsername(e.target.value); if (searchedUser) setSearchedUser(null); }} className={`relative w-full bg-white dark:bg-anilist-gray border-2 border-gray-100 dark:border-anilist-highlight focus:border-anilist-blue rounded-2xl py-4 px-6 text-lg text-gray-900 dark:text-white outline-none shadow-2xl transition-all duration-500 ${isSticky ? 'py-3 text-base shadow-sm' : ''}`} />
-              <div className={`absolute right-2 top-2 bottom-2 flex gap-1 ${isSticky ? 'right-1.5 top-1.5 bottom-1.5' : ''}`}>
-                  {username && <button type="button" onClick={handleClearSearch} className="text-gray-400 hover:text-gray-600 px-3 transition-colors active:scale-90">✕</button>}
+              <div className={`absolute right-2 top-2 bottom-2 flex items-center gap-1 ${isSticky ? 'right-1.5 top-1.5 bottom-1.5' : ''}`}>
+                  {username && <button type="button" onClick={handleClearSearch} className="text-gray-400 hover:text-gray-600 px-2.5 transition-colors active:scale-90 flex items-center justify-center" aria-label="Clear search"><CloseIcon size={16} /></button>}
                   <button type="submit" disabled={loading} className="bg-anilist-blue hover:bg-blue-400 text-white font-black py-2 px-6 rounded-xl transition-all duration-300 shadow-lg active:scale-95 disabled:opacity-50">{t('go')}</button>
               </div>
               {showDropdown && (
@@ -302,23 +433,27 @@ const Home = () => {
            {viewSelf && !searchedUser && (
               <div className="flex justify-start">
                   <button onClick={() => setViewSelf(false)} className="flex items-center gap-2 text-gray-500 hover:text-anilist-blue transition-colors text-[10px] font-black uppercase tracking-widest bg-gray-100 dark:bg-anilist-gray/50 px-4 py-2 rounded-xl">
-                      ← {t('backToHome')}
+                      <ArrowLeftIcon size={14} />
+                      <span>{t('backToHome')}</span>
                   </button>
               </div>
            )}
            <div className="relative h-48 md:h-80 w-full rounded-[3rem] overflow-hidden bg-gray-200 dark:bg-anilist-gray shadow-inner group">
               {displayedUser.bannerImage ? (
-                <img src={displayedUser.bannerImage} alt="Banner" className="w-full h-full object-cover transition-transform duration-[2000ms] group-hover:scale-110" />
+                <img src={displayedUser.bannerImage} alt="Banner" referrerPolicy="no-referrer" className="w-full h-full object-cover transition-transform duration-[2000ms] group-hover:scale-110" />
               ) : (
                 <div className="w-full h-full bg-gradient-to-br from-anilist-blue to-cyan-500"></div>
               )}
               <div className="absolute inset-0 bg-gradient-to-t from-anilist-dark/90 via-anilist-dark/30 to-transparent" />
               <div className="absolute bottom-6 left-6 md:left-12 flex items-center gap-6">
-                 <img src={displayedUser.avatar.large} alt={displayedUser.name} className="w-24 h-24 md:w-44 md:h-44 rounded-[2rem] transition-transform duration-500 group-hover:scale-105" />
+                 <img src={displayedUser.avatar.large} alt={displayedUser.name} referrerPolicy="no-referrer" className="w-24 h-24 md:w-44 md:h-44 rounded-[2rem] object-cover transition-transform duration-500 group-hover:scale-105" />
                   <div className="text-left mb-2">
                     <h2 className="text-4xl md:text-6xl font-black text-white tracking-tighter drop-shadow-xl">{displayedUser.name}</h2>
                     <div className="flex items-center gap-3 mt-3">
-                        <a href={displayedUser.siteUrl} target="_blank" className="bg-white/20 backdrop-blur-md text-white px-5 py-2 rounded-full font-black text-[11px] uppercase tracking-tighter hover:bg-white hover:text-anilist-blue transition-all duration-300 active:scale-95">{t('anilistProfile')} ↗</a>
+                        <a href={displayedUser.siteUrl} target="_blank" className="inline-flex items-center gap-1.5 bg-white/20 backdrop-blur-md text-white px-5 py-2 rounded-full font-black text-[11px] uppercase tracking-tighter hover:bg-white hover:text-anilist-blue transition-all duration-300 active:scale-95">
+                          <span>{t('anilistProfile')}</span>
+                          <ArrowUpRightIcon size={13} />
+                        </a>
                     </div>
                   </div>
               </div>
@@ -328,14 +463,15 @@ const Home = () => {
               {/* Statistics Grid */}
               {displayedUser.statistics?.anime ? (
                   <div className="grid grid-cols-2 md:grid-cols-4 gap-4 md:gap-6 relative">
-                    <StatItem label={t('animeTitle')} value={displayedUser.statistics.anime.count} subValue={t('seen')} icon="📺" color="bg-blue-100 dark:bg-blue-900/30 text-blue-500" comparison={getComparison('anime')} />
-                    <StatItem label={t('timeSpent')} value={minutesToDays(displayedUser.statistics.anime.minutesWatched)} subValue={t('days')} icon="⏳" color="bg-purple-100 dark:bg-purple-900/30 text-purple-500" comparison={getComparison('minutes')} />
-                    <StatItem label={t('mangaEntries')} value={displayedUser.statistics.manga?.count || 0} subValue={t('read')} icon="📖" color="bg-green-100 dark:bg-green-900/30 text-green-500" comparison={getComparison('manga')} />
-                    <StatItem label={t('chapters')} value={displayedUser.statistics.manga?.chaptersRead || 0} icon="🔖" color="bg-orange-100 dark:bg-orange-900/30 text-orange-500" />
+                    <StatItem label={t('animeTitle')} value={displayedUser.statistics.anime.count} subValue={t('seen')} icon={<TvMediaIcon size={18} />} color="bg-blue-100 dark:bg-blue-900/30 text-blue-500" comparison={getComparison('anime')} />
+                    <StatItem label={t('timeSpent')} value={minutesToDays(displayedUser.statistics.anime.minutesWatched)} subValue={t('days')} icon={<HourglassTimeIcon size={18} />} color="bg-purple-100 dark:bg-purple-900/30 text-purple-500" comparison={getComparison('minutes')} />
+                    <StatItem label={t('mangaEntries')} value={displayedUser.statistics.manga?.count || 0} subValue={t('read')} icon={<BookOpenIcon size={18} />} color="bg-green-100 dark:bg-green-900/30 text-green-500" comparison={getComparison('manga')} />
+                    <StatItem label={t('chapters')} value={displayedUser.statistics.manga?.chaptersRead || 0} icon={<BookmarkIcon size={18} />} color="bg-orange-100 dark:bg-orange-900/30 text-orange-500" />
                   </div>
               ) : (
                   <div className="flex items-center justify-center py-10 text-gray-400 font-bold uppercase text-xs tracking-widest gap-3">
-                      <span className="text-xl">🔒</span> {t('privateStats')}
+                      <LockShieldIcon size={18} />
+                      <span>{t('privateStats')}</span>
                   </div>
               )}
 
@@ -396,74 +532,246 @@ const Home = () => {
 
               {/* Tools Section */}
               <div className="mt-16 border-t border-gray-100 dark:border-anilist-highlight pt-12">
-                <div className="flex items-center justify-between mb-10">
-                    <h3 className="text-2xl font-black text-gray-800 dark:text-white uppercase tracking-tighter flex items-center gap-3">
-                        <div className="text-anilist-blue animate-bounce-soft"><ToolIcon /></div>
+                <div className="flex items-center justify-between mb-8">
+                    <h3 className="text-2xl font-black text-gray-900 dark:text-white tracking-tight flex items-center gap-3">
+                        <span className="text-anilist-blue"><ToolIcon /></span>
                         {t('availableTools')}
                     </h3>
                 </div>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                  <ToolkitSummaryItem 
-                    title={t('dynamicPulse')} 
-                    desc={t('pulseDescUser')} 
-                    icon="⚡" 
-                    link="/pulse" 
-                    status="HOT" 
-                  />
-                  <ToolkitSummaryItem 
-                    title={t('generateWrapped')} 
-                    desc={t('wrappedDesc')} 
-                    icon="📊" 
-                    link="/wrapped" 
-                    status="NEW" 
-                  />
+                <div className="grid grid-cols-1 md:grid-cols-2 rounded-2xl border border-gray-200 dark:border-anilist-highlight bg-white/70 dark:bg-anilist-dark/40 divide-y md:divide-y-0 md:divide-x divide-gray-200 dark:divide-anilist-highlight overflow-hidden">
+                  <Link to="/pulse" className="p-7 flex flex-col justify-between gap-6 hover:bg-blue-50/40 dark:hover:bg-anilist-blue/5 transition-colors group">
+                    <div className="space-y-3">
+                      <div className="flex items-center justify-between text-xs text-gray-400">
+                        <span className="font-mono font-bold text-anilist-blue">01 · Dynamic SVG</span>
+                        <span className="text-anilist-blue"><PulseWaveformIcon size={22} /></span>
+                      </div>
+                      <h4 className="text-xl font-bold text-gray-900 dark:text-white group-hover:text-anilist-blue transition-colors">{t('dynamicPulse')}</h4>
+                      <p className="text-sm text-gray-500 dark:text-gray-400 leading-relaxed">{t('pulseDescUser')}</p>
+                    </div>
+                    <span className="inline-flex items-center gap-1.5 text-xs font-bold text-anilist-blue">
+                      <span>Open Counter Studio</span>
+                      <ArrowUpRightIcon size={14} className="group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform" />
+                    </span>
+                  </Link>
+                  <Link to="/wrapped" className="p-7 flex flex-col justify-between gap-6 hover:bg-blue-50/40 dark:hover:bg-anilist-blue/5 transition-colors group">
+                    <div className="space-y-3">
+                      <div className="flex items-center justify-between text-xs text-gray-400">
+                        <span className="font-mono font-bold text-anilist-blue">02 · Year-in-Review</span>
+                        <span className="text-anilist-blue"><AnalyticsChartIcon size={22} /></span>
+                      </div>
+                      <h4 className="text-xl font-bold text-gray-900 dark:text-white group-hover:text-anilist-blue transition-colors">{t('generateWrapped')}</h4>
+                      <p className="text-sm text-gray-500 dark:text-gray-400 leading-relaxed">{t('wrappedDesc')}</p>
+                    </div>
+                    <span className="inline-flex items-center gap-1.5 text-xs font-bold text-anilist-blue">
+                      <span>Generate Infographic</span>
+                      <ArrowUpRightIcon size={14} className="group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform" />
+                    </span>
+                  </Link>
                 </div>
               </div>
             </div>
         </div>
       ) : (
         <div className="w-full flex flex-col items-center">
-            {/* Landing Content for Anonymous Users */}
-            <div className="w-full max-w-6xl mt-20 px-6">
-                <div className="text-center mb-16">
-                    <h3 className="text-4xl font-black text-gray-800 dark:text-white uppercase tracking-tighter mb-4">Discover the Toolkit</h3>
-                    <p className="text-gray-500 dark:text-gray-400 max-w-xl mx-auto font-medium">Power up your Anilist profile with our collection of specialized customization tools.</p>
+            {/* Discover the Toolkit — Asymmetric Editorial Showcase */}
+            <section className="w-full max-w-6xl mt-20 px-6">
+                <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-10">
+                    <div>
+                        <p className="text-xs font-bold tracking-wide text-anilist-blue mb-2">Profile Pulse Suite</p>
+                        <h3 className="text-3xl md:text-4xl font-black text-gray-900 dark:text-white tracking-tight text-balance">
+                            Discover the Toolkit
+                        </h3>
+                    </div>
+                    <p className="text-sm md:text-base text-gray-500 dark:text-gray-400 max-w-md leading-relaxed">
+                        Purpose-built visual modules for your AniList bio and year-in-review exports.
+                    </p>
                 </div>
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                    <ToolkitSummaryItem 
-                      title="Hit Counter" 
-                      desc="Real-time visitor tracking with dynamic SVGs. Choose from multiple badge styles." 
-                      icon="⚡" 
-                      link="/pulse" 
-                      status="HOT" 
-                    />
-                    <ToolkitSummaryItem 
-                      title="AniWrapped" 
-                      desc="Generate a stunning year-in-review infographic of your anime journey." 
-                      icon="📊" 
-                      link="/wrapped" 
-                      status="NEW" 
-                    />
-                    <ToolkitSummaryItem 
-                      title="Custom Badges" 
-                      desc="Create static or animated badges for anything. Your Pulse, Your Choice." 
-                      icon="🎨" 
-                      link="/pulse" 
-                      status="EASY" 
-                    />
-                </div>
-            </div>
 
-            <div className="w-full max-w-6xl mt-32 px-6">
-                <div className="text-center mb-20">
-                    <h3 className="text-4xl font-black text-gray-800 dark:text-white uppercase tracking-tighter mb-4">{t('howItWorks')}</h3>
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+                    {/* Marquee Feature: AniWrapped */}
+                    <Link
+                        to="/wrapped"
+                        className="lg:col-span-7 rounded-2xl border border-gray-200/90 dark:border-anilist-highlight bg-white/90 dark:bg-anilist-gray/85 hover:border-anilist-blue/70 transition-colors duration-200 flex flex-col justify-between overflow-hidden group"
+                    >
+                        <div className="p-7 md:p-9 space-y-5">
+                            <div className="flex items-center justify-between">
+                                <div className="flex items-center gap-2 text-xs text-gray-500 dark:text-gray-400">
+                                    <span className="font-mono font-bold text-anilist-blue tabular-nums">01</span>
+                                    <span aria-hidden="true">·</span>
+                                    <span>Year-in-Review</span>
+                                    <span aria-hidden="true">·</span>
+                                    <span>4 Poster Layouts</span>
+                                    <span aria-hidden="true">·</span>
+                                    <span>2× PNG</span>
+                                </div>
+                                <span className="text-anilist-blue group-hover:scale-105 transition-transform duration-200">
+                                    <AnalyticsChartIcon size={24} />
+                                </span>
+                            </div>
+
+                            <div className="space-y-2.5">
+                                <h4 className="text-2xl md:text-3xl font-black text-gray-900 dark:text-white tracking-tight group-hover:text-anilist-blue transition-colors">
+                                    AniWrapped
+                                </h4>
+                                <p className="text-sm md:text-base text-gray-600 dark:text-gray-400 leading-relaxed max-w-xl">
+                                    Turn your AniList history into high-resolution bento infographics with adaptive banner palettes, studio rankings, and watch-time curves.
+                                </p>
+                            </div>
+
+                            <div className="inline-flex items-center gap-1.5 text-sm font-bold text-anilist-blue pt-1">
+                                <span>Open AniWrapped</span>
+                                <ArrowUpRightIcon size={15} className="group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform" />
+                            </div>
+                        </div>
+
+                        <div className="px-6 md:px-8 pt-2">
+                            <WrappedMiniPreview />
+                        </div>
+                    </Link>
+
+                    {/* Right Architectural Stack: Hit Counter + Custom Badges */}
+                    <div className="lg:col-span-5 rounded-2xl border border-gray-200/90 dark:border-anilist-highlight bg-white/90 dark:bg-anilist-gray/85 divide-y divide-gray-200/90 dark:divide-anilist-highlight flex flex-col overflow-hidden">
+                        <Link
+                            to="/pulse"
+                            className="flex-1 p-7 flex flex-col justify-between gap-5 hover:bg-blue-50/40 dark:hover:bg-anilist-blue/5 transition-colors duration-200 group"
+                        >
+                            <div className="space-y-3">
+                                <div className="flex items-center justify-between">
+                                    <div className="flex items-center gap-2 text-xs text-gray-500 dark:text-gray-400">
+                                        <span className="font-mono font-bold text-anilist-blue tabular-nums">02</span>
+                                        <span aria-hidden="true">·</span>
+                                        <span>Live SVG</span>
+                                        <span aria-hidden="true">·</span>
+                                        <span>Views & Visitors</span>
+                                    </div>
+                                    <span className="text-anilist-blue group-hover:scale-105 transition-transform duration-200">
+                                        <PulseWaveformIcon size={22} />
+                                    </span>
+                                </div>
+                                <h4 className="text-xl font-bold text-gray-900 dark:text-white tracking-tight group-hover:text-anilist-blue transition-colors">
+                                    Hit Counter
+                                </h4>
+                                <p className="text-sm text-gray-600 dark:text-gray-400 leading-relaxed">
+                                    Real-time profile visitor tracking with daily unique deduplication and instant SVG updates.
+                                </p>
+                            </div>
+
+                            <div className="flex items-center justify-between gap-4 pt-2">
+                                <div className="min-h-[24px] flex items-center">
+                                    {hitBadgeSvg ? (
+                                        <div dangerouslySetInnerHTML={{ __html: hitBadgeSvg }} />
+                                    ) : (
+                                        <span className="font-mono text-xs text-gray-400">Profile Views · 1,428</span>
+                                    )}
+                                </div>
+                                <span className="inline-flex items-center gap-1 text-xs font-bold text-anilist-blue whitespace-nowrap shrink-0">
+                                    <span>Configure</span>
+                                    <ArrowUpRightIcon size={14} className="group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform" />
+                                </span>
+                            </div>
+                        </Link>
+
+                        <Link
+                            to="/pulse"
+                            className="flex-1 p-7 flex flex-col justify-between gap-5 hover:bg-blue-50/40 dark:hover:bg-anilist-blue/5 transition-colors duration-200 group"
+                        >
+                            <div className="space-y-3">
+                                <div className="flex items-center justify-between">
+                                    <div className="flex items-center gap-2 text-xs text-gray-500 dark:text-gray-400">
+                                        <span className="font-mono font-bold text-anilist-blue tabular-nums">03</span>
+                                        <span aria-hidden="true">·</span>
+                                        <span>Static & Cycling</span>
+                                        <span aria-hidden="true">·</span>
+                                        <span>12 Fonts</span>
+                                    </div>
+                                    <span className="text-anilist-blue group-hover:scale-105 transition-transform duration-200">
+                                        <PaletteSwatchIcon size={22} />
+                                    </span>
+                                </div>
+                                <h4 className="text-xl font-bold text-gray-900 dark:text-white tracking-tight group-hover:text-anilist-blue transition-colors">
+                                    Custom Badges
+                                </h4>
+                                <p className="text-sm text-gray-600 dark:text-gray-400 leading-relaxed">
+                                    Craft static or animated two-state badges with custom typography, icons, and color pairs.
+                                </p>
+                            </div>
+
+                            <div className="flex items-center justify-between gap-4 pt-2">
+                                <div className="min-h-[24px] flex items-center">
+                                    {customBadgeSvg ? (
+                                        <div dangerouslySetInnerHTML={{ __html: customBadgeSvg }} />
+                                    ) : (
+                                        <span className="font-mono text-xs text-gray-400">Watching · Frieren</span>
+                                    )}
+                                </div>
+                                <span className="inline-flex items-center gap-1 text-xs font-bold text-anilist-blue whitespace-nowrap shrink-0">
+                                    <span>Design</span>
+                                    <ArrowUpRightIcon size={14} className="group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform" />
+                                </span>
+                            </div>
+                        </Link>
+                    </div>
                 </div>
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-10">
-                    <OnboardingStep number="1" title={t('step1Title')} desc={IS_LOGIN_ENABLED ? t('step1Desc') : t('heroSubtitle')} icon="🛰️" delay="animate-delay-100" t={t} />
-                    <OnboardingStep number="2" title={t('step2Title')} desc={t('step2Desc')} icon="🎨" delay="animate-delay-200" t={t} />
-                    <OnboardingStep number="3" title={t('step3Title')} desc={t('step3Desc')} icon="🚀" delay="animate-delay-300" t={t} />
+            </section>
+
+            {/* How it Works — Continuous Architectural Flow */}
+            <section className="w-full max-w-6xl mt-28 px-6">
+                <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-10">
+                    <div>
+                        <p className="text-xs font-bold tracking-wide text-anilist-blue mb-2">Three-Step Workflow</p>
+                        <h3 className="text-3xl md:text-4xl font-black text-gray-900 dark:text-white tracking-tight text-balance">
+                            {t('howItWorks')}
+                        </h3>
+                    </div>
+                    <p className="text-sm md:text-base text-gray-500 dark:text-gray-400 max-w-md leading-relaxed">
+                        From profile lookup to live markdown embed in under a minute—no complex setup required.
+                    </p>
                 </div>
-            </div>
+
+                <div className="grid grid-cols-1 lg:grid-cols-3 border-y border-gray-200/90 dark:border-anilist-highlight divide-y lg:divide-y-0 lg:divide-x divide-gray-200/90 dark:divide-anilist-highlight">
+                    <WorkflowStep
+                        index="01"
+                        title={t('step1Title')}
+                        desc={IS_LOGIN_ENABLED ? t('step1Desc') : t('heroSubtitle')}
+                        icon={<UserRadarIcon size={26} />}
+                        artifact={
+                            <div className="flex items-center justify-between text-xs font-mono text-gray-500 dark:text-gray-400">
+                                <span className="truncate">anilist.co/user/TrackerZero</span>
+                                <span className="text-anilist-blue font-semibold shrink-0 ml-2">Lookup</span>
+                            </div>
+                        }
+                    />
+                    <WorkflowStep
+                        index="02"
+                        title={t('step2Title')}
+                        desc={t('step2Desc')}
+                        icon={<PaletteSwatchIcon size={26} />}
+                        artifact={
+                            <div className="flex items-center justify-between text-xs font-mono text-gray-500 dark:text-gray-400">
+                                <div className="flex items-center gap-1.5">
+                                    <span className="w-3.5 h-3.5 rounded-sm bg-[#3db4f2] inline-block border border-black/10" />
+                                    <span className="w-3.5 h-3.5 rounded-sm bg-[#0b1622] inline-block border border-white/15" />
+                                    <span className="w-3.5 h-3.5 rounded-sm bg-[#ec4899] inline-block border border-black/10" />
+                                    <span className="ml-1">13 Themes</span>
+                                </div>
+                                <span className="text-anilist-blue font-semibold">Live Preview</span>
+                            </div>
+                        }
+                    />
+                    <WorkflowStep
+                        index="03"
+                        title={t('step3Title')}
+                        desc={t('step3Desc')}
+                        icon={<ShareLaunchIcon size={26} />}
+                        artifact={
+                            <div className="flex items-center justify-between text-xs font-mono text-gray-500 dark:text-gray-400">
+                                <span className="truncate">[![Pulse](.../pulse.svg)](...)</span>
+                                <span className="text-anilist-blue font-semibold shrink-0 ml-2">Markdown</span>
+                            </div>
+                        }
+                    />
+                </div>
+            </section>
         </div>
       )}
     </div>

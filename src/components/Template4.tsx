@@ -1,6 +1,7 @@
 import React from 'react';
 import { AnilistUser, MediaListEntry } from '../services/anilist';
 import { WrappedStats } from '../services/wrappedStats';
+import ResilientImage from './ResilientImage';
 
 interface Template4Props {
     stats: WrappedStats;
@@ -30,7 +31,20 @@ const Template4: React.FC<Template4Props> = ({ stats, user, entries, year, theme
             <div className="relative z-10 flex gap-6 h-[220px]">
                 <div className="flex-1 rounded-3xl p-8 flex items-center gap-8 shadow-xl relative overflow-hidden" style={{ backgroundColor: cardBg }}>
                     <div className="absolute top-0 right-0 w-48 h-48 opacity-10 -mr-12 -mt-12 rounded-full" style={{ backgroundColor: accent }}></div>
-                    <img src={user.avatar.large} alt={user.name} className="w-36 h-36 rounded-2xl object-cover shadow-lg z-10 border-2 shrink-0" style={{ borderColor: accent }} crossOrigin="anonymous" />
+                    <ResilientImage
+                        src={user.avatar?.large || user.avatar?.medium}
+                        alt={user.name}
+                        className="w-36 h-36 rounded-2xl object-cover shadow-lg z-10 border-2 shrink-0"
+                        style={{ borderColor: accent }}
+                        fallback={
+                            <div
+                                className="w-36 h-36 rounded-2xl shadow-lg z-10 border-2 shrink-0 flex items-center justify-center text-5xl font-black"
+                                style={{ borderColor: accent, backgroundColor: bg, color: accent }}
+                            >
+                                {user.name?.charAt(0)?.toUpperCase() || '?'}
+                            </div>
+                        }
+                    />
                     <div className="z-10 flex-1 min-w-0">
                         <h1 className="text-5xl font-black mb-2 truncate whitespace-nowrap">{user.name}</h1>
                         <h2 className="text-2xl font-bold opacity-60 tracking-wider uppercase whitespace-nowrap">
@@ -43,9 +57,14 @@ const Template4: React.FC<Template4Props> = ({ stats, user, entries, year, theme
                 </div>
                 
                 {/* Total Stats Block */}
-                <div className="w-[320px] rounded-3xl p-8 flex flex-col justify-center items-center shadow-xl text-center relative overflow-hidden shrink-0" style={{ backgroundColor: cardBg }}>
-                    <div className="text-7xl font-black leading-none mb-2 whitespace-nowrap" style={{ color: accent }}>{stats.totalDays}</div>
-                    <div className="text-lg font-bold uppercase tracking-widest opacity-60 whitespace-nowrap">Days Watched</div>
+                <div className="w-[320px] rounded-3xl p-6 flex flex-col justify-center items-center shadow-xl text-center relative overflow-hidden shrink-0" style={{ backgroundColor: cardBg }}>
+                    <div className="text-5xl font-black leading-none mb-1 whitespace-nowrap" style={{ color: accent }}>
+                        {Math.round(stats.totalMinutes / 60).toLocaleString()} <span className="text-2xl font-bold opacity-80" style={{ color: text }}>hrs</span>
+                    </div>
+                    <div className="text-xs font-bold uppercase tracking-widest opacity-60 mb-2 whitespace-nowrap">Hours Watched</div>
+                    <div className="w-12 h-0.5 rounded-full my-1 opacity-20" style={{ backgroundColor: accent }}></div>
+                    <div className="text-2xl font-black whitespace-nowrap mt-1" style={{ color: accent }}>{stats.totalDays}</div>
+                    <div className="text-xs font-bold uppercase tracking-widest opacity-60 whitespace-nowrap">Days Active{year !== 'all' ? ' / 365' : ''}</div>
                 </div>
             </div>
 
@@ -60,7 +79,7 @@ const Template4: React.FC<Template4Props> = ({ stats, user, entries, year, theme
                     <div className="flex-1 flex gap-5 min-h-0">
                         {topAnime.slice(0, 3).map((anime, i) => (
                             <div key={anime.media.id} className="flex-1 relative rounded-2xl overflow-hidden shadow-lg border border-white/5">
-                                <img src={anime.media.coverImage.large} className="w-full h-full object-cover" crossOrigin="anonymous" />
+                                <ResilientImage src={anime.media.coverImage.large} className="w-full h-full object-cover" />
                                 <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/20 to-transparent"></div>
                                 <div className="absolute bottom-5 left-5 right-5">
                                     <div className="text-5xl font-black mb-2 drop-shadow-lg" style={{ color: accent }}>#{i + 1}</div>
@@ -112,9 +131,15 @@ const Template4: React.FC<Template4Props> = ({ stats, user, entries, year, theme
                      </div>
                 </div>
                 
-                <div className="w-1/2 rounded-3xl p-8 shadow-xl flex flex-col justify-center text-right border-2" style={{ backgroundColor: cardBg, borderColor: accent }}>
-                    <div className="text-3xl font-black tracking-widest uppercase whitespace-nowrap" style={{ color: accent }}>ANIWRAPPED</div>
-                    <div className="text-sm font-bold uppercase opacity-60 mt-2 tracking-wider whitespace-nowrap">anilist.co/user/{user.name}</div>
+                <div className="w-1/2 rounded-3xl p-8 shadow-xl flex items-center justify-between gap-4 border-2" style={{ backgroundColor: cardBg, borderColor: accent }}>
+                    <div className="flex flex-col items-start text-left leading-tight shrink-0 opacity-80">
+                        <span className="text-[11px] font-bold uppercase tracking-widest whitespace-nowrap">Generated by</span>
+                        <span className="text-base font-black tracking-tight mt-0.5 whitespace-nowrap" style={{ color: accent }}>Profile Pulse</span>
+                    </div>
+                    <div className="flex flex-col items-end text-right min-w-0">
+                        <div className="text-2xl font-black tracking-widest uppercase whitespace-nowrap" style={{ color: accent }}>ANIWRAPPED</div>
+                        <div className="text-xs font-bold uppercase opacity-60 mt-1.5 tracking-wider whitespace-nowrap">anilist.co/user/{user.name}</div>
+                    </div>
                 </div>
             </div>
         </div>

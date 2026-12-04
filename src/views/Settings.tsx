@@ -1,11 +1,11 @@
 
 import React, { useState } from 'react';
 import { useApp } from '../context/AppContext';
-import { TrashIcon, SunIcon, MoonIcon, MinusIcon, PlusIcon } from '../components/Icons';
+import { TrashIcon, SunIcon, MoonIcon, SettingsIcon, InfoCircleIcon, DownloadTrayIcon, UploadTrayIcon } from '../components/Icons';
 import { dbService } from '../services/db';
 
 const Settings = () => {
-  const { theme, toggleTheme, zoom, setZoom, t, showToast } = useApp();
+  const { theme, toggleTheme, t, showToast } = useApp();
   const [pruneDays, setPruneDays] = useState(30);
 
   const handleClearData = async () => {
@@ -61,19 +61,15 @@ const Settings = () => {
       }
   };
 
-  const incrementZoom = () => setZoom(Math.min(150, zoom + 5));
-  const decrementZoom = () => setZoom(Math.max(50, zoom - 5));
-
   const stats = [
-      { label: 'Theme', value: theme === 'dark' ? t('darkMode') : 'Light Mode' },
-      { label: 'Scale', value: `${zoom}%` }
+      { label: 'Theme', value: theme === 'dark' ? t('darkMode') : 'Light Mode' }
   ];
 
   return (
     <div className="max-w-3xl mx-auto py-12 px-6 animate-fade-in-up pb-24">
       <div className="flex items-center gap-4 mb-8">
           <div className="w-12 h-12 bg-anilist-blue/10 text-anilist-blue rounded-2xl flex items-center justify-center">
-              <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1 0-2.83 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V11a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
+              <SettingsIcon size={24} />
           </div>
           <h1 className="text-4xl font-black text-gray-800 dark:text-white tracking-tighter uppercase">{t('settings')}</h1>
       </div>
@@ -101,29 +97,10 @@ const Settings = () => {
                         </button>
                     </div>
 
-                    {/* Zoom Slider */}
-                    <div className="space-y-4">
-                        <div className="flex items-center justify-between">
-                            <div>
-                                <p className="font-bold text-gray-700 dark:text-gray-200">{t('zoom')}</p>
-                                <p className="text-xs text-gray-500">{t('zoomDesc')}</p>
-                            </div>
-                            <span className="text-sm font-black text-anilist-blue">{zoom}%</span>
-                        </div>
-                        <div className="flex items-center gap-4 bg-gray-50 dark:bg-anilist-dark/50 p-4 rounded-2xl border border-gray-100 dark:border-gray-800">
-                            <button onClick={decrementZoom} className="w-10 h-10 flex items-center justify-center bg-white dark:bg-anilist-gray rounded-full shadow-sm text-gray-500 active:scale-90 border border-gray-100 dark:border-gray-800 hover:text-anilist-blue transition-colors">
-                                <MinusIcon />
-                            </button>
-                            <input type="range" min="50" max="150" step="5" value={zoom} onChange={(e) => setZoom(parseInt(e.target.value))} className="flex-1 h-2 accent-anilist-blue cursor-pointer appearance-none bg-gray-300 dark:bg-gray-700 rounded-full" />
-                            <button onClick={incrementZoom} className="w-10 h-10 flex items-center justify-center bg-white dark:bg-anilist-gray rounded-full shadow-sm text-gray-500 active:scale-90 border border-gray-100 dark:border-gray-800 hover:text-anilist-blue transition-colors">
-                                <PlusIcon />
-                            </button>
-                        </div>
-                    </div>
                 </div>
             </div>
             
-            <div className="p-8 bg-gray-50 dark:bg-anilist-dark/30 grid grid-cols-2 gap-4">
+            <div className="p-6 bg-gray-50 dark:bg-anilist-dark/30 flex justify-center">
                 {stats.map(s => (
                     <div key={s.label} className="text-center">
                         <p className="text-[9px] font-black uppercase text-gray-400 mb-1">{s.label}</p>
@@ -147,9 +124,13 @@ const Settings = () => {
                         <p className="text-[10px] text-gray-500 mt-1">{t('exportDesc')}</p>
                     </div>
                     <div className="flex gap-2">
-                        <button onClick={handleExport} className="flex-1 bg-white dark:bg-anilist-gray border border-gray-200 dark:border-gray-700 py-2 rounded-xl text-xs font-bold text-anilist-blue hover:bg-anilist-blue hover:text-white transition-all">{t('exportJson')}</button>
-                        <label className="flex-1 bg-white dark:bg-anilist-gray border border-gray-200 dark:border-gray-700 py-2 rounded-xl text-xs font-bold text-anilist-blue hover:bg-anilist-blue hover:text-white transition-all text-center cursor-pointer">
-                            {t('importJson')}
+                        <button onClick={handleExport} className="flex-1 bg-white dark:bg-anilist-gray border border-gray-200 dark:border-gray-700 py-2 px-3 rounded-xl text-xs font-bold text-anilist-blue hover:bg-anilist-blue hover:text-white transition-all flex items-center justify-center gap-1.5">
+                            <DownloadTrayIcon size={14} />
+                            <span>{t('exportJson')}</span>
+                        </button>
+                        <label className="flex-1 bg-white dark:bg-anilist-gray border border-gray-200 dark:border-gray-700 py-2 px-3 rounded-xl text-xs font-bold text-anilist-blue hover:bg-anilist-blue hover:text-white transition-all text-center cursor-pointer flex items-center justify-center gap-1.5">
+                            <UploadTrayIcon size={14} />
+                            <span>{t('importJson')}</span>
                             <input type="file" accept=".json" onChange={handleImport} className="hidden" />
                         </label>
                     </div>
@@ -183,7 +164,7 @@ const Settings = () => {
             </h3>
             
             <div className="bg-blue-50 dark:bg-blue-900/20 p-4 rounded-2xl border border-blue-100 dark:border-blue-900/30 flex gap-4">
-                <div className="text-anilist-blue flex-shrink-0 mt-0.5">ℹ</div>
+                <div className="text-anilist-blue flex-shrink-0 mt-0.5"><InfoCircleIcon size={18} /></div>
                 <p className="text-xs text-blue-800 dark:text-blue-300 leading-relaxed">
                     {t('localOnly')}
                 </p>

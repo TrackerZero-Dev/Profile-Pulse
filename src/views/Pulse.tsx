@@ -7,7 +7,7 @@ import { generateBadgeSvg } from '../services/badge';
 import { fetchIconSvg, resolveSlug } from '../services/icons';
 import { useApp } from '../context/AppContext';
 import { dbService, SavedBadge } from '../services/db';
-import { CheckIcon, CopyIcon, BoldIcon, ItalicIcon, UnderlineIcon, StrikethroughIcon, ActivityIcon, TrashIcon } from '../components/Icons';
+import { CheckIcon, CopyIcon, BoldIcon, ItalicIcon, UnderlineIcon, StrikethroughIcon, ActivityIcon, TrashIcon, ArrowLeftIcon, CodeBracketIcon, KeyAccessIcon } from '../components/Icons';
 import CustomSelect from '../components/CustomSelect';
 import Dropdown from '../components/Dropdown';
 import ColorPicker from '../components/ColorPicker';
@@ -645,7 +645,7 @@ const Pulse = () => {
   if (isDynamic && !pulseData && !isLoading) {
     return (
       <div className="max-w-2xl mx-auto py-16 px-6 text-center animate-fade-in-up">
-        <button onClick={() => setViewMode('selection')} className="text-anilist-blue hover:underline text-sm font-bold mb-8">← {t('backToTools')}</button>
+        <button onClick={() => setViewMode('selection')} className="text-anilist-blue hover:underline text-sm font-bold mb-8 inline-flex items-center gap-1.5"><ArrowLeftIcon size={15} /> {t('backToTools')}</button>
         <h1 className="text-4xl font-black text-gray-800 dark:text-white uppercase tracking-tighter mb-4">{t('setupDynamic')}</h1>
         <p className="text-gray-500 dark:text-gray-400 mb-12">Choose how you'd like to access or create your dynamic Pulse badge.</p>
 
@@ -712,7 +712,7 @@ const Pulse = () => {
         <div className="w-full overflow-x-auto no-scrollbar border-b border-transparent">
             <div className="max-w-6xl mx-auto p-6 flex items-center justify-between min-w-max gap-8">
                 <div className="flex items-center gap-4">
-                    <button onClick={() => setViewMode('selection')} className="text-anilist-blue hover:underline text-sm font-bold whitespace-nowrap">← {t('availableTools')}</button>
+                    <button onClick={() => setViewMode('selection')} className="text-anilist-blue hover:underline text-sm font-bold whitespace-nowrap inline-flex items-center gap-1.5"><ArrowLeftIcon size={15} /> {t('availableTools')}</button>
                     <div className="flex items-center gap-2">
                         <span className="w-2 h-2 rounded-full bg-anilist-blue flex-shrink-0"></span>
                         <h2 className="text-2xl font-black text-gray-800 dark:text-white uppercase tracking-tighter whitespace-nowrap">{isStatic ? t('staticPulse') : `${pulseData?.user_id || 'User'}'s ${t('dynamicPulse')}`}</h2>
@@ -743,7 +743,7 @@ const Pulse = () => {
                            {PRESET_THEMES.map(th => (
                                <button key={th.name} onClick={() => applyTheme(th)} title={th.name} className="aspect-video w-full rounded-lg overflow-hidden border border-gray-200 dark:border-gray-700 hover:scale-105 transition-transform relative group">
                                   <div className="absolute inset-0 flex"><div className="w-1/2 h-full" style={{ backgroundColor: th.lBg }}></div><div className="w-1/2 h-full" style={{ backgroundColor: th.rBg }}></div></div>
-                                  <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center scale-75"><CheckIcon /></div>
+                                  <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center scale-75 text-green-400"><CheckIcon /></div>
                                 </button>
                            ))}
                         </div>
@@ -903,7 +903,7 @@ const Pulse = () => {
                     <div className="bg-white dark:bg-anilist-gray p-6 rounded-3xl border border-gray-200 dark:border-anilist-highlight shadow-xl">
                         <div className="flex items-center gap-3 mb-6">
                             <div className="w-8 h-8 rounded-lg bg-green-500/10 text-green-500 flex items-center justify-center">
-                                <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="16 18 22 12 16 6"></polyline><polyline points="8 6 2 12 8 18"></polyline></svg>
+                                <CodeBracketIcon size={18} />
                             </div>
                             <h4 className="font-bold text-gray-800 dark:text-white uppercase text-sm tracking-tight">{t('integrationSnippet')}</h4>
                         </div>
@@ -920,11 +920,7 @@ const Pulse = () => {
                                         : 'bg-white/10 hover:bg-white/20 dark:bg-white/5 dark:hover:bg-white/10 text-gray-400 dark:text-white'}
                                 `}
                             >
-                                {copiedStates['main'] ? (
-                                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
-                                        <polyline points="20 6 9 17 4 12"></polyline>
-                                    </svg>
-                                ) : <CopyIcon />}
+                                {copiedStates['main'] ? <CheckIcon size={16} /> : <CopyIcon size={16} />}
                             </button>
                         </div>
                         <p className="mt-4 text-[10px] text-gray-400 text-center leading-relaxed">
@@ -938,7 +934,7 @@ const Pulse = () => {
                                 }}
                                 className="w-full mt-4 py-3 rounded-xl font-bold text-sm bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-700 transition-all flex items-center justify-center gap-2"
                             >
-                                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"></path></svg>
+                                <KeyAccessIcon size={16} />
                                 View Access Key
                             </button>
                         )}
@@ -953,7 +949,7 @@ const Pulse = () => {
                                         <h4 className="text-[10px] font-black uppercase text-gray-400 tracking-widest">{t('staticPulses')}</h4>
                                     </div>
                                     <button onClick={() => setIsImportModalOpen(true)} className="p-1.5 rounded-lg hover:bg-gray-100 dark:hover:bg-anilist-highlight text-anilist-blue transition-colors" title="Import from code/URL">
-                                        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="16 18 22 12 16 6"></polyline><polyline points="8 6 2 12 8 18"></polyline></svg>
+                                        <CodeBracketIcon size={16} />
                                     </button>
                                 </div>
                                 
@@ -998,7 +994,7 @@ const Pulse = () => {
                                         <h4 className="text-[10px] font-black uppercase text-gray-400 tracking-widest">{t('dynamicPulses')}</h4>
                                     </div>
                                     <button onClick={() => setIsImportModalOpen(true)} className="p-1.5 rounded-lg hover:bg-gray-100 dark:hover:bg-anilist-highlight text-anilist-blue transition-colors" title="Import from code/URL">
-                                        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="16 18 22 12 16 6"></polyline><polyline points="8 6 2 12 8 18"></polyline></svg>
+                                        <CodeBracketIcon size={16} />
                                     </button>
                                 </div>
 
@@ -1091,7 +1087,7 @@ const Pulse = () => {
                             className="p-3 bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700 rounded-xl transition-colors text-gray-600 dark:text-gray-300"
                             title="Copy to clipboard"
                         >
-                            <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
+                            <CopyIcon size={18} />
                         </button>
                     </div>
                 </div>

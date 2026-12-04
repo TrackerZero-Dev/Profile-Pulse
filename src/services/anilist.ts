@@ -1,6 +1,6 @@
 
 const ANILIST_API_URL = import.meta.env.DEV ? `${window.location.origin}/api/anilist` : 'https://graphql.anilist.co';
-const CACHE_KEY_PREFIX = 'anilist_user_cache_v3_';
+const CACHE_KEY_PREFIX = 'anilist_user_cache_v4_';
 const CACHE_EXPIRY = 1000 * 60 * 10; // 10 minutes
 
 const fetchWithRetry = async (url: string, options: RequestInit, retries = 3, signal?: AbortSignal): Promise<Response> => {
@@ -43,6 +43,7 @@ export interface AnilistUser {
     anime: {
       count: number;
       meanScore?: number;
+      standardDeviation?: number;
       minutesWatched: number;
       episodesWatched: number;
       statuses?: Array<{ status: string; count: number }>;
@@ -165,6 +166,7 @@ query ($name: String) {
       anime {
         count
         meanScore
+        standardDeviation
         minutesWatched
         episodesWatched
         statuses {

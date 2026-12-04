@@ -7,6 +7,7 @@ export interface WrappedStats {
     totalMinutes: number;
     totalDays: string;
     avgScore: number;
+    scoreStdDev: number;
     userScoreFormat: string;
     degeneracy: { score: number; title: string };
     timeEquivalency: string;
@@ -130,6 +131,7 @@ export const processStats = (
     let totalMinutes = 0;
     let totalScore = 0;
     let scoreCount = 0;
+    const animeScores: number[] = [];
     
     let completedAnime = 0;
     let droppedAnime = 0;
@@ -264,6 +266,7 @@ export const processStats = (
         if (entry.score > 0) {
             totalScore += entry.score;
             scoreCount++;
+            animeScores.push(entry.score);
             
             // Bucket Logic
             let bucket = 0;
@@ -445,10 +448,24 @@ export const processStats = (
 
     // Top Genres
     const GLOBAL_GENRE_DISTRIBUTION: Record<string, number> = communityDistribution || {
-        'Comedy': 28, 'Action': 25, 'Fantasy': 15, 'Adventure': 14, 'Sci-Fi': 12,
-        'Romance': 12, 'Supernatural': 11, 'Drama': 10, 'Slice of Life': 9, 'Ecchi': 5,
-        'Mystery': 5, 'Mecha': 4, 'Horror': 3, 'Sports': 3, 'Psychological': 3,
-        'Music': 2, 'Thriller': 2, 'Mahou Shoujo': 1, 'Hentai': 3
+        'Action': 17.21,
+        'Comedy': 14.30,
+        'Adventure': 12.98,
+        'Fantasy': 12.44,
+        'Drama': 11.30,
+        'Supernatural': 7.59,
+        'Romance': 4.97,
+        'Slice of Life': 4.27,
+        'Sci-Fi': 3.58,
+        'Mystery': 2.66,
+        'Psychological': 2.17,
+        'Ecchi': 1.71,
+        'Sports': 1.59,
+        'Thriller': 1.08,
+        'Horror': 0.74,
+        'Mecha': 0.67,
+        'Music': 0.51,
+        'Mahou Shoujo': 0.23
     };
 
     const totalGenreTimeWatched = Object.values(genreMap).reduce((sum, data) => sum + data.timeWatched, 0);
@@ -506,10 +523,14 @@ export const processStats = (
     else if (mainGenre === 'Psychological') personaTitle = "The Mind Gamer";
     else if (mainGenre === 'Sports') personaTitle = "The MVP";
 
-    // Average Score Formatted
+    // Average Score & Standard Deviation Formatted
     let avg = 0;
+    let scoreStdDev = 0;
     if (scoreCount > 0) {
-        avg = parseFloat((totalScore / scoreCount).toFixed(2));
+        const rawMean = totalScore / scoreCount;
+        avg = parseFloat(rawMean.toFixed(2));
+        const variance = animeScores.reduce((sum, s) => sum + Math.pow(s - rawMean, 2), 0) / scoreCount;
+        scoreStdDev = parseFloat(Math.sqrt(variance).toFixed(2));
     }
 
     let mangaAvg = 0;
@@ -691,6 +712,18 @@ export const processStats = (
             totalAnime = userStatistics.anime.count;
             totalEpisodes = userStatistics.anime.episodesWatched;
             totalMinutes = userStatistics.anime.minutesWatched;
+            if (typeof userStatistics.anime.standardDeviation === 'number') {
+                const rawAnilistStdDev = userStatistics.anime.standardDeviation;
+                if (scoreFormat === 'POINT_10_DECIMAL' || scoreFormat === 'POINT_10') {
+                    scoreStdDev = parseFloat((rawAnilistStdDev / 10).toFixed(2));
+                } else if (scoreFormat === 'POINT_5') {
+                    scoreStdDev = parseFloat((rawAnilistStdDev / 20).toFixed(2));
+                } else if (scoreFormat === 'POINT_3') {
+                    scoreStdDev = parseFloat(((rawAnilistStdDev / 100) * 3).toFixed(2));
+                } else {
+                    scoreStdDev = parseFloat(rawAnilistStdDev.toFixed(1));
+                }
+            }
             if (userStatistics.anime.statuses && userStatistics.anime.statuses.length > 0) {
                 const statusMap = new Map(userStatistics.anime.statuses.map(s => [s.status, s.count]));
                 completedAnime = statusMap.get('COMPLETED') ?? completedAnime;
@@ -802,6 +835,7 @@ export const processStats = (
         totalMinutes,
         totalDays: activeDaysSet.size.toString(),
         avgScore: avg,
+        scoreStdDev,
         userScoreFormat: scoreFormat,
         degeneracy: { score: degeneracyScore, title: degeneracyTitle },
         timeEquivalency,

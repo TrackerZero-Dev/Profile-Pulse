@@ -7,7 +7,19 @@ import { domToBlob } from 'modern-screenshot';
 import { toBlob as htmlToImageToBlob } from 'html-to-image';
 import { getEmbeddedFontCSS, preloadEmbeddedFonts } from '../utils/fontEmbedder';
 import { Link } from 'react-router-dom';
-import { CheckIcon } from '../components/Icons';
+import {
+    CheckIcon,
+    CloseIcon,
+    FitScreenIcon,
+    AnalyticsChartIcon,
+    TemplateLayoutIcon,
+    PaletteSwatchIcon,
+    ImageFrameIcon,
+    HeartContributionIcon,
+    InfoCircleIcon,
+    DownloadTrayIcon,
+    SlidersTuneIcon
+} from '../components/Icons';
 import ColorPicker from '../components/ColorPicker';
 import { dbService } from '../services/db';
 import Template1 from '../components/Template1';
@@ -16,12 +28,17 @@ import Template3 from '../components/Template3';
 import Template4 from '../components/Template4';
 import { get, set } from 'idb-keyval';
 import { supabase } from '../services/supabase';
+import { resolveCorsDataUrl } from '../utils/imageLoader';
 
 // --- COLOR EXTRACTION ---
-const extractDominantColor = (imageUrl: string): Promise<string | null> => {
+const extractDominantColor = async (imageUrl: string): Promise<string | null> => {
+    const safeUrl = (await resolveCorsDataUrl(imageUrl)) || imageUrl;
     return new Promise((resolve) => {
         const img = new Image();
-        img.crossOrigin = 'Anonymous';
+        if (!safeUrl.startsWith('data:') && !safeUrl.startsWith('blob:')) {
+            img.crossOrigin = 'Anonymous';
+        }
+        img.referrerPolicy = 'no-referrer';
         img.onload = () => {
             const canvas = document.createElement('canvas');
             const ctx = canvas.getContext('2d');
@@ -66,7 +83,7 @@ const extractDominantColor = (imageUrl: string): Promise<string | null> => {
             }
         };
         img.onerror = () => resolve(null);
-        img.src = imageUrl;
+        img.src = safeUrl;
     });
 };
 
@@ -125,28 +142,55 @@ const DEFAULT_THEMES: Record<string, ThemeConfig> = {
 // --- CONSTANTS ---
 export type WrappedTemplateMode = 'template_1' | 'template_2' | 'template_3' | 'template_4';
 
-const TEMPLATE_DIMENSIONS: Record<WrappedTemplateMode, { width: number; height: number; label: string; aspect: string }> = {
-    template_1: { width: 1440, height: 1080, label: 'Template 1', aspect: '4:3 Desktop' },
-    template_2: { width: 1080, height: 1920, label: 'Template 2', aspect: '9:16 Story' },
-    template_3: { width: 1920, height: 1080, label: 'Template 3', aspect: '16:9 Cinema' },
-    template_4: { width: 1024, height: 1024, label: 'Template 4', aspect: '1:1 Square' },
+const TEMPLATE_DIMENSIONS: Record<WrappedTemplateMode, { width: number; height: number; label: string; aspect: string; summary: string }> = {
+    template_1: { width: 1440, height: 1080, label: 'Template 1', aspect: '4:3 Desktop', summary: 'Full bento grid with top anime, genre curve & milestones' },
+    template_2: { width: 1080, height: 1920, label: 'Template 2', aspect: '9:16 Story', summary: 'Vertical mobile poster for Reels, Stories & Discord' },
+    template_3: { width: 1920, height: 1080, label: 'Template 3', aspect: '16:9 Cinema', summary: 'Widescreen desktop showcase with studio & score panels' },
+    template_4: { width: 1024, height: 1024, label: 'Template 4', aspect: '1:1 Square', summary: 'Compact square summary built for X, Reddit & feeds' },
 };
 
-const FitScreenIcon = () => (
-    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"></path>
-    </svg>
-);
+const TemplateWireframe: React.FC<{ mode: WrappedTemplateMode; active: boolean }> = ({ mode, active }) => {
+    const strokeClass = active ? 'border-anilist-blue/70 bg-anilist-blue/10' : 'border-gray-300 dark:border-gray-700 bg-gray-100/80 dark:bg-[#0b1622]/70';
+    const blockClass = active ? 'bg-anilist-blue/35' : 'bg-gray-300/70 dark:bg-gray-700/70';
+    const accentBlock = active ? 'bg-anilist-blue' : 'bg-gray-400/70 dark:bg-gray-600';
 
-const FeatureItem = ({ icon, title, desc }: { icon: string, title: string, desc: string }) => (
-  <div className="flex gap-4 items-start p-6 bg-white/50 dark:bg-anilist-gray/50 rounded-3xl border border-gray-100 dark:border-anilist-highlight hover:shadow-xl transition-all duration-300 group">
-      <div className="w-12 h-12 rounded-2xl bg-blue-50 dark:bg-blue-900/20 text-anilist-blue flex items-center justify-center text-2xl flex-shrink-0 group-hover:scale-110 transition-transform">{icon}</div>
-      <div>
-          <h4 className="font-bold text-gray-800 dark:text-white text-sm uppercase tracking-tight">{title}</h4>
-          <p className="text-xs text-gray-500 dark:text-gray-400 mt-2 leading-relaxed">{desc}</p>
-      </div>
-  </div>
-);
+    if (mode === 'template_1') {
+        return (
+            <div className={`w-16 h-12 rounded-md border p-1 grid grid-cols-3 grid-rows-2 gap-1 transition-colors ${strokeClass}`}>
+                <div className={`col-span-2 rounded-[2px] ${accentBlock}`} />
+                <div className={`rounded-[2px] ${blockClass}`} />
+                <div className={`rounded-[2px] ${blockClass}`} />
+                <div className={`col-span-2 rounded-[2px] ${blockClass}`} />
+            </div>
+        );
+    }
+    if (mode === 'template_2') {
+        return (
+            <div className={`w-8 h-14 rounded-md border p-1 flex flex-col gap-1 transition-colors ${strokeClass}`}>
+                <div className={`h-3 rounded-[2px] ${accentBlock}`} />
+                <div className={`flex-1 rounded-[2px] ${blockClass}`} />
+                <div className={`h-2.5 rounded-[2px] ${blockClass}`} />
+            </div>
+        );
+    }
+    if (mode === 'template_3') {
+        return (
+            <div className={`w-20 h-11 rounded-md border p-1 grid grid-cols-4 gap-1 transition-colors ${strokeClass}`}>
+                <div className={`col-span-1 rounded-[2px] ${accentBlock}`} />
+                <div className={`col-span-2 rounded-[2px] ${blockClass}`} />
+                <div className={`col-span-1 rounded-[2px] ${blockClass}`} />
+            </div>
+        );
+    }
+    return (
+        <div className={`w-12 h-12 rounded-md border p-1 grid grid-cols-2 grid-rows-2 gap-1 transition-colors ${strokeClass}`}>
+            <div className={`rounded-[2px] ${accentBlock}`} />
+            <div className={`rounded-[2px] ${blockClass}`} />
+            <div className={`rounded-[2px] ${blockClass}`} />
+            <div className={`rounded-[2px] ${blockClass}`} />
+        </div>
+    );
+};
 
 const Wrapped = () => {
     const { t, currentUser, showToast } = useApp();
@@ -463,7 +507,32 @@ const Wrapped = () => {
         try {
             const userProfileData = await fetchAnilistUser(userToFetch, controller.signal);
             if (!userProfileData) throw new Error("User not found. Please check the username.");
-            setUserProfile(userProfileData);
+
+            // Eagerly resolve avatar and banner to CORS-safe data URLs in the background without blocking list fetch
+            const rawAvatarUrl = userProfileData.avatar?.large || userProfileData.avatar?.medium;
+            const rawBannerUrl = userProfileData.bannerImage;
+            const hydratedUser: AnilistUser = { ...userProfileData };
+            setUserProfile(hydratedUser);
+
+            void Promise.all([
+                resolveCorsDataUrl(rawAvatarUrl),
+                resolveCorsDataUrl(rawBannerUrl),
+            ]).then(([safeAvatar, safeBanner]) => {
+                if (controller.signal.aborted) return;
+                if (!safeAvatar && !safeBanner) return;
+                setUserProfile((prev) => {
+                    if (!prev || prev.id !== userProfileData.id) return prev;
+                    return {
+                        ...prev,
+                        avatar: {
+                            ...prev.avatar,
+                            large: safeAvatar || prev.avatar.large,
+                            medium: safeAvatar || prev.avatar.medium,
+                        },
+                        bannerImage: safeBanner || prev.bannerImage,
+                    };
+                });
+            });
             
             const selectedYear = targetYear !== undefined ? targetYear : year;
             const currentYear = selectedYear === 'all' ? 'all' : Number(selectedYear);
@@ -726,18 +795,15 @@ const Wrapped = () => {
             // 3. Pre-fetch images in card to ensure they are fully cached and decoded
             setDownloadProgressMsg('Preparing assets...');
             const images = Array.from(cardEl.querySelectorAll('img'));
-            await Promise.all(images.map(img => {
-                if (!img.src) return Promise.resolve(null);
-                return new Promise((resolve) => {
-                    if (img.complete && img.naturalWidth > 0) {
-                        return resolve(null);
-                    }
-                    const tempImg = new Image();
-                    tempImg.crossOrigin = "anonymous";
-                    tempImg.onload = () => resolve(null);
-                    tempImg.onerror = () => resolve(null); // Never block export on single network image error
-                    tempImg.src = img.src;
-                });
+            await Promise.all(images.map(async (img) => {
+                if (!img.src) return;
+                if (img.src.startsWith('data:') && img.complete && img.naturalWidth > 0) return;
+                if (img.complete && img.naturalWidth > 0 && img.crossOrigin === 'anonymous') return;
+                const safeDataUrl = await resolveCorsDataUrl(img.src);
+                if (safeDataUrl) {
+                    img.crossOrigin = null;
+                    img.src = safeDataUrl;
+                }
             }));
 
             const width = TEMPLATE_DIMENSIONS[mode].width;
@@ -806,22 +872,10 @@ const Wrapped = () => {
                     }
                 }
 
-                // B. Fetch over network with CORS and convert to Data URL
-                try {
-                    const response = await fetch(url, {
-                        mode: 'cors',
-                        credentials: 'omit',
-                    });
-                    if (response.ok) {
-                        const blob = await response.blob();
-                        return await new Promise<string>((resolve) => {
-                            const reader = new FileReader();
-                            reader.onloadend = () => resolve(reader.result as string);
-                            reader.readAsDataURL(blob);
-                        });
-                    }
-                } catch (e) {
-                    console.warn('Image fetch fallback for export:', url, e);
+                // B. Fetch over network bypassing any non-CORS browser cache entry and convert to Data URL
+                const resolvedDataUrl = await resolveCorsDataUrl(url);
+                if (resolvedDataUrl) {
+                    return resolvedDataUrl;
                 }
 
                 // C. Transparent 1x1 fallback to prevent unhandled external links from breaking SVG foreignObject
@@ -977,22 +1031,22 @@ const Wrapped = () => {
             )}
 
             {/* Header Area */}
-            <div className={`w-full max-w-7xl mx-auto flex flex-col items-center transition-all duration-700 ${stats ? 'mb-8' : 'mb-20 mt-12 md:mt-24'}`}>
-                <div className={`text-center transition-all duration-700 ${stats ? 'mb-6 scale-90' : 'mb-12 scale-100'}`}>
+            <div className={`w-full max-w-6xl mx-auto flex flex-col items-center transition-all duration-700 ${stats ? 'mb-8' : 'mb-16 mt-10 md:mt-20'}`}>
+                <div className={`text-center transition-all duration-700 ${stats ? 'mb-6' : 'mb-10'}`}>
                     <div className={`${stats ? 'hidden' : 'inline-flex'} items-center gap-2 bg-blue-50 dark:bg-blue-900/20 px-3 py-1 rounded-full text-[10px] font-black text-anilist-blue uppercase tracking-widest mb-6 border border-blue-100 dark:border-blue-900/50 shadow-sm animate-pulse-soft`}>
                         <span className="w-1.5 h-1.5 rounded-full bg-anilist-blue animate-ping"></span>
                         Anilist Profile Wrapped
                     </div>
-                    <h1 className={`${stats ? 'text-4xl' : 'text-5xl md:text-7xl'} font-black text-gray-800 dark:text-white tracking-tighter uppercase mb-3 leading-none transition-all`}>
+                    <h1 className={`${stats ? 'text-3xl md:text-4xl' : 'text-5xl md:text-7xl'} font-black text-gray-900 dark:text-white tracking-tight mb-3 leading-[0.98] transition-all text-balance`}>
                         {t('wrappedHero').split(' ')[0]} <span className="text-anilist-blue">AniWrapped</span>
                     </h1>
-                    <p className={`${stats ? 'text-sm' : 'text-lg'} text-gray-500 dark:text-gray-400 font-medium max-w-2xl mx-auto leading-relaxed`}>
-                        The ultimate <strong>Anilist profile customization</strong> tool. Create a stunning <strong>AniWrapped</strong> summary of your anime and manga journey with deep statistics and custom infographics.
+                    <p className={`${stats ? 'text-sm' : 'text-base md:text-lg'} text-gray-500 dark:text-gray-400 font-medium max-w-2xl mx-auto leading-relaxed`}>
+                        Turn your AniList history into high-resolution infographics with deep watch stats, adaptive palettes, and export-ready poster templates.
                     </p>
                 </div>
 
                 <div className="relative w-full max-w-3xl" ref={dropdownRef}>
-                    <div className="bg-white dark:bg-[#151f2e] p-4 rounded-3xl shadow-xl border border-gray-100 dark:border-gray-800 flex flex-col md:flex-row gap-4 items-center justify-center z-20 relative">
+                    <div className="bg-white dark:bg-[#151f2e] p-2.5 rounded-2xl shadow-lg border border-gray-200 dark:border-gray-800 flex flex-col md:flex-row gap-2.5 items-center justify-center z-20 relative">
                         <div className="relative w-full md:w-auto flex-1">
                             <input 
                                 type="text" 
@@ -1000,7 +1054,7 @@ const Wrapped = () => {
                                 onChange={handleSearchInput} 
                                 onFocus={() => { if (username.length >= 2 || recentSearches.length > 0) setShowDropdown(true); }}
                                 placeholder={t('findUser')}
-                                className="bg-gray-100 dark:bg-[#0b1622] text-gray-800 dark:text-white px-4 py-3 rounded-xl outline-none border border-transparent focus:border-anilist-blue w-full font-bold transition-all"
+                                className="bg-gray-50 dark:bg-[#0b1622] text-gray-800 dark:text-white px-4 py-3 rounded-xl outline-none border border-gray-200/70 dark:border-gray-800 focus:border-anilist-blue w-full font-bold transition-all"
                             />
                             {/* Search Dropdown */}
                             {showDropdown && (
@@ -1074,8 +1128,8 @@ const Wrapped = () => {
                                 className="w-3.5 h-3.5 rounded border-gray-300 text-anilist-blue focus:ring-anilist-blue"
                             />
                             Force fresh fetch (Bypass local cache)
-                            <span className="group relative ml-1">
-                                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="opacity-50 hover:opacity-100"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg>
+                            <span className="group relative ml-1 inline-flex items-center">
+                                <InfoCircleIcon size={14} className="opacity-60 hover:opacity-100 transition-opacity" />
                                 <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 w-48 p-2 bg-gray-900 text-white text-[10px] rounded shadow-xl opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all z-50 pointer-events-none text-center">
                                     We cache your raw AniList data locally to speed up generation and save API calls. Check this if your AniList profile has recently changed.
                                 </div>
@@ -1127,8 +1181,9 @@ const Wrapped = () => {
                                     Data fetched and processed in {(fetchTime / 1000).toFixed(2)} seconds.
                                 </div>
                                 {hasContributed && (
-                                    <div className="text-[10px] font-bold text-anilist-blue bg-blue-50 dark:bg-blue-900/20 px-3 py-1 rounded-full border border-blue-200 dark:border-blue-800 animate-fade-in-up">
-                                        🎉 Thank you for contributing to the AniWrapped Community Diet!
+                                    <div className="text-[10px] font-bold text-anilist-blue bg-blue-50 dark:bg-blue-900/20 px-3 py-1 rounded-full border border-blue-200 dark:border-blue-800 animate-fade-in-up inline-flex items-center gap-1.5">
+                                        <HeartContributionIcon size={14} />
+                                        <span>Thank you for contributing to the AniWrapped Community Diet!</span>
                                     </div>
                                 )}
                             </div>
@@ -1136,29 +1191,94 @@ const Wrapped = () => {
                     </div>
                 </div>
 
-                {/* Detailed Description Block - Disappears on stats */}
+                {/* Studio Capabilities & Format Strip — Disappears on stats */}
                 {!stats && !loading && (
-                    <div className="mt-20 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-8 w-full max-w-6xl animate-fade-in-up">
-                        <FeatureItem 
-                            icon="📊" 
-                            title="AniWrapped Statistics" 
-                            desc="Visualize genre distribution, favorite studios, and watch-time milestones with beautiful high-resolution charts." 
-                        />
-                        <FeatureItem 
-                            icon="📐" 
-                            title="Showcase Templates" 
-                            desc="Choose from 4 beautifully designed showcase templates tailored for desktop, mobile stories, and square posters." 
-                        />
-                        <FeatureItem 
-                            icon="🎨" 
-                            title="Custom Profile Themes" 
-                            desc="Create matching infographics with 12+ premium presets or design a custom color palette for your Anilist profile bio." 
-                        />
-                        <FeatureItem 
-                            icon="🖼️" 
-                            title="Shareable Infographics" 
-                            desc="Download your personalized anime year in review as a high-quality PNG. Perfect for Reddit, Twitter, or Discord." 
-                        />
+                    <div className="mt-16 w-full max-w-6xl space-y-14 animate-fade-in-up">
+                        {/* Interactive Output Format Selector Strip */}
+                        <div className="rounded-2xl border border-gray-200/90 dark:border-gray-800 bg-white/85 dark:bg-[#151f2e]/85 overflow-hidden">
+                            <div className="px-6 py-4 border-b border-gray-200/80 dark:border-gray-800 flex flex-wrap items-center justify-between gap-3">
+                                <div className="flex items-center gap-3">
+                                    <span className="text-xs font-bold tracking-tight text-gray-900 dark:text-white">Output Layouts</span>
+                                    <span className="text-xs text-gray-400 hidden sm:inline">·</span>
+                                    <span className="text-xs text-gray-500 dark:text-gray-400 hidden sm:inline">Pre-select a poster format before generating</span>
+                                </div>
+                                <span className="text-xs font-mono text-anilist-blue tabular-nums">
+                                    {TEMPLATE_DIMENSIONS[mode].label} · {TEMPLATE_DIMENSIONS[mode].width}×{TEMPLATE_DIMENSIONS[mode].height}px
+                                </span>
+                            </div>
+
+                            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-gray-200/80 dark:divide-gray-800">
+                                {(Object.entries(TEMPLATE_DIMENSIONS) as [WrappedTemplateMode, typeof TEMPLATE_DIMENSIONS[WrappedTemplateMode]][]).map(([key, tpl]) => {
+                                    const active = mode === key;
+                                    return (
+                                        <button
+                                            key={key}
+                                            type="button"
+                                            onClick={() => setMode(key)}
+                                            className={`p-5 text-left flex flex-col justify-between gap-4 transition-colors duration-150 ${active ? 'bg-blue-50/60 dark:bg-anilist-blue/10' : 'hover:bg-gray-50 dark:hover:bg-black/15'}`}
+                                        >
+                                            <div className="flex items-center justify-between w-full">
+                                                <TemplateWireframe mode={key} active={active} />
+                                                {active && (
+                                                    <span className="text-anilist-blue flex items-center gap-1 text-xs font-bold">
+                                                        <CheckIcon size={14} />
+                                                        <span>Selected</span>
+                                                    </span>
+                                                )}
+                                            </div>
+                                            <div className="space-y-1">
+                                                <div className="flex items-center justify-between gap-2">
+                                                    <span className={`text-sm font-bold ${active ? 'text-anilist-blue' : 'text-gray-900 dark:text-white'}`}>
+                                                        {tpl.label}
+                                                    </span>
+                                                    <span className="text-[11px] font-mono text-gray-400 tabular-nums">{tpl.aspect}</span>
+                                                </div>
+                                                <p className="text-xs text-gray-500 dark:text-gray-400 leading-relaxed">{tpl.summary}</p>
+                                            </div>
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                        </div>
+
+                        {/* Hairline-Divided Capabilities Flow (No Cards) */}
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 border-y border-gray-200/90 dark:border-gray-800 divide-y sm:divide-y-0 sm:divide-x divide-gray-200/90 dark:divide-gray-800">
+                            {[
+                                {
+                                    index: '01',
+                                    icon: <AnalyticsChartIcon size={20} />,
+                                    title: 'AniWrapped Statistics',
+                                    desc: 'Genre distribution, favorite studios, score curves, and watch-time milestones from your list.'
+                                },
+                                {
+                                    index: '02',
+                                    icon: <TemplateLayoutIcon size={20} />,
+                                    title: 'Showcase Templates',
+                                    desc: 'Four dedicated infographic compositions tuned for desktop, mobile stories, widescreen, and feeds.'
+                                },
+                                {
+                                    index: '03',
+                                    icon: <PaletteSwatchIcon size={20} />,
+                                    title: 'Adaptive & Custom Themes',
+                                    desc: 'Automatic dominant-color extraction from your profile banner plus 12 curated presets and custom hex.'
+                                },
+                                {
+                                    index: '04',
+                                    icon: <ImageFrameIcon size={20} />,
+                                    title: '2× High-Res PNG Export',
+                                    desc: 'Client-side rendering with embedded typography ready to share cleanly on Reddit, Discord, or X.'
+                                }
+                            ].map((item) => (
+                                <div key={item.index} className="py-6 px-2 sm:px-6 flex flex-col gap-3">
+                                    <div className="flex items-center justify-between">
+                                        <span className="font-mono text-xs font-bold text-anilist-blue tabular-nums">{item.index}</span>
+                                        <span className="text-anilist-blue">{item.icon}</span>
+                                    </div>
+                                    <h4 className="text-sm font-bold text-gray-900 dark:text-white tracking-tight">{item.title}</h4>
+                                    <p className="text-xs text-gray-500 dark:text-gray-400 leading-relaxed">{item.desc}</p>
+                                </div>
+                            ))}
+                        </div>
                     </div>
                 )}
             </div>
@@ -1167,20 +1287,21 @@ const Wrapped = () => {
                 <div className="w-full max-w-[1600px] mx-auto grid grid-cols-1 lg:grid-cols-12 gap-8 animate-fade-in-up items-start">
                     
                     {/* LEFT COLUMN (Settings on PC, 2nd on Mobile) */}
-                    <div className="order-2 lg:order-1 lg:col-span-4 xl:col-span-3 space-y-6">
+                    <div className="order-2 lg:order-1 lg:col-span-4 xl:col-span-3 space-y-6 relative z-30">
                         
                         {/* Mode Switcher */}
-                        <div className="bg-white dark:bg-[#151f2e] p-4 rounded-3xl border border-gray-100 dark:border-gray-800 shadow-xl space-y-3">
-                            <label className="block text-[10px] font-black text-gray-400 uppercase tracking-widest">Select Template</label>
-                            <div className="grid grid-cols-2 gap-2">
-                                {(Object.entries(TEMPLATE_DIMENSIONS) as [WrappedTemplateMode, typeof TEMPLATE_DIMENSIONS[WrappedTemplateMode]][]).map(([key, tpl]) => (
+                        <div className="bg-white dark:bg-[#151f2e] p-3 rounded-3xl border border-gray-100 dark:border-gray-800 shadow-xl space-y-2">
+                            <label className="block text-[10px] font-black text-gray-400 uppercase tracking-widest px-1">Select Template</label>
+                            <div className="grid grid-cols-4 gap-1 p-1 bg-gray-50 dark:bg-black/20 rounded-2xl border border-gray-100 dark:border-gray-800">
+                                {(Object.entries(TEMPLATE_DIMENSIONS) as [WrappedTemplateMode, typeof TEMPLATE_DIMENSIONS[WrappedTemplateMode]][]).map(([key, tpl], idx) => (
                                     <button
                                         key={key}
                                         onClick={() => setMode(key)}
-                                        className={`py-3 px-3 rounded-xl text-xs font-black uppercase transition-all flex flex-col items-center justify-center gap-1 ${mode === key ? 'bg-anilist-blue text-white shadow-md' : 'text-gray-500 bg-gray-50 dark:bg-black/20 hover:bg-gray-100 dark:hover:bg-gray-800 border border-gray-100 dark:border-gray-800'}`}
+                                        title={`${tpl.label} (${tpl.aspect})`}
+                                        className={`py-2 px-1 rounded-xl text-xs font-black uppercase transition-all flex flex-col items-center justify-center gap-0.5 ${mode === key ? 'bg-anilist-blue text-white shadow-md' : 'text-gray-500 hover:text-gray-900 dark:hover:text-white'}`}
                                     >
-                                        <span>{tpl.label}</span>
-                                        <span className={`text-[9px] font-medium ${mode === key ? 'text-white/80' : 'text-gray-400'}`}>{tpl.aspect}</span>
+                                        <span>T{idx + 1}</span>
+                                        <span className={`text-[8px] font-semibold tracking-tighter ${mode === key ? 'text-white/85' : 'text-gray-400'}`}>{tpl.aspect.split(' ')[0]}</span>
                                     </button>
                                 ))}
                             </div>
@@ -1199,7 +1320,7 @@ const Wrapped = () => {
                             </div>
 
                             <button onClick={handleDownload} className="w-full bg-green-500 text-white py-3 rounded-xl font-bold uppercase shadow-lg hover:bg-green-600 active:scale-95 transition-all text-xs flex items-center justify-center gap-2">
-                                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+                                <DownloadTrayIcon size={16} />
                                 {t('downloadImage')}
                             </button>
                         </div>
@@ -1207,7 +1328,7 @@ const Wrapped = () => {
                         {/* Themes */}
                         <div className="bg-white dark:bg-[#151f2e] p-5 rounded-3xl border border-gray-100 dark:border-gray-800 shadow-xl">
                             <label className="block text-[10px] font-black text-gray-400 uppercase tracking-widest mb-3">{t('theme')}</label>
-                            <div className="grid grid-cols-4 gap-2 mb-4">
+                            <div className="grid grid-cols-[repeat(auto-fill,minmax(46px,54px))] lg:grid-cols-4 gap-2 mb-4">
                                 {(Object.entries(DEFAULT_THEMES)).map(([key, t]) => {
                                     const themeToDisplay = key === 'dynamic' ? dynamicThemeConfig : t;
                                     return (
@@ -1235,7 +1356,7 @@ const Wrapped = () => {
                                     title="Custom Theme"
                                 >
                                     <div className="absolute inset-0 bg-gradient-to-br from-pink-500 to-yellow-500"></div>
-                                    <div className="absolute inset-0 bg-black/10 flex items-center justify-center text-white font-bold text-xs">?</div>
+                                    <div className="absolute inset-0 bg-black/20 flex items-center justify-center text-white"><SlidersTuneIcon size={18} /></div>
                                 </button>
                             </div>
 
@@ -1310,12 +1431,12 @@ const Wrapped = () => {
             {showContributeModal && (
                 <div className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
                     <div className="bg-white dark:bg-[#0b1622] rounded-3xl p-8 max-w-md w-full shadow-2xl border border-gray-100 dark:border-anilist-highlight relative">
-                        <button onClick={() => setShowContributeModal(false)} className="absolute top-4 right-4 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200">
-                            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+                        <button onClick={() => setShowContributeModal(false)} className="absolute top-4 right-4 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 transition-colors">
+                            <CloseIcon size={20} />
                         </button>
                         <div className="text-center">
-                            <div className="w-16 h-16 bg-green-100 dark:bg-green-900/30 text-green-500 rounded-full flex items-center justify-center mx-auto mb-4 text-3xl">
-                                💖
+                            <div className="w-16 h-16 bg-green-100 dark:bg-green-900/30 text-green-500 rounded-2xl border border-green-200/70 dark:border-green-800/40 flex items-center justify-center mx-auto mb-4">
+                                <HeartContributionIcon size={30} />
                             </div>
                             <h3 className="text-2xl font-black text-gray-800 dark:text-white mb-2">Thank You!</h3>
                             <p className="text-gray-600 dark:text-gray-400 mb-6 text-sm leading-relaxed">

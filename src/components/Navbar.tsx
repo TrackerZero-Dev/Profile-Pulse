@@ -48,7 +48,7 @@ const Navbar = ({ activePage }: { activePage: 'home' | 'pulse' | 'settings' | 'w
             {IS_LOGIN_ENABLED ? (
               currentUser ? (
                 <div className="flex items-center gap-3 border-l border-gray-200 dark:border-gray-800 pl-4 ml-2">
-                  <img src={currentUser.avatar.large} alt="User" className="w-8 h-8 rounded-full border border-anilist-blue" />
+                  <img src={currentUser.avatar.large} alt="User" referrerPolicy="no-referrer" className="w-8 h-8 rounded-full border border-anilist-blue object-cover" />
                   <button onClick={() => logout()} className="text-xs text-red-400 hover:text-red-500 font-bold uppercase">{t('logout')}</button>
                 </div>
               ) : (
@@ -80,7 +80,7 @@ const Navbar = ({ activePage }: { activePage: 'home' | 'pulse' | 'settings' | 'w
                currentUser ? (
                 <div className="p-4 border-t border-gray-200 dark:border-gray-800 flex items-center justify-between">
                   <div className="flex items-center gap-2">
-                     <img src={currentUser.avatar.large} alt="User" className="w-8 h-8 rounded-full border border-anilist-blue" />
+                     <img src={currentUser.avatar.large} alt="User" referrerPolicy="no-referrer" className="w-8 h-8 rounded-full border border-anilist-blue object-cover" />
                      <span className="font-bold text-gray-800 dark:text-white">{currentUser.name}</span>
                   </div>
                   <button onClick={() => logout()} className="text-xs text-red-400 font-bold">{t('logout')}</button>

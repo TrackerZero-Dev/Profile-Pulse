@@ -3,7 +3,7 @@ import React, { createContext, useContext, useState, useEffect, useCallback, Rea
 import { AnilistUser } from '../services/anilist';
 import { getAuthTokenFromUrl, clearAuthHash, fetchAuthenticatedUser, IS_LOGIN_ENABLED } from '../services/auth';
 import { translations, Language } from '../services/translations';
-import { CheckIcon, CloseIcon } from '../components/Icons';
+import { CheckIcon, CloseIcon, AlertCircleIcon } from '../components/Icons';
 import { dbService } from '../services/db';
 
 interface Toast {
@@ -17,8 +17,6 @@ type Page = 'home' | 'pulse' | 'privacy' | 'terms' | 'settings' | 'wrapped' | 'd
 interface AppContextType {
   theme: 'light' | 'dark';
   toggleTheme: () => void;
-  zoom: number;
-  setZoom: (value: number) => void;
   language: Language;
   setLanguage: (lang: Language) => void;
   t: (key: keyof typeof translations.en) => string;
@@ -35,7 +33,6 @@ const AppContext = createContext<AppContextType | undefined>(undefined);
 export const AppProvider = ({ children }: { children?: ReactNode }) => {
   const [isInitialized, setIsInitialized] = useState(false);
   const [theme, setTheme] = useState<'dark' | 'light'>('dark');
-  const [zoom, setZoom] = useState<number>(85);
   const [language, setLanguageState] = useState<Language>('en');
   const [currentPage, setCurrentPage] = useState<Page>(() => {
       const path = window.location.pathname;
@@ -68,13 +65,7 @@ export const AppProvider = ({ children }: { children?: ReactNode }) => {
           }
         }
 
-        const savedZoom = await dbService.getSetting<number>('app_zoom');
-        if (savedZoom) {
-          setZoom(savedZoom);
-          document.documentElement.style.fontSize = `${savedZoom}%`;
-        } else {
-          document.documentElement.style.fontSize = '85%';
-        }
+        document.documentElement.style.fontSize = '85%';
 
         const savedLang = await dbService.getSetting<Language>('app_lang') || (localStorage.getItem('app_lang') as Language);
         if (savedLang && Object.keys(translations).includes(savedLang)) {
@@ -126,12 +117,6 @@ export const AppProvider = ({ children }: { children?: ReactNode }) => {
 
   useEffect(() => {
     if (!isInitialized) return;
-    document.documentElement.style.fontSize = `${zoom}%`;
-    dbService.setSetting('app_zoom', zoom);
-  }, [zoom, isInitialized]);
-
-  useEffect(() => {
-    if (!isInitialized) return;
     const isRtl = language === 'ar';
     document.documentElement.dir = isRtl ? 'rtl' : 'ltr';
     document.documentElement.lang = language;
@@ -177,7 +162,6 @@ export const AppProvider = ({ children }: { children?: ReactNode }) => {
   return (
     <AppContext.Provider value={{ 
       theme, toggleTheme, 
-      zoom, setZoom, 
       language, setLanguage, t,
       currentUser, isLoadingUser, logout, showToast,
       currentPage, setCurrentPage
@@ -194,7 +178,7 @@ export const AppProvider = ({ children }: { children?: ReactNode }) => {
             `}
           >
             {toast.type === 'success' && <div className="text-green-500"><CheckIcon /></div>}
-            {toast.type === 'error' && <div className="text-red-500 font-bold">!</div>}
+            {toast.type === 'error' && <div className="text-red-500 flex items-center"><AlertCircleIcon size={18} /></div>}
             <span className="text-sm font-medium">{toast.message}</span>
             <button onClick={() => removeToast(toast.id)} className="text-gray-400 hover:text-gray-600">
                <CloseIcon />

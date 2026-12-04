@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
+import { ChevronDownIcon, CheckIcon } from './Icons';
 
 interface Option {
   label: string;
@@ -37,13 +38,7 @@ const Dropdown: React.FC<DropdownProps> = ({ options, value, onChange, label }) 
         className="w-full bg-gray-50 dark:bg-anilist-dark border border-gray-300 dark:border-gray-700 rounded-lg p-2.5 text-sm flex items-center justify-between transition-colors hover:border-anilist-blue text-left focus:outline-none focus:ring-2 focus:ring-anilist-blue/50"
       >
         <span className="truncate text-gray-800 dark:text-gray-200 font-medium">{selectedOption.label}</span>
-        <svg 
-          xmlns="http://www.w3.org/2000/svg" 
-          width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"
-          className={`text-gray-400 ml-2 transition-transform duration-200 ${isOpen ? 'transform rotate-180' : ''}`}
-        >
-          <polyline points="6 9 12 15 18 9"></polyline>
-        </svg>
+        <ChevronDownIcon size={16} className={`text-gray-400 ml-2 transition-transform duration-200 ${isOpen ? 'rotate-180' : ''}`} />
       </button>
 
       {isOpen && (
@@ -61,9 +56,7 @@ const Dropdown: React.FC<DropdownProps> = ({ options, value, onChange, label }) 
             >
               <span>{option.label}</span>
               {option.value === value && (
-                <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
-                  <polyline points="20 6 9 17 4 12"></polyline>
-                </svg>
+                <CheckIcon size={14} />
               )}
             </button>
           ))}

@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
+import { ChevronDownIcon } from './Icons';
 
 interface Option {
   label: string;
@@ -35,7 +36,7 @@ const CustomSelect: React.FC<CustomSelectProps> = ({ options, value, onChange })
         className="w-full bg-gray-50 dark:bg-anilist-dark border border-gray-300 dark:border-gray-700 rounded-lg p-2 text-xs flex items-center justify-between transition-colors hover:border-anilist-blue text-left"
       >
         <span className="truncate" style={{ fontFamily: selectedOption.value }}>{selectedOption.label}</span>
-        <span className="text-gray-400 ml-2">▼</span>
+        <ChevronDownIcon size={14} className={`text-gray-400 ml-2 transition-transform duration-200 ${isOpen ? 'rotate-180' : ''}`} />
       </button>
 
       {isOpen && (
