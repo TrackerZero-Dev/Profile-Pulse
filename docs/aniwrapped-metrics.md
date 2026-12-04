@@ -22,13 +22,24 @@ const isWatchedEntry = (e: MediaListEntry) =>
 ```
 
 ### 1.3 Scope & Year Filtering
+
 AniWrapped supports two temporal scopes:
-- **`year === 'all'`**: All watched entries across the user's entire account history.
+- **`year === 'all'`**: All watched/read entries across the user's entire account history.
 - **`year === <number>` (e.g., 2026)**:
   An entry is included in the year if **any** of the following criteria are met:
   1. `entry.completedAt.year === year`
   2. `entry.startedAt.year === year`
   3. The user logged an activity for this media ID during the calendar year (between `Jan 1 00:00:00 UTC` and `Dec 31 23:59:59 UTC`).
+
+### 1.4 AniWrapped Focus Modes (`modeStats`)
+
+In addition to top-level compatibility fields, `processStats` computes three pre-aggregated `MediaFocusStats` profiles inside `WrappedStats.modeStats`, allowing users to switch modes live without re-fetching data:
+
+| Mode Key | UI Label | Included Media & Behavior |
+| :--- | :--- | :--- |
+| **`balanced`** *(Default)* | **Balanced** | Combines both `ANIME` and `MANGA` entries. Interleaves top-ranked anime and manga into `topEntries` when both exist, combines degeneracy weights across all titles, and balances anime/manga highlight cards. |
+| **`anime`** | **Anime-Focused** | Isolates `ANIME` entries exclusively across rankings, genre diet, tags, studios, score distributions, hottest take, first/last watched, longest/oldest anime, and time equivalency milestones. |
+| **`manga`** | **Manga-Focused** | Isolates `MANGA` entries exclusively across rankings, genre diet (weighted at $5\text{ min/chapter}$), tags, formats, score distributions, hottest take, first/last read, longest/oldest manga, and reading equivalency milestones. |
 
 ---
 
@@ -129,7 +140,9 @@ Measures the cultural and lewdness index of the user's media diet based on genre
 
 ## 5. Persona Title Decision Tree
 
-AniWrapped generates a custom persona headline based on watch patterns and primary genre:
+AniWrapped generates a custom persona headline tailored to the active focus mode (`anime`, `manga`, or `balanced`):
+
+### 5.1 Anime Persona (`anime` mode, or `balanced` when anime dominates)
 
 ```text
 Total Anime > 100 (Yearly) ───► "The Binge Machine"
@@ -147,6 +160,26 @@ Primary Genre:
   • Psychological ───────────► "The Mind Gamer"
   • Sports ──────────────────► "The MVP"
 Fallback ────────────────────► "The Anime Fan"
+```
+
+### 5.2 Manga Persona (`manga` mode, or `balanced` when `totalAnime === 0` or `totalManga >= totalAnime * 1.5`)
+
+```text
+Total Manga > 100 (Yearly) ───► "The Binge Reader"
+Total Manga > 500 (All Time) ─► "The Manga Archivist"
+Primary Genre:
+  • Action ──────────────────► "The Panel Fighter"
+  • Romance ─────────────────► "The Hopeless Romantic"
+  • Fantasy ─────────────────► "The Isekai Reader"
+  • Slice of Life ───────────► "The Cozy Reader"
+  • Drama ───────────────────► "The Story Seeker"
+  • Comedy ──────────────────► "The Gag Collector"
+  • Sci-Fi ──────────────────► "The Cyberpunk Reader"
+  • Mystery ─────────────────► "The Page Detective"
+  • Horror ──────────────────► "The Midnight Reader"
+  • Psychological ───────────► "The Mind Reader"
+  • Sports ──────────────────► "The Ace Striker"
+Fallback ────────────────────► "The Manga Fan"
 ```
 
 ---
@@ -207,50 +240,64 @@ Identifies the title where the user's rating diverges most dramatically from the
 
 ---
 
-## 9. First & Last Anime Watched
+## 9. First & Last Entries
 
-Identifies the first and last title engaged within the selected year or all-time scope using a 3-tier date candidate hierarchy:
+Identifies the first and last title engaged within the selected year, active mode (`anime`, `manga`, or `balanced`), and scope using a 3-tier date candidate hierarchy (`balanced` mode evaluates both `ANIME` and `MANGA` entries and combined list activities together):
 
 1. **Candidate Timestamps**:
    - `startedAt` date (converted to epoch ms)
    - `completedAt` date (converted to epoch ms)
-   - Earliest / Latest watch activity timestamp (`createdAt * 1000` from `ListActivity` where status indicates watching or progress)
-2. **First Watched**: Smallest timestamp amongst candidates (fallback: `updatedAt`).
-3. **Last Watched**: Largest timestamp amongst candidates (fallback: `updatedAt`).
+   - Earliest / Latest watch or read activity timestamp (`createdAt * 1000` from `ANIME_LIST` / `MANGA_LIST` where status indicates watching, reading, or progress)
+2. **First Entry**: Smallest timestamp amongst candidates (fallback: `updatedAt`).
+3. **Last Entry**: Largest timestamp amongst candidates (fallback: `updatedAt`).
 
 ---
 
-## 10. Longest & Oldest Anime Watched
+## 10. Longest & Oldest Entries Completed
 
-Identifies landmark anime completions in the user's viewing history:
-1. **Longest Anime**:
-   - Filters for completed anime entries within the active scope (`year === 'all'` or completed in `year`).
-   - Selects the entry with the maximum total episode count (`entry.media.episodes`).
-   - **Display Rule**: Always shows the total episode count (`entry.media.episodes`, falling back to `entry.progress` if unavailable) across all scopes (both all-time and specific year views).
-2. **Oldest Anime**:
-   - Filters for completed anime entries with a valid release start year (`entry.media.startDate.year`).
+Identifies landmark completions within the active mode (`anime`, `manga`, or `balanced`) and scope (`balanced` mode evaluates both completed `ANIME` and `MANGA` entries together):
+
+1. **Longest Anime / Manga**:
+   - Filters for completed entries within the active scope (`year === 'all'` or completed in `year`).
+   - For anime (`ANIME`), uses the total episode count (`entry.media.episodes || entry.progress`).
+   - For manga (`MANGA`), uses the total chapter count (`entry.media.chapters || entry.progress`).
+   - In `balanced` mode, compares episodes vs. chapters directly across both media types and displays the winning entry (`Longest Anime` or `Longest Manga`).
+   - **Display Rule**: Always shows the total episode/chapter count across both all-time and specific year scopes.
+2. **Oldest Anime / Manga**:
+   - Filters for completed entries with a valid release start year (`entry.media.startDate.year`) across the active mode (`ANIME`, `MANGA`, or both in `balanced`).
    - Selects the entry with the earliest release year (`Math.min(startDate.year)`).
-   - Displays title and release year.
+   - Displays title and release year (`Oldest Anime` or `Oldest Manga`).
 
 ---
 
 ## 11. Social Insights & Biggest Fan
 
 Aggregated from user activities (`TEXT`, `MESSAGE`, and `ANIME_LIST`/`MANGA_LIST`):
-- **Most Active Day**: Date string (`YYYY-MM-DD`) with the highest cumulative viewing duration from logged list activities.
+- **Most Active Day**: Calendar date with the highest cumulative viewing/reading duration from logged list activities (formatted as `Month Day` for a single year, and `Month Day, Year` for `All Time`).
 - **Status Posts Made**: Count of activities of type `TEXT`.
 - **Messages Received**: Count of activities of type `MESSAGE`.
 - **Total Likes**: Sum of `likeCount` across all user activities.
 - **Biggest Fan**: The non-self user with the highest engagement score:
   `FanScore = (1 * Likes) + (3 * Replies) + (5 * DirectMessages)`
 
+When **Quick Mode** is enabled (`ACTIVITIES_QUERY` skipped), activity-dependent social fields are replaced with non-duplicated, mode-aware list insights (`quickInsights`):
+- **Completion Rate**: Percentage of scoped entries with `COMPLETED` status.
+- **In Progress & Rewatches/Rereads/Repeats**: Count of `CURRENT` entries and sum of `repeat` values.
+- **Peak Month**: Calendar month with the highest completion count (`January`–`December`).
+- **Rated Titles & Top Rated (90+)**: Percentage of scoped entries with a non-zero score (`score > 0`) and count of entries scoring `>= 90` on a normalized 100-point scale.
+- **Score Range & Genre Variety**: Native `minScore - maxScore` spread across rated entries (`N/A` if unrated) and percentage of all 19 AniList genres explored across scoped entries.
+- **Titles Logged (Templates 2–4)**: Total non-unwatched-planning entries in the active mode (`totalTitles`).
+
 ---
 
 ## 12. Media Diet & Radar Geometry (Dynamic Scaling)
 
-Evaluates watch time by genre and maps the data to a multi-axis polygon:
-- **Genre Time**: Sum of `(episodes * duration)` for all titles tagged with that genre.
-- **Genre Percentage**: Relative percentage of user's total genre watch time.
+Evaluates watch/read investment by genre and maps the data to a multi-axis polygon for the active focus mode:
+
+- **Genre Weighting**:
+  - **Anime**: Sum of `(episodes * duration)` minutes for all anime entries tagged with that genre.
+  - **Manga**: Sum of `max(1, chapters) * 5` estimated minutes for all manga entries tagged with that genre.
+- **Genre Percentage**: Relative percentage of the active mode's total weighted genre time.
 - **Dynamic Max Percentage Normalization**:
   `maxPercentage = max(all user genre percentages, all community genre percentages)`
   Ensures that the highest percentage genre (user or community) scales to touch the boundary (`radius = 40`), eliminating empty space inside the chart area.

@@ -1,7 +1,26 @@
 
+import { notify } from './notifications';
+
 const ANILIST_API_URL = import.meta.env.DEV ? `${window.location.origin}/api/anilist` : 'https://graphql.anilist.co';
 const CACHE_KEY_PREFIX = 'anilist_user_cache_v4_';
 const CACHE_EXPIRY = 1000 * 60 * 10; // 10 minutes
+
+const waitWithAbort = (ms: number, signal?: AbortSignal): Promise<void> =>
+  new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(new DOMException('Aborted', 'AbortError'));
+      return;
+    }
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(new DOMException('Aborted', 'AbortError'));
+    };
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
 
 const fetchWithRetry = async (url: string, options: RequestInit, retries = 3, signal?: AbortSignal): Promise<Response> => {
   for (let i = 0; i < retries; i++) {
@@ -9,14 +28,22 @@ const fetchWithRetry = async (url: string, options: RequestInit, retries = 3, si
     if (response.status === 429) {
       const retryAfter = response.headers.get('Retry-After');
       // AniList usually returns Retry-After in seconds
-      const waitTime = retryAfter ? (parseInt(retryAfter) * 1000) + 1000 : 60000; 
-      console.warn(`Rate limited (429). Waiting ${waitTime}ms before retrying...`);
-      await new Promise(resolve => setTimeout(resolve, waitTime));
+      const waitTime = retryAfter ? (parseInt(retryAfter, 10) * 1000) + 1000 : 60000;
+      const msg = `Rate limited (429). Waiting ${waitTime}ms before retrying...`;
+      console.warn(msg);
+      if (!signal?.aborted) {
+        notify(msg, 'warning', Math.min(Math.max(waitTime, 4500), 10000));
+      }
+      await waitWithAbort(waitTime, signal);
       continue; // Retry the request
     }
     if (response.status >= 500) {
-      console.warn(`Server error (${response.status}). Retrying...`);
-      await new Promise(resolve => setTimeout(resolve, 2000));
+      const msg = `Server error (${response.status}). Retrying...`;
+      console.warn(msg);
+      if (!signal?.aborted) {
+        notify(msg, 'warning', 3500);
+      }
+      await waitWithAbort(2000, signal);
       continue;
     }
     return response;
@@ -333,9 +360,9 @@ query ($userId: Int, $page: Int, $perPage: Int) {
 }
 `;
 
-export const fetchAnilistUser = async (username: string, signal?: AbortSignal): Promise<AnilistUser | null> => {
+export const fetchAnilistUser = async (username: string, signal?: AbortSignal, forceRefresh: boolean = false): Promise<AnilistUser | null> => {
   const cacheKey = `${CACHE_KEY_PREFIX}${username.toLowerCase()}`;
-  const cached = sessionStorage.getItem(cacheKey);
+  const cached = !forceRefresh ? sessionStorage.getItem(cacheKey) : null;
   
   if (cached) {
     const { data, timestamp } = JSON.parse(cached);
@@ -367,6 +394,7 @@ export const fetchAnilistUser = async (username: string, signal?: AbortSignal): 
     
     if (data.errors) {
       console.error("Anilist GraphQL Errors:", data.errors);
+      notify(data.errors[0]?.message || 'AniList returned a profile query error.', 'error');
       return null;
     }
 
@@ -503,12 +531,16 @@ export const fetchUserMediaList = async (userId: number, username: string, fetch
     try {
       return await fetchFull();
     } catch (error: any) {
+      if (signal?.aborted || error?.name === 'AbortError' || error?.message === 'Aborted') throw error;
       if (error.message.includes('private') || error.message.includes('not found')) throw error;
       console.warn("Fast fetch failed, falling back to 3000/page...", error);
+      notify('Fast list fetch failed, switching to chunked mode (3,000/page)...', 'warning');
       try {
         return await fetchChunked(3000);
       } catch (error2: any) {
+        if (signal?.aborted || error2?.name === 'AbortError' || error2?.message === 'Aborted') throw error2;
         console.warn("3000/page fetch failed, falling back to 500/page...", error2);
+        notify('3,000/page fetch failed, falling back to 500/page...', 'warning');
         return await fetchChunked(500);
       }
     }
@@ -516,6 +548,7 @@ export const fetchUserMediaList = async (userId: number, username: string, fetch
 };
 
 export interface Activity {
+  id?: number;
   type: string;
   createdAt: number;
   status?: string;
@@ -540,6 +573,7 @@ query ($userId: Int, $page: Int, $createdAt_greater: Int, $createdAt_lesser: Int
     }
     activities(userId: $userId, createdAt_greater: $createdAt_greater, createdAt_lesser: $createdAt_lesser, sort: ID_DESC) {
       ... on ListActivity {
+        id
         type
         createdAt
         status
@@ -555,6 +589,7 @@ query ($userId: Int, $page: Int, $createdAt_greater: Int, $createdAt_lesser: Int
         }
       }
       ... on TextActivity {
+        id
         type
         createdAt
         likeCount
@@ -562,6 +597,7 @@ query ($userId: Int, $page: Int, $createdAt_greater: Int, $createdAt_lesser: Int
         replies { user { name } }
       }
       ... on MessageActivity {
+        id
         type
         createdAt
         likeCount
@@ -575,30 +611,54 @@ query ($userId: Int, $page: Int, $createdAt_greater: Int, $createdAt_lesser: Int
 `;
 
 export const fetchUserActivities = async (userId: number, year: number | 'all', onProgress?: (page: number) => void, sinceTimestamp?: number, signal?: AbortSignal): Promise<Activity[]> => {
-  let allActivities: Activity[] = [];
+  const MAX_PAGES_PER_WINDOW = 100; // AniList enforces a 5,000-entry Page depth cap (100 pages * 50 perPage)
+  const allActivities: Activity[] = [];
+  const seenKeys = new Set<string>();
+  const getKey = (a: Activity) =>
+    a.id !== undefined ? `id:${a.id}` : `${a.type}_${a.createdAt}_${a.media?.id || ''}_${a.status || ''}`;
+
   let page = 1;
+  let totalPagesFetched = 0;
   let hasNextPage = true;
-  
+
   let createdAt_greater = sinceTimestamp;
-  let createdAt_lesser = undefined;
-  
+  let createdAt_lesser: number | undefined = undefined;
+  let currentWindowOldestTs: number | undefined = undefined;
+  let windowRetriedAfter400 = false;
+
   if (year !== 'all') {
     const yearStart = Math.floor(new Date(year, 0, 1).getTime() / 1000);
     createdAt_greater = sinceTimestamp ? Math.max(sinceTimestamp, yearStart) : yearStart;
     createdAt_lesser = Math.floor(new Date(year + 1, 0, 1).getTime() / 1000);
-    
+
     // If the sinceTimestamp is already past the end of the requested year, there are no new activities to fetch for this year.
     if (createdAt_greater >= createdAt_lesser) {
-        return [];
+      return [];
     }
   }
 
+  const trySlideWindow = (): boolean => {
+    if (currentWindowOldestTs === undefined) return false;
+    const nextLesser =
+      createdAt_lesser !== undefined && currentWindowOldestTs + 1 >= createdAt_lesser
+        ? currentWindowOldestTs
+        : currentWindowOldestTs + 1;
+
+    if (createdAt_lesser !== undefined && nextLesser >= createdAt_lesser) return false;
+    if (createdAt_greater !== undefined && nextLesser <= createdAt_greater) return false;
+
+    createdAt_lesser = nextLesser;
+    page = 1;
+    currentWindowOldestTs = undefined;
+    return true;
+  };
+
   try {
-    // Fetch until no more pages, relying on fetchWithRetry for rate limits
     while (hasNextPage) {
       if (signal?.aborted) throw new Error('Aborted');
-      if (onProgress) onProgress(page);
-      
+      totalPagesFetched++;
+      if (onProgress) onProgress(totalPagesFetched);
+
       const response = await fetchWithRetry(ANILIST_API_URL, {
         method: 'POST',
         headers: {
@@ -612,49 +672,105 @@ export const fetchUserActivities = async (userId: number, year: number | 'all', 
       }, 3, signal);
 
       if (!response.ok) {
-        console.error(`AniList API returned ${response.status} ${response.statusText}`);
+        const errJson = await response.json().catch(() => null);
+        const apiErrMsg: string = errJson?.errors?.[0]?.message || '';
+        const isDepthLimit = response.status === 400 && /page depth|5000/i.test(apiErrMsg);
+
+        if (isDepthLimit && !windowRetriedAfter400 && trySlideWindow()) {
+          windowRetriedAfter400 = true;
+          await waitWithAbort(300, signal);
+          continue;
+        }
+
+        console.error(`AniList API returned ${response.status} ${response.statusText}`, apiErrMsg);
+        if (!signal?.aborted) {
+          if (isDepthLimit) {
+            notify('Activity limit (5,000) reached — some older logs were skipped.', 'warning');
+          } else if (response.status === 400) {
+            const shortReason = apiErrMsg ? apiErrMsg.replace(/\s+/g, ' ').slice(0, 65) : 'Bad request';
+            notify(`Activity fetch stopped (400: ${shortReason}). Stats may be partial.`, 'warning');
+          } else {
+            notify(`Activity fetch stopped (${response.status}). Stats may be partial.`, 'warning');
+          }
+        }
         break;
       }
+
+      windowRetriedAfter400 = false;
 
       let json;
       try {
         json = await response.json();
       } catch (e) {
         console.error('Failed to parse AniList response:', e);
-        break;
-      }
-      
-      if (json.errors) {
-        console.error('AniList API Error fetching activities:', json.errors);
+        if (!signal?.aborted) notify('Could not read activity response — stats may be partial.', 'warning');
         break;
       }
 
-      const pageData = json.data.Page;
-      if (pageData && pageData.activities) {
-        const newActivities = pageData.activities.filter((a: any) => a !== null);
-        allActivities = [...allActivities, ...newActivities];
-        
-        // If we fetched activities older than our sinceTimestamp, we can stop
-        if (sinceTimestamp && newActivities.length > 0) {
-            const oldestInPage = newActivities[newActivities.length - 1].createdAt;
-            if (oldestInPage <= sinceTimestamp) {
-                hasNextPage = false;
-                break;
-            }
+      if (json.errors) {
+        const gqlMsg: string = json.errors[0]?.message || '';
+        const isDepthLimit = /page depth|5000/i.test(gqlMsg);
+        if (isDepthLimit && !windowRetriedAfter400 && trySlideWindow()) {
+          windowRetriedAfter400 = true;
+          await waitWithAbort(300, signal);
+          continue;
+        }
+        console.error('AniList API Error fetching activities:', json.errors);
+        if (!signal?.aborted) {
+          const shortReason = gqlMsg ? gqlMsg.replace(/\s+/g, ' ').slice(0, 65) : 'API error';
+          notify(`Activity fetch stopped (${shortReason}). Stats may be partial.`, 'warning');
+        }
+        break;
+      }
+
+      const pageData = json.data?.Page;
+      const newActivities: Activity[] = pageData?.activities ? pageData.activities.filter((a: any) => a !== null) : [];
+
+      for (const act of newActivities) {
+        if (currentWindowOldestTs === undefined || act.createdAt < currentWindowOldestTs) {
+          currentWindowOldestTs = act.createdAt;
+        }
+        const key = getKey(act);
+        if (!seenKeys.has(key)) {
+          seenKeys.add(key);
+          allActivities.push(act);
         }
       }
-      
-      hasNextPage = pageData?.pageInfo?.hasNextPage || false;
-      page++;
-      
-      // Add a small delay to respect rate limits
-      if (hasNextPage) {
-        await new Promise(resolve => setTimeout(resolve, 300));
+
+      // If we fetched activities older than our sinceTimestamp, we can stop
+      if (sinceTimestamp && newActivities.length > 0) {
+        const oldestInPage = newActivities[newActivities.length - 1].createdAt;
+        if (oldestInPage <= sinceTimestamp) {
+          hasNextPage = false;
+          break;
+        }
       }
+
+      hasNextPage = pageData?.pageInfo?.hasNextPage || false;
+      if (!hasNextPage) break;
+
+      // Slide cursor window before hitting AniList's 5,000-entry Page depth limit (page 101)
+      if (page >= MAX_PAGES_PER_WINDOW) {
+        if (!trySlideWindow()) {
+          if (!signal?.aborted) {
+            notify('Activity limit reached — some older logs were skipped.', 'warning');
+          }
+          break;
+        }
+      } else {
+        page++;
+      }
+
+      // Add a small delay to respect rate limits
+      await waitWithAbort(300, signal);
     }
     return allActivities;
-  } catch (error) {
+  } catch (error: any) {
+    if (signal?.aborted || error?.name === 'AbortError' || error?.message === 'Aborted') {
+      throw error;
+    }
     console.error('Error fetching AniList activities:', error);
+    notify('Activity fetch interrupted — partial stats may be shown.', 'warning');
     return allActivities;
   }
 };

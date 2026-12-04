@@ -162,8 +162,7 @@ export const translations: Record<Language, any> = {
     exportJson: "Export JSON",
     importJson: "Import JSON",
     pruneDraftsDesc: "Remove manual drafts older than the specified days.",
-    pruneBtn: "Prune Records",
-    version: "Profile Pulse v1.2.6"
+    pruneBtn: "Prune Records"
   },
   es: {},
   ja: {},

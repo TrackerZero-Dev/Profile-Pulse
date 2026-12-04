@@ -1,6 +1,6 @@
 import React from 'react';
 import { AnilistUser, MediaListEntry } from '../services/anilist';
-import { WrappedStats } from '../services/wrappedStats';
+import { WrappedStats, WrappedFocusMode } from '../services/wrappedStats';
 import ResilientImage from './ResilientImage';
 
 interface Template2Props {
@@ -9,13 +9,31 @@ interface Template2Props {
     entries: MediaListEntry[];
     year: number | 'all';
     theme?: any;
+    focusMode?: WrappedFocusMode;
 }
 
-const Template2: React.FC<Template2Props> = ({ stats, user, entries, year, theme }) => {
-    const topAnime = stats.topAnime || [];
+const Template2: React.FC<Template2Props> = ({ stats, user, year, theme, focusMode = 'balanced' }) => {
+    const active = stats.modeStats?.[focusMode] || stats.modeStats?.balanced;
+    const isMangaMode = focusMode === 'manga';
+    const isBalancedMode = focusMode === 'balanced';
+
     const mangaStats = stats.mangaStats;
-    const firstWatched = stats.firstWatched;
-    const lastWatched = stats.lastWatched;
+    const showMangaPrimary = isMangaMode || (isBalancedMode && stats.totalAnime === 0 && mangaStats.totalManga > 0);
+    const showBalancedMangaCard = isBalancedMode && mangaStats.totalManga > 0 && stats.totalAnime > 0;
+
+    const topEntries = active ? active.topEntries : (stats.topAnime || []);
+    const activeGenres = active ? active.topGenres : stats.topGenres;
+    const firstEntry = active ? active.firstEntry : stats.firstWatched;
+    const lastEntry = active ? active.lastEntry : stats.lastWatched;
+    const hottestTake = active ? active.hottestTake : stats.hottestTake;
+    const activePersona = active ? active.personaTitle : stats.personaTitle;
+    const activeAvgScore = active ? active.avgScore : stats.avgScore;
+    const activeTitles = active ? active.totalTitles : (showMangaPrimary ? mangaStats.totalManga : stats.totalAnime);
+    const hasMixedTopEntries = isBalancedMode && topEntries.some(e => e.media.type === 'ANIME') && topEntries.some(e => e.media.type === 'MANGA');
+
+    const topSectionTitle = isMangaMode
+        ? 'Top Manga'
+        : (hasMixedTopEntries ? 'Top Masterpieces' : (showMangaPrimary ? 'Top Manga' : 'Top Anime'));
 
     const bg = theme?.bg || '#0f172a';
     const text = theme?.text || '#f8fafc';
@@ -51,7 +69,7 @@ const Template2: React.FC<Template2Props> = ({ stats, user, entries, year, theme
                         <div>
                             <h1 className="text-6xl font-black tracking-tighter mb-3 whitespace-nowrap">{user.name}</h1>
                             <div className="inline-block px-6 py-2 rounded-full text-lg font-bold tracking-widest uppercase shadow-lg whitespace-nowrap" style={{ backgroundColor: accent, color: bg }}>
-                                {stats.personaTitle}
+                                {activePersona}
                             </div>
                         </div>
                     </div>
@@ -70,60 +88,102 @@ const Template2: React.FC<Template2Props> = ({ stats, user, entries, year, theme
             {/* Main Content */}
             <div className="relative z-10 flex-1 flex flex-col gap-8">
                 
-                {/* Row 1: Time Watched & Anime Stats */}
+                {/* Row 1: Primary Activity & Media Stats */}
                 <div className="flex gap-8 h-[300px] shrink-0">
-                    {/* Hours Watched & Days Active */}
+                    {/* Watch Time OR Reading Activity */}
                     <div className="flex-1 rounded-[2.5rem] p-10 flex flex-col justify-center shadow-2xl border border-white/10 relative overflow-hidden" style={{ backgroundColor: cardBg }}>
                         <div className="absolute -right-6 -top-6 opacity-10">
                             <svg width="200" height="200" viewBox="0 0 24 24" fill="none" stroke={accent} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
                         </div>
-                        <h3 className="text-xl font-bold uppercase tracking-widest opacity-60 mb-3 whitespace-nowrap">Watch Time & Activity</h3>
-                        <div className="text-7xl font-black tracking-tighter mb-2 whitespace-nowrap" style={{ color: accent }}>
-                            {Math.round(stats.totalMinutes / 60).toLocaleString()} <span className="text-3xl font-bold opacity-80" style={{ color: text }}>Hours</span>
-                        </div>
+                        <h3 className="text-xl font-bold uppercase tracking-widest opacity-60 mb-3 whitespace-nowrap">
+                            {showMangaPrimary ? 'Reading Activity' : 'Watch Time & Activity'}
+                        </h3>
+                        {showMangaPrimary ? (
+                            <div className="text-7xl font-black tracking-tighter mb-2 whitespace-nowrap" style={{ color: accent }}>
+                                {mangaStats.chaptersRead.toLocaleString()} <span className="text-3xl font-bold opacity-80" style={{ color: text }}>Chapters</span>
+                            </div>
+                        ) : (
+                            <div className="text-7xl font-black tracking-tighter mb-2 whitespace-nowrap" style={{ color: accent }}>
+                                {Math.round(stats.totalMinutes / 60).toLocaleString()} <span className="text-3xl font-bold opacity-80" style={{ color: text }}>Hours</span>
+                            </div>
+                        )}
                         <div className="text-2xl font-bold opacity-80 whitespace-nowrap">
-                            {stats.totalDays} <span className="text-lg opacity-60 font-semibold uppercase tracking-wider">Days Active{year !== 'all' ? ' / 365' : ''}</span>
+                            {stats.isQuickMode ? (
+                                <>{activeTitles.toLocaleString()} <span className="text-lg opacity-60 font-semibold uppercase tracking-wider">Titles Logged</span></>
+                            ) : (
+                                <>{stats.totalDays} <span className="text-lg opacity-60 font-semibold uppercase tracking-wider">Days Active{year !== 'all' ? ' / 365' : ''}</span></>
+                            )}
                         </div>
                     </div>
 
-                    {/* Anime Stats */}
+                    {/* Anime Stats OR Manga Stats */}
                     <div className="flex-1 rounded-[2.5rem] p-10 shadow-2xl border border-white/10 flex flex-col justify-center" style={{ backgroundColor: cardBg }}>
-                        <h3 className="text-xl font-bold uppercase tracking-widest opacity-60 mb-8 whitespace-nowrap">Anime Stats</h3>
-                        <div className="grid grid-cols-2 gap-y-8 gap-x-6">
-                            <div>
-                                <div className="text-5xl font-black whitespace-nowrap" style={{ color: accent }}>{stats.totalAnime}</div>
-                                <div className="text-sm font-bold uppercase opacity-60 mt-2 whitespace-nowrap">Completed</div>
+                        <h3 className="text-xl font-bold uppercase tracking-widest opacity-60 mb-8 whitespace-nowrap">
+                            {showMangaPrimary ? 'Manga Stats' : 'Anime Stats'}
+                        </h3>
+                        {showMangaPrimary ? (
+                            <div className="grid grid-cols-2 gap-y-8 gap-x-6">
+                                <div>
+                                    <div className="text-5xl font-black whitespace-nowrap" style={{ color: accent }}>{mangaStats.completed}</div>
+                                    <div className="text-sm font-bold uppercase opacity-60 mt-2 whitespace-nowrap">Completed</div>
+                                </div>
+                                <div>
+                                    <div className="text-5xl font-black whitespace-nowrap" style={{ color: accent }}>{mangaStats.volumesRead}</div>
+                                    <div className="text-sm font-bold uppercase opacity-60 mt-2 whitespace-nowrap">Volumes</div>
+                                </div>
+                                <div>
+                                    <div className="text-5xl font-black whitespace-nowrap" style={{ color: accent }}>{activeAvgScore > 0 ? activeAvgScore.toFixed(1) : 'N/A'}</div>
+                                    <div className="text-sm font-bold uppercase opacity-60 mt-2 whitespace-nowrap">Mean Score</div>
+                                </div>
+                                <div>
+                                    <div className="text-5xl font-black whitespace-nowrap" style={{ color: accent }}>{mangaStats.dropped}</div>
+                                    <div className="text-sm font-bold uppercase opacity-60 mt-2 whitespace-nowrap">Dropped</div>
+                                </div>
                             </div>
-                            <div>
-                                <div className="text-5xl font-black whitespace-nowrap" style={{ color: accent }}>{stats.totalEpisodes}</div>
-                                <div className="text-sm font-bold uppercase opacity-60 mt-2 whitespace-nowrap">Episodes</div>
+                        ) : (
+                            <div className="grid grid-cols-2 gap-y-8 gap-x-6">
+                                <div>
+                                    <div className="text-5xl font-black whitespace-nowrap" style={{ color: accent }}>{stats.animeStats.completed}</div>
+                                    <div className="text-sm font-bold uppercase opacity-60 mt-2 whitespace-nowrap">Completed</div>
+                                </div>
+                                <div>
+                                    <div className="text-5xl font-black whitespace-nowrap" style={{ color: accent }}>{stats.totalEpisodes}</div>
+                                    <div className="text-sm font-bold uppercase opacity-60 mt-2 whitespace-nowrap">Episodes</div>
+                                </div>
+                                <div>
+                                    <div className="text-5xl font-black whitespace-nowrap" style={{ color: accent }}>{activeAvgScore > 0 ? activeAvgScore.toFixed(1) : 'N/A'}</div>
+                                    <div className="text-sm font-bold uppercase opacity-60 mt-2 whitespace-nowrap">Mean Score</div>
+                                </div>
+                                <div>
+                                    <div className="text-5xl font-black whitespace-nowrap" style={{ color: accent }}>{stats.animeStats.dropped}</div>
+                                    <div className="text-sm font-bold uppercase opacity-60 mt-2 whitespace-nowrap">Dropped</div>
+                                </div>
                             </div>
-                            <div>
-                                <div className="text-5xl font-black whitespace-nowrap" style={{ color: accent }}>{stats.avgScore > 0 ? stats.avgScore.toFixed(1) : 'N/A'}</div>
-                                <div className="text-sm font-bold uppercase opacity-60 mt-2 whitespace-nowrap">Mean Score</div>
-                            </div>
-                            <div>
-                                <div className="text-5xl font-black whitespace-nowrap" style={{ color: accent }}>{stats.animeStats.dropped}</div>
-                                <div className="text-sm font-bold uppercase opacity-60 mt-2 whitespace-nowrap">Dropped</div>
-                            </div>
-                        </div>
+                        )}
                     </div>
                 </div>
 
                 {/* Row 2: Top Masterpieces */}
                 <div className="flex-[1.5] rounded-[2.5rem] p-10 shadow-2xl border border-white/10 flex flex-col" style={{ backgroundColor: cardBg }}>
-                    <h3 className="text-xl font-bold uppercase tracking-widest opacity-60 mb-6 whitespace-nowrap">Top Masterpieces</h3>
+                    <h3 className="text-xl font-bold uppercase tracking-widest opacity-60 mb-6 whitespace-nowrap">{topSectionTitle}</h3>
                     <div className="flex-1 flex gap-6">
-                        {topAnime.slice(0, 4).map((anime, i) => (
-                            <div key={anime.media.id} className="flex-1 relative rounded-3xl overflow-hidden group shadow-lg">
-                                <ResilientImage src={anime.media.coverImage.large} className="w-full h-full object-cover transition-transform duration-500" />
+                        {topEntries.length > 0 ? topEntries.slice(0, 4).map((entry, i) => (
+                            <div key={entry.media.id} className="flex-1 relative rounded-3xl overflow-hidden group shadow-lg">
+                                <ResilientImage src={entry.media.coverImage.large} className="w-full h-full object-cover transition-transform duration-500" />
                                 <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/30 to-transparent"></div>
+                                {hasMixedTopEntries && (
+                                    <div className="absolute top-3 right-3 px-2.5 py-1 rounded-lg bg-black/75 text-white text-[10px] font-black uppercase tracking-wider">
+                                        {entry.media.type === 'MANGA' ? 'MANGA' : 'ANIME'}
+                                    </div>
+                                )}
                                 <div className="absolute bottom-0 left-0 right-0 p-6 flex flex-col justify-end">
                                     <div className="text-7xl font-black opacity-30 absolute bottom-2 right-4 leading-none" style={{ color: accent }}>{i + 1}</div>
-                                    <div className="font-bold text-xl line-clamp-2 leading-tight text-white relative z-10 w-[85%]">{anime.media.title.english || anime.media.title.romaji}</div>
+                                    <div className="font-bold text-xl line-clamp-2 leading-tight text-white relative z-10 w-[85%]">{entry.media.title.english || entry.media.title.romaji}</div>
                                 </div>
                             </div>
-                        ))}
+                        )) : (
+                            <div className="flex-1 flex items-center justify-center opacity-50 text-2xl font-bold">No entries found</div>
+                        )}
                     </div>
                 </div>
 
@@ -131,7 +191,7 @@ const Template2: React.FC<Template2Props> = ({ stats, user, entries, year, theme
                 <div className="flex-1 rounded-[2.5rem] p-10 shadow-2xl border border-white/10 flex flex-col" style={{ backgroundColor: cardBg }}>
                     <h3 className="text-xl font-bold uppercase tracking-widest opacity-60 mb-6 whitespace-nowrap">Top Genres</h3>
                     <div className="flex-1 flex flex-col justify-between">
-                        {stats.topGenres.slice(0, 4).map((g, i) => (
+                        {activeGenres.slice(0, 4).map((g, i) => (
                             <div key={g.name} className="flex items-center gap-6">
                                 <div className="w-8 text-center text-2xl font-black opacity-40">{i + 1}</div>
                                 <div className="flex-1">
@@ -148,10 +208,9 @@ const Template2: React.FC<Template2Props> = ({ stats, user, entries, year, theme
                     </div>
                 </div>
 
-                {/* Row 4: Manga Stats / First & Last & Hottest Take */}
+                {/* Row 4: Manga Stats (Balanced w/ both) OR First & Last & Hottest Take */}
                 <div className="flex gap-8 h-[300px] shrink-0">
-                    {/* Manga Stats OR First & Last */}
-                    {mangaStats.totalManga > 0 ? (
+                    {showBalancedMangaCard ? (
                         <div className="flex-1 rounded-[2.5rem] p-10 shadow-2xl border border-white/10 flex flex-col justify-center" style={{ backgroundColor: cardBg }}>
                             <h3 className="text-xl font-bold uppercase tracking-widest opacity-60 mb-8 whitespace-nowrap">Manga Stats</h3>
                             <div className="flex items-center justify-between">
@@ -171,11 +230,11 @@ const Template2: React.FC<Template2Props> = ({ stats, user, entries, year, theme
                             <div className="flex gap-4 flex-1 min-h-0">
                                 <div className="flex-1 relative rounded-2xl overflow-hidden border border-white/10 shadow-lg min-h-0">
                                     <span className="absolute top-0 left-0 w-full text-center text-xs font-bold z-10 bg-black/60 py-1.5 text-white whitespace-nowrap">First</span>
-                                    {firstWatched ? <ResilientImage src={firstWatched.media.coverImage.large} className="w-full h-full object-cover" /> : <div className="w-full h-full bg-black/20"></div>}
+                                    {firstEntry ? <ResilientImage src={firstEntry.media.coverImage.large} className="w-full h-full object-cover" /> : <div className="w-full h-full bg-black/20"></div>}
                                 </div>
                                 <div className="flex-1 relative rounded-2xl overflow-hidden border border-white/10 shadow-lg min-h-0">
                                     <span className="absolute top-0 left-0 w-full text-center text-xs font-bold z-10 bg-black/60 py-1.5 text-white whitespace-nowrap">Last</span>
-                                    {lastWatched ? <ResilientImage src={lastWatched.media.coverImage.large} className="w-full h-full object-cover" /> : <div className="w-full h-full bg-black/20"></div>}
+                                    {lastEntry ? <ResilientImage src={lastEntry.media.coverImage.large} className="w-full h-full object-cover" /> : <div className="w-full h-full bg-black/20"></div>}
                                 </div>
                             </div>
                         </div>
@@ -184,23 +243,23 @@ const Template2: React.FC<Template2Props> = ({ stats, user, entries, year, theme
                     {/* Hottest Take */}
                     <div className="flex-[1.5] rounded-[2.5rem] p-10 shadow-2xl border border-white/10 flex flex-col" style={{ backgroundColor: cardBg }}>
                         <h3 className="text-xl font-bold uppercase tracking-widest opacity-60 mb-6 whitespace-nowrap">Hottest Take</h3>
-                        {stats.hottestTake ? (
+                        {hottestTake ? (
                             <div className="flex gap-8 items-center flex-1">
-                                <ResilientImage src={stats.hottestTake.media.coverImage.medium} className="w-32 h-48 rounded-2xl object-cover shadow-xl shrink-0" />
+                                <ResilientImage src={hottestTake.media.coverImage.medium} className="w-32 h-48 rounded-2xl object-cover shadow-xl shrink-0" />
                                 <div className="flex-1 min-w-0">
-                                    <div className="font-bold text-3xl line-clamp-2 mb-6">{stats.hottestTake.media.title.english || stats.hottestTake.media.title.romaji}</div>
+                                    <div className="font-bold text-3xl line-clamp-2 mb-6">{hottestTake.media.title.english || hottestTake.media.title.romaji}</div>
                                     <div className="flex justify-between items-center rounded-2xl p-5 border" style={{ backgroundColor: theme?.barBg || `${text}10`, borderColor: theme?.border || `${text}1a` }}>
                                         <div className="text-center">
                                             <div className="text-sm uppercase opacity-60 mb-2 whitespace-nowrap">You</div>
-                                            <div className="font-black text-4xl whitespace-nowrap" style={{ color: accent }}>{stats.hottestTake.userScore}</div>
+                                            <div className="font-black text-4xl whitespace-nowrap" style={{ color: accent }}>{hottestTake.userScore}</div>
                                         </div>
                                         <div className="text-center">
                                             <div className="text-sm uppercase opacity-60 mb-2 whitespace-nowrap">AL</div>
-                                            <div className="font-black text-4xl whitespace-nowrap">{stats.hottestTake.averageScore}</div>
+                                            <div className="font-black text-4xl whitespace-nowrap">{hottestTake.averageScore}</div>
                                         </div>
                                         <div className="text-center">
                                             <div className="text-sm uppercase opacity-60 mb-2 whitespace-nowrap">Diff</div>
-                                            <div className="font-black text-4xl whitespace-nowrap" style={{ color: accent }}>{stats.hottestTake.diff > 0 ? '+' : ''}{stats.hottestTake.diff.toFixed(1)}</div>
+                                            <div className="font-black text-4xl whitespace-nowrap" style={{ color: accent }}>{hottestTake.diff > 0 ? '+' : ''}{hottestTake.diff.toFixed(1)}</div>
                                         </div>
                                     </div>
                                 </div>

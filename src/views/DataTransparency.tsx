@@ -43,6 +43,7 @@ const DataTransparency = () => {
           </p>
           <ul className="list-disc pl-5 mt-4 space-y-2">
             <li><strong>Cached Data:</strong> We temporarily save your fetched AniList data on your device so you don't have to wait for it to load every time you refresh the page.</li>
+            <li><strong>Pulse Access Tokens:</strong> When you create or load a dynamic hit counter, its access key is saved locally in your browser so you can return and edit your badge without logging in.</li>
             <li><strong>Preferences:</strong> Things like your theme choice (dark/light mode) and whether you've opted into features are saved locally.</li>
             <li><strong>Privacy:</strong> This data never leaves your device unless you explicitly choose to share it (like opting into the Community Diet).</li>
           </ul>

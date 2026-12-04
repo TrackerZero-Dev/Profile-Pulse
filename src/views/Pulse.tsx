@@ -17,6 +17,33 @@ import Modal from '../components/Modal';
 type ViewMode = 'selection' | 'static' | 'dynamic';
 type IntegrationTab = 'markdown' | 'html' | 'url';
 
+interface SavedPulseToken {
+  username: string;
+  accessKey: string;
+  savedAt: number;
+}
+
+const SAVED_TOKENS_KEY = 'pulse_saved_tokens';
+
+const readSavedPulseTokens = (): SavedPulseToken[] => {
+  try {
+    const raw = localStorage.getItem(SAVED_TOKENS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed)
+      ? parsed.filter((t): t is SavedPulseToken => Boolean(t && typeof t.username === 'string' && typeof t.accessKey === 'string'))
+      : [];
+  } catch {
+    return [];
+  }
+};
+
+const writeSavedPulseTokens = (tokens: SavedPulseToken[]) => {
+  try {
+    localStorage.setItem(SAVED_TOKENS_KEY, JSON.stringify(tokens));
+  } catch {}
+};
+
 const FONT_OPTIONS = [
   { label: 'Verdana (Clean)', value: 'Verdana' },
   { label: 'Orbitron (Sci-Fi)', value: "'Orbitron', sans-serif" },
@@ -178,6 +205,30 @@ const Pulse = () => {
 
   // Saved Badges List
   const [savedDrafts, setSavedDrafts] = useState<SavedBadge[]>([]);
+  const [savedTokens, setSavedTokens] = useState<SavedPulseToken[]>(() => readSavedPulseTokens());
+
+  const persistTokenLocally = useCallback((username: string, accessKey: string) => {
+      if (!accessKey) return;
+      localStorage.setItem('pulse_access_key', accessKey);
+      setSavedTokens(prev => {
+          const cleanUser = username.trim() || 'Unknown';
+          const filtered = prev.filter(item => item.accessKey !== accessKey && item.username.toLowerCase() !== cleanUser.toLowerCase());
+          const updated = [{ username: cleanUser, accessKey, savedAt: Date.now() }, ...filtered];
+          writeSavedPulseTokens(updated);
+          return updated;
+      });
+  }, []);
+
+  const removeSavedTokenLocally = useCallback((accessKey: string) => {
+      if (localStorage.getItem('pulse_access_key') === accessKey) {
+          localStorage.removeItem('pulse_access_key');
+      }
+      setSavedTokens(prev => {
+          const updated = prev.filter(item => item.accessKey !== accessKey);
+          writeSavedPulseTokens(updated);
+          return updated;
+      });
+  }, []);
 
   useEffect(() => {
     const interval = setInterval(() => setAnimCounter(prev => (prev + 1) % 1000), 1000);
@@ -406,7 +457,8 @@ const Pulse = () => {
         const data = await response.json();
         const m = mapRowToPulseData(data as DB_Pulse);
         setPulseData(m);
-        if (data.access_key) localStorage.setItem('pulse_access_key', data.access_key);
+        const resolvedKey = data.access_key || (type === 'key' ? id.trim() : '');
+        if (resolvedKey) persistTokenLocally(m.user_id, resolvedKey);
         const s = m.settings;
         setLocalStyle(s.style); setLocalLabel(s.label); setLocalMetric(s.displayMetric); setLocalAnim(s.animationType);
         setLeftColor(s.leftColor); setRightColor(s.rightColor); setLeftTextColor(s.leftTextColor); setRightTextColor(s.rightTextColor);
@@ -414,9 +466,8 @@ const Pulse = () => {
         setRenderLeft(s.renderLeft); setRenderRight(s.renderRight); setCycleInterval(s.cycleInterval);
         setIconLS(s.icons.leftStart || ''); setIconLE(s.icons.leftEnd || ''); setIconRS(s.icons.rightStart || ''); setIconRE(s.icons.rightEnd || '');
       } else {
-          const errorText = await response.text();
           if (type === 'key') {
-              localStorage.removeItem('pulse_access_key');
+              removeSavedTokenLocally(id.trim());
               showToast('Invalid key or unauthorized', 'error');
               setPulseData(null);
           }
@@ -425,11 +476,11 @@ const Pulse = () => {
     } finally { 
         setIsLoading(false); 
     }
-  }, [showToast]);
+  }, [showToast, persistTokenLocally, removeSavedTokenLocally]);
 
   useEffect(() => {
-    if (isLoadingUser || !IS_LOGIN_ENABLED) return;
-    if (currentUser) {
+    if (isLoadingUser) return;
+    if (IS_LOGIN_ENABLED && currentUser) {
         if (viewMode === 'dynamic') {
             loadPulseData(String(currentUser.id), 'username');
         }
@@ -465,7 +516,7 @@ const Pulse = () => {
         
         const { key } = await response.json();
         
-        localStorage.setItem('pulse_access_key', key);
+        persistTokenLocally(user.trim(), key);
         await loadPulseData(key, 'key');
         setViewMode('dynamic');
         
@@ -668,10 +719,37 @@ const Pulse = () => {
           <div className="bg-white dark:bg-anilist-gray rounded-3xl p-8 border border-gray-200 dark:border-anilist-highlight">
             <h3 className="font-bold text-lg text-gray-800 dark:text-white mb-2">{t('haveKey')}</h3>
             <p className="text-xs text-gray-500 dark:text-gray-400 mb-6">{t('haveKeyDesc')}</p>
-            <form onSubmit={e => { e.preventDefault(); loadPulseData(keyInput, 'key'); }} className="flex gap-2">
+            <form onSubmit={e => { e.preventDefault(); loadPulseData(keyInput.trim(), 'key'); }} className="flex gap-2">
               <input value={keyInput} onChange={e => setKeyInput(e.target.value)} placeholder={t('enterKey')} className="flex-1 bg-gray-50 dark:bg-anilist-dark border border-gray-300 dark:border-gray-700 p-3 rounded-xl text-sm outline-none focus:border-anilist-blue" />
               <button type="submit" disabled={!keyInput} className="bg-gray-200 dark:bg-gray-800 text-gray-800 dark:text-white py-3 px-6 rounded-xl font-bold hover:bg-anilist-blue hover:text-white disabled:opacity-50 transition-all">{t('load')}</button>
             </form>
+            {savedTokens.length > 0 && (
+              <div className="mt-6 pt-5 border-t border-gray-100 dark:border-gray-800 text-left">
+                <p className="text-[10px] font-black uppercase tracking-widest text-gray-400 mb-3">Saved on this device</p>
+                <div className="space-y-2">
+                  {savedTokens.map(token => (
+                    <div key={token.accessKey} className="flex items-center justify-between gap-3 p-3 rounded-xl bg-gray-50 dark:bg-anilist-dark border border-gray-200 dark:border-gray-800">
+                      <button
+                        type="button"
+                        onClick={() => loadPulseData(token.accessKey, 'key')}
+                        className="flex-1 flex items-center justify-between text-left group"
+                      >
+                        <span className="text-sm font-bold text-gray-800 dark:text-white group-hover:text-anilist-blue transition-colors">{token.username}</span>
+                        <span className="text-[11px] font-mono text-gray-400">••••{token.accessKey.slice(-6)}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => removeSavedTokenLocally(token.accessKey)}
+                        className="p-1.5 text-gray-400 hover:text-red-500 transition-colors"
+                        title="Remove saved token"
+                      >
+                        <TrashIcon size={14} />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
 
           <div className="bg-white dark:bg-anilist-gray rounded-3xl p-8 border border-gray-200 dark:border-anilist-highlight">

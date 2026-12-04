@@ -186,10 +186,6 @@ const Settings = () => {
                 </div>
             </div>
         </div>
-        
-        <div className="text-center pt-4">
-            <p className="text-[10px] font-black uppercase tracking-widest text-gray-400">{t('version')}</p>
-        </div>
       </div>
     </div>
   );

@@ -1,7 +1,6 @@
 
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
-import { VitePWA } from 'vite-plugin-pwa';
 import { resolve } from 'path';
 
 const vercelRewritesPlugin = () => ({
@@ -70,34 +69,7 @@ const vercelRewritesPlugin = () => ({
 export default defineConfig({
   plugins: [
     react(), 
-    vercelRewritesPlugin(),
-    VitePWA({
-      registerType: 'autoUpdate',
-      includeAssets: ['favicon.svg', 'apple-touch-icon.png', 'masked-icon.svg'],
-      workbox: {
-        maximumFileSizeToCacheInBytes: 5 * 1024 * 1024, // 5MB
-      },
-      manifest: {
-        name: 'Profile Pulse',
-        short_name: 'ProfilePulse',
-        description: 'The ultimate tool for Anilist profile customization.',
-        theme_color: '#0b1622',
-        background_color: '#0b1622',
-        display: 'standalone',
-        icons: [
-          {
-            src: 'favicon.svg',
-            sizes: '192x192',
-            type: 'image/svg+xml'
-          },
-          {
-            src: 'favicon.svg',
-            sizes: '512x512',
-            type: 'image/svg+xml'
-          }
-        ]
-      }
-    })
+    vercelRewritesPlugin()
   ],
   define: {
     ...(process.env.VITE_SUPABASE_URL ? { 'import.meta.env.VITE_SUPABASE_URL': JSON.stringify(process.env.VITE_SUPABASE_URL) } : {}),

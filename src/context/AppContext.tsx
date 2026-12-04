@@ -3,13 +3,14 @@ import React, { createContext, useContext, useState, useEffect, useCallback, Rea
 import { AnilistUser } from '../services/anilist';
 import { getAuthTokenFromUrl, clearAuthHash, fetchAuthenticatedUser, IS_LOGIN_ENABLED } from '../services/auth';
 import { translations, Language } from '../services/translations';
-import { CheckIcon, CloseIcon, AlertCircleIcon } from '../components/Icons';
+import { CheckIcon, CloseIcon, AlertCircleIcon, WarningTriangleIcon, InfoCircleIcon } from '../components/Icons';
 import { dbService } from '../services/db';
+import { NotificationType, subscribeNotifications } from '../services/notifications';
 
 interface Toast {
   id: string;
   message: string;
-  type: 'success' | 'error' | 'info';
+  type: NotificationType;
 }
 
 type Page = 'home' | 'pulse' | 'privacy' | 'terms' | 'settings' | 'wrapped' | 'data';
@@ -23,7 +24,7 @@ interface AppContextType {
   currentUser: AnilistUser | null;
   isLoadingUser: boolean;
   logout: (redirectUrl?: string) => void;
-  showToast: (message: string, type?: 'success' | 'error' | 'info') => void;
+  showToast: (message: string, type?: NotificationType, duration?: number) => void;
   currentPage: Page;
   setCurrentPage: (page: Page) => void;
 }
@@ -145,11 +146,23 @@ export const AppProvider = ({ children }: { children?: ReactNode }) => {
     setToasts(prev => prev.filter(t => t.id !== id));
   }, []);
 
-  const showToast = useCallback((message: string, type: 'success' | 'error' | 'info' = 'info') => {
+  const showToast = useCallback((message: string, type: NotificationType = 'info', duration?: number) => {
     const id = Math.random().toString(36).substr(2, 9);
-    setToasts(prev => [...prev, { id, message, type }]);
-    setTimeout(() => removeToast(id), 3000);
+    const timeoutMs = duration ?? (type === 'error' || type === 'warning' ? 5000 : 3000);
+    setToasts(prev => {
+      if (prev.some(t => t.message === message && t.type === type)) {
+        return prev;
+      }
+      return [...prev, { id, message, type }];
+    });
+    setTimeout(() => removeToast(id), timeoutMs);
   }, [removeToast]);
+
+  useEffect(() => {
+    return subscribeNotifications(({ message, type, duration }) => {
+      showToast(message, type, duration);
+    });
+  }, [showToast]);
 
   if (!isInitialized) {
     return (
@@ -167,20 +180,23 @@ export const AppProvider = ({ children }: { children?: ReactNode }) => {
       currentPage, setCurrentPage
     }}>
       {children}
-      <div className="fixed bottom-4 right-4 z-[100] flex flex-col gap-2 pointer-events-none">
+      <div className="fixed bottom-4 right-4 z-[110] flex flex-col gap-2 pointer-events-none max-w-sm w-[calc(100vw-2rem)] sm:w-auto">
         {toasts.map(toast => (
           <div 
             key={toast.id} 
-            className={`pointer-events-auto flex items-center gap-3 px-4 py-3 rounded-lg shadow-lg border animate-fade-in-up
+            className={`pointer-events-auto flex items-center gap-3 px-4 py-3 rounded-xl shadow-xl border animate-fade-in-up
               ${toast.type === 'success' ? 'bg-white dark:bg-anilist-gray border-green-500 text-gray-800 dark:text-white' : ''}
               ${toast.type === 'error' ? 'bg-white dark:bg-anilist-gray border-red-500 text-gray-800 dark:text-white' : ''}
+              ${toast.type === 'warning' ? 'bg-amber-50 dark:bg-anilist-gray border-amber-500 text-gray-800 dark:text-white' : ''}
               ${toast.type === 'info' ? 'bg-white dark:bg-anilist-gray border-anilist-blue text-gray-800 dark:text-white' : ''}
             `}
           >
-            {toast.type === 'success' && <div className="text-green-500"><CheckIcon /></div>}
-            {toast.type === 'error' && <div className="text-red-500 flex items-center"><AlertCircleIcon size={18} /></div>}
-            <span className="text-sm font-medium">{toast.message}</span>
-            <button onClick={() => removeToast(toast.id)} className="text-gray-400 hover:text-gray-600">
+            {toast.type === 'success' && <div className="text-green-500 shrink-0"><CheckIcon /></div>}
+            {toast.type === 'error' && <div className="text-red-500 shrink-0 flex items-center"><AlertCircleIcon size={18} /></div>}
+            {toast.type === 'warning' && <div className="text-amber-500 shrink-0 flex items-center"><WarningTriangleIcon size={18} /></div>}
+            {toast.type === 'info' && <div className="text-anilist-blue shrink-0 flex items-center"><InfoCircleIcon size={18} /></div>}
+            <span className="text-sm font-medium flex-1 leading-snug">{toast.message}</span>
+            <button onClick={() => removeToast(toast.id)} className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 shrink-0">
                <CloseIcon />
             </button>
           </div>

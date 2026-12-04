@@ -20,15 +20,15 @@ When viewing all-time records or current-year profiles where community contribut
 
 | Genre | Community Percentage | Genre | Community Percentage |
 | :--- | :---: | :--- | :---: |
-| **Action** | 17.21% | **Psychological** | 2.17% |
-| **Comedy** | 14.30% | **Ecchi** | 1.71% |
-| **Adventure** | 12.98% | **Sports** | 1.59% |
-| **Fantasy** | 12.44% | **Thriller** | 1.08% |
-| **Drama** | 11.30% | **Horror** | 0.74% |
-| **Supernatural** | 7.59% | **Mecha** | 0.67% |
-| **Romance** | 4.97% | **Music** | 0.51% |
-| **Slice of Life** | 4.27% | **Mahou Shoujo** | 0.23% |
-| **Sci-Fi** | 3.58% | — | — |
+| **Action** | 16.96% | **Psychological** | 2.17% |
+| **Comedy** | 14.10% | **Ecchi** | 1.71% |
+| **Adventure** | 12.83% | **Sports** | 1.59% |
+| **Fantasy** | 12.29% | **Thriller** | 1.08% |
+| **Drama** | 11.20% | **Hentai** | 0.85% |
+| **Supernatural** | 7.59% | **Horror** | 0.74% |
+| **Romance** | 4.97% | **Mecha** | 0.67% |
+| **Slice of Life** | 4.27% | **Music** | 0.51% |
+| **Sci-Fi** | 3.58% | **Mahou Shoujo** | 0.23% |
 | **Mystery** | 2.66% | — | — |
 
 ---

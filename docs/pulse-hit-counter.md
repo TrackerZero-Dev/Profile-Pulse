@@ -81,3 +81,13 @@ Badges can alternate between two metrics (e.g., `Views: 4,820` and `Visitors: 1,
 - **Fade**: Smooth cross-fade between metric 1 and metric 2.
 - **Slide**: Vertical roll transition.
 - **Zoom**: Punchy scale-in pop transition.
+
+---
+
+## 4. Access Keys & Local Persistence
+
+Dynamic Pulses can be created and managed without AniList account login using UUID-based access keys:
+- **Creation (`POST /api/pulse`)**: Generates a random UUID `access_key` paired with the target AniList `username`.
+- **Authenticated Updates (`PATCH /api/pulse`)**: Configuration edits require the `x-pulse-access-key` HTTP header, verified against the `pulses` table before updating sanitized styling/metric fields.
+- **Local Browser Storage**: The active session key (`pulse_access_key`) and a device list of saved `{ username, accessKey, savedAt }` entries (`pulse_saved_tokens`) are persisted in `localStorage`, allowing automatic restoration and quick switching between saved Pulses on the same browser. Clearing application data in Settings wipes all locally stored keys.
+

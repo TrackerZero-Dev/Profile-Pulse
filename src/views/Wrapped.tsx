@@ -2,7 +2,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { useApp } from '../context/AppContext';
 import { fetchUserMediaList, fetchAnilistUser, searchAnilistUsers, fetchUserActivities, AnilistSearchResult, MediaListEntry, AnilistUser } from '../services/anilist';
-import { WrappedStats } from '../services/wrappedStats';
+import { WrappedStats, WrappedFocusMode } from '../services/wrappedStats';
 import { domToBlob } from 'modern-screenshot';
 import { toBlob as htmlToImageToBlob } from 'html-to-image';
 import { getEmbeddedFontCSS, preloadEmbeddedFonts } from '../utils/fontEmbedder';
@@ -149,6 +149,12 @@ const TEMPLATE_DIMENSIONS: Record<WrappedTemplateMode, { width: number; height: 
     template_4: { width: 1024, height: 1024, label: 'Template 4', aspect: '1:1 Square', summary: 'Compact square summary built for X, Reddit & feeds' },
 };
 
+const FOCUS_MODES: { id: WrappedFocusMode; label: string; shortLabel: string; desc: string }[] = [
+    { id: 'balanced', label: 'Balanced', shortLabel: 'Balanced', desc: 'Combines anime & manga highlights, genres, and totals' },
+    { id: 'anime', label: 'Anime-Focused', shortLabel: 'Anime', desc: 'Dedicated anime watch time, studios, episodes & rankings' },
+    { id: 'manga', label: 'Manga-Focused', shortLabel: 'Manga', desc: 'Chapters, volumes, reading pace, manga rankings & diet' },
+];
+
 const TemplateWireframe: React.FC<{ mode: WrappedTemplateMode; active: boolean }> = ({ mode, active }) => {
     const strokeClass = active ? 'border-anilist-blue/70 bg-anilist-blue/10' : 'border-gray-300 dark:border-gray-700 bg-gray-100/80 dark:bg-[#0b1622]/70';
     const blockClass = active ? 'bg-anilist-blue/35' : 'bg-gray-300/70 dark:bg-gray-700/70';
@@ -207,8 +213,9 @@ const Wrapped = () => {
     const [showContributeModal, setShowContributeModal] = useState(false);
     const [communityDataSource, setCommunityDataSource] = useState<'anilist' | 'aniwrapped'>('anilist');
     
-    // Layout State
+    // Layout & Focus Mode State
     const [mode, setMode] = useState<WrappedTemplateMode>('template_1');
+    const [focusMode, setFocusMode] = useState<WrappedFocusMode>('balanced');
     const [themeKey, setThemeKey] = useState<string>('dynamic');
     const [customTheme, setCustomTheme] = useState<ThemeConfig>(DEFAULT_THEMES.dark);
     const [dynamicThemeConfig, setDynamicThemeConfig] = useState<ThemeConfig>(DEFAULT_THEMES.dynamic);
@@ -403,11 +410,12 @@ const Wrapped = () => {
     };
 
     const [forceRefresh, setForceRefresh] = useState(false);
+    const [quickMode, setQuickMode] = useState(false);
     const [progressMsg, setProgressMsg] = useState('');
     const [fetchTime, setFetchTime] = useState<number | null>(null);
     const [hasContributed, setHasContributed] = useState(false);
 
-    const processStatsWithWorker = (list: any[], currentYear: any, scoreFormat: string, activities: any[], username: string, communityDistribution?: Record<string, number>, userStatistics?: AnilistUser['statistics']): Promise<any> => {
+    const processStatsWithWorker = (list: any[], currentYear: any, scoreFormat: string, activities: any[], username: string, communityDistribution?: Record<string, number>, userStatistics?: AnilistUser['statistics'], isQuickMode: boolean = false): Promise<any> => {
         return new Promise((resolve, reject) => {
             const worker = new Worker(new URL('../workers/wrappedWorker.ts', import.meta.url), { type: 'module' });
             workerRef.current = worker;
@@ -425,7 +433,7 @@ const Wrapped = () => {
                 worker.terminate();
                 workerRef.current = null;
             };
-            worker.postMessage({ list, year: currentYear, scoreFormat, activities, username, communityDistribution, userStatistics });
+            worker.postMessage({ list, year: currentYear, scoreFormat, activities, username, communityDistribution, userStatistics, quickMode: isQuickMode });
         });
     };
 
@@ -451,6 +459,7 @@ const Wrapped = () => {
             return distribution;
         } catch (e) {
             console.error("Failed to fetch community diet:", e);
+            showToast("Could not load AniWrapped community averages; using AniList baseline.", "warning");
             return undefined;
         }
     };
@@ -477,6 +486,7 @@ const Wrapped = () => {
             showToast("Your data helped update the global AniWrapped averages!", "success");
         } catch (e) {
             console.error("Failed to contribute to community diet:", e);
+            showToast("Could not submit Community Diet contribution.", "warning");
         }
     };
 
@@ -505,7 +515,7 @@ const Wrapped = () => {
         setMediaList(null);
         setUserProfile(null);
         try {
-            const userProfileData = await fetchAnilistUser(userToFetch, controller.signal);
+            const userProfileData = await fetchAnilistUser(userToFetch, controller.signal, forceRefresh);
             if (!userProfileData) throw new Error("User not found. Please check the username.");
 
             // Eagerly resolve avatar and banner to CORS-safe data URLs in the background without blocking list fetch
@@ -542,7 +552,6 @@ const Wrapped = () => {
             let activities: any[] = [];
             let cachedYears: (number | 'all')[] = [];
             let lastActivityTimestamp: number | undefined = undefined;
-            let loadedFromCache = false;
             
             const communityDistribution = await fetchCommunityDiet(currentYear);
             
@@ -550,48 +559,51 @@ const Wrapped = () => {
                 setProgressMsg('Checking local cache...');
                 const cachedData = await get(cacheKey);
                 if (controller.signal.aborted) return;
-                if (cachedData && cachedData.list && cachedData.activities) {
+                if (cachedData && cachedData.list) {
                     list = cachedData.list;
-                    activities = cachedData.activities;
+                    activities = cachedData.activities || [];
                     cachedYears = cachedData.cachedYears || [];
                     if (activities.length > 0) {
                         // Assuming activities are sorted by ID_DESC (newest first)
                         lastActivityTimestamp = activities[0].createdAt;
                     }
                     
-                    // Stale-While-Revalidate: Show cached data immediately if we have the year
-                    if (cachedYears.includes(currentYear) || cachedYears.includes('all')) {
-                        // Check if cache uses the latest schema (includes averageScore, repeat, and full activity metadata)
-                        const hasAverageScore = list.some(e => e.media && 'averageScore' in e.media);
-                        const isLatestCacheVersion = cachedData.cacheVersion === 3;
-                        
+                    // Check if cache uses the latest schema (includes averageScore, repeat, and full activity metadata)
+                    const hasAverageScore = list.some(e => e.media && 'averageScore' in e.media);
+                    const isLatestCacheVersion = cachedData.cacheVersion === 3;
+                    const canServeFromCache = quickMode
+                        ? list.length > 0
+                        : (cachedYears.includes(currentYear) || cachedYears.includes('all'));
+
+                    // Strictly use local cache without background fetching when forceRefresh is off
+                    if (canServeFromCache) {
                         if ((!hasAverageScore || !isLatestCacheVersion) && list.length > 0) {
-                            console.log("Old cache format detected. Forcing refresh for accurate AniList stats.");
+                            console.log("Old cache format detected. Refreshing schema for accurate AniList stats.");
                             list = [];
                             activities = [];
                             cachedYears = [];
                         } else {
                             setProgressMsg('Crunching the numbers from cache...');
-                            const processed = await processStatsWithWorker(list, currentYear, userProfileData.mediaListOptions?.scoreFormat || 'POINT_100', activities, userToFetch, communityDistribution, userProfileData.statistics);
+                            const processed = await processStatsWithWorker(list, currentYear, userProfileData.mediaListOptions?.scoreFormat || 'POINT_100', quickMode ? [] : activities, userToFetch, communityDistribution, userProfileData.statistics, quickMode);
                             if (controller.signal.aborted) return;
                             
                             if (currentYear !== 'all' && processed.totalAnime === 0 && processed.mangaStats.totalManga === 0) {
-                                // Don't throw here, let it fetch in background or show empty
-                            } else {
-                                setStats(processed);
-                                setGeneratedYear(currentYear);
-                                setMediaList(list);
-                                setLoading(false); // Stop loading spinner, but continue fetching in background
-                                setProgressMsg('Updating data in background...');
-                                loadedFromCache = true;
-                                contributeCommunityDiet(currentYear, processed);
+                                throw new Error(`No anime or manga entries found for the year ${currentYear}.`);
                             }
+                            
+                            setStats(processed);
+                            setGeneratedYear(currentYear);
+                            setMediaList(list);
+                            contributeCommunityDiet(currentYear, processed);
+                            const endTime = performance.now();
+                            setFetchTime(endTime - startTime);
+                            return;
                         }
                     }
                 }
             }
             
-            // Background fetch (or initial fetch if no cache)
+            // Initial fetch or forced refresh when cache is absent/bypassed or target year isn't cached yet
             let isNewData = false;
             
             if (list.length === 0 || forceRefresh) {
@@ -604,54 +616,46 @@ const Wrapped = () => {
                     throw new Error("No completed entries found for this user on AniList.");
                 }
                 isNewData = true;
-            } else {
-                // We could re-fetch the media list in the background to get updates
-                // For now, let's just re-fetch it fully to ensure it's up to date
-                const newList = await fetchUserMediaList(userProfileData.id, userProfileData.name, 'auto', undefined, controller.signal);
-                if (newList && newList.length > 0) {
-                    list = newList;
-                    isNewData = true;
-                }
             }
             
-            // Determine which activities to fetch
-            const hasFullCacheForYear = cachedYears.includes('all') || cachedYears.includes(currentYear);
-            const sinceTs = hasFullCacheForYear ? lastActivityTimestamp : undefined;
-            
-            // If we don't have the full cache for this year, we fetch this specific year.
-            // If we do have the full cache, we fetch delta updates for this specific year using sinceTs.
-            const fetchYear = currentYear;
-            
-            setProgressMsg('Fetching activities...');
-            const newActivities = await fetchUserActivities(userProfileData.id, fetchYear, (page) => {
-                setProgressMsg(`Fetching activities (Page ${page})...`);
-            }, forceRefresh ? undefined : sinceTs, controller.signal);
-            
-            if (newActivities.length > 0) {
-                // Merge new activities with cached activities, avoiding duplicates
-                const getActivityKey = (a: any) => `${a.type}_${a.createdAt}_${a.media?.id || ''}_${a.status || ''}`;
-                const existingIds = new Set(activities.map(getActivityKey));
-                const uniqueNewActivities = newActivities.filter(a => !existingIds.has(getActivityKey(a)));
+            // Skip ACTIVITIES_QUERY entirely when Quick Mode is active
+            if (!quickMode) {
+                const hasFullCacheForYear = cachedYears.includes('all') || cachedYears.includes(currentYear);
+                const sinceTs = hasFullCacheForYear ? lastActivityTimestamp : undefined;
+                const fetchYear = currentYear;
                 
-                if (uniqueNewActivities.length > 0) {
-                    activities = [...uniqueNewActivities, ...activities];
-                    // Sort by createdAt descending
-                    activities.sort((a, b) => b.createdAt - a.createdAt);
+                setProgressMsg('Fetching activities...');
+                const newActivities = await fetchUserActivities(userProfileData.id, fetchYear, (page) => {
+                    setProgressMsg(`Fetching activities (Page ${page})...`);
+                }, forceRefresh ? undefined : sinceTs, controller.signal);
+                
+                if (newActivities.length > 0) {
+                    // Merge new activities with cached activities, avoiding duplicates
+                    const getActivityKey = (a: any) =>
+                        a.id !== undefined ? `id:${a.id}` : `${a.type}_${a.createdAt}_${a.media?.id || ''}_${a.status || ''}`;
+                    const existingIds = new Set(activities.map(getActivityKey));
+                    const uniqueNewActivities = newActivities.filter(a => !existingIds.has(getActivityKey(a)));
+                    
+                    if (uniqueNewActivities.length > 0) {
+                        activities = [...uniqueNewActivities, ...activities];
+                        // Sort by createdAt descending
+                        activities.sort((a, b) => b.createdAt - a.createdAt);
+                        isNewData = true;
+                    }
+                }
+                
+                // If we fetched a specific year, add it to cachedYears
+                if (!cachedYears.includes(currentYear)) {
+                    cachedYears.push(currentYear);
+                    isNewData = true;
+                }
+                if (fetchYear === 'all' && !cachedYears.includes('all')) {
+                    cachedYears.push('all');
                     isNewData = true;
                 }
             }
             
-            // If we fetched a specific year, add it to cachedYears
-            if (!cachedYears.includes(currentYear)) {
-                cachedYears.push(currentYear);
-                isNewData = true;
-            }
-            if (fetchYear === 'all' && !cachedYears.includes('all')) {
-                cachedYears.push('all');
-                isNewData = true;
-            }
-            
-            if (isNewData || !loadedFromCache) {
+            if (isNewData) {
                 // Memory Optimization: Strip unused properties while keeping fields needed for accurate stats
                 const optimizedList = list.map(e => ({
                     status: e.status,
@@ -682,6 +686,7 @@ const Wrapped = () => {
                 }));
                 
                 const optimizedActivities = activities.map(a => ({
+                    id: a.id,
                     type: a.type,
                     createdAt: a.createdAt,
                     status: a.status,
@@ -701,27 +706,25 @@ const Wrapped = () => {
                 // Cache the optimized raw data
                 await set(cacheKey, { cacheVersion: 3, list: optimizedList, activities: optimizedActivities, cachedYears, timestamp: Date.now() });
                 if (controller.signal.aborted) return;
-                
-                setProgressMsg('Crunching the numbers...');
-                const processed = await processStatsWithWorker(optimizedList, currentYear, userProfileData.mediaListOptions?.scoreFormat || 'POINT_100', optimizedActivities, userToFetch, communityDistribution, userProfileData.statistics);
-                if (controller.signal.aborted) return;
-                
-                if (currentYear !== 'all' && processed.totalAnime === 0 && processed.mangaStats.totalManga === 0) {
-                    throw new Error(`No anime or manga entries found for the year ${currentYear}.`);
-                }
-                
-                setStats(processed);
-                setGeneratedYear(currentYear);
-                setMediaList(optimizedList);
-                contributeCommunityDiet(currentYear, processed);
-                
-                if (loadedFromCache) {
-                    showToast("New data loaded!", "success");
-                }
+                list = optimizedList;
+                activities = optimizedActivities;
+            }
+
+            setProgressMsg('Crunching the numbers...');
+            const processed = await processStatsWithWorker(list, currentYear, userProfileData.mediaListOptions?.scoreFormat || 'POINT_100', quickMode ? [] : activities, userToFetch, communityDistribution, userProfileData.statistics, quickMode);
+            if (controller.signal.aborted) return;
+            
+            if (currentYear !== 'all' && processed.totalAnime === 0 && processed.mangaStats.totalManga === 0) {
+                throw new Error(`No anime or manga entries found for the year ${currentYear}.`);
             }
             
+            setStats(processed);
+            setGeneratedYear(currentYear);
+            setMediaList(list);
+            contributeCommunityDiet(currentYear, processed);
+            
             const endTime = performance.now();
-            if (!fetchTime) setFetchTime(endTime - startTime);
+            setFetchTime(endTime - startTime);
         } catch (e: any) {
             if (e.name === 'AbortError' || e.message === 'Aborted') {
                 console.log("Generation aborted by user.");
@@ -913,22 +916,25 @@ const Wrapped = () => {
                         const clonedElements = Array.from(cloned.querySelectorAll<HTMLElement>('*'));
                         
                         // 1. Lock elements that were 1-line in preview to nowrap so they never wrap to 2 lines
+                        // and only apply the 2px subpixel buffer to non-flex single-line text elements
+                        // (never to decorative dots, chart bars, or flex columns).
                         singleLineIndices.forEach((idx) => {
                             const target = clonedElements[idx];
                             if (target) {
                                 target.style.whiteSpace = 'nowrap';
                                 target.style.wordBreak = 'keep-all';
                                 target.style.overflowWrap = 'normal';
-                            }
-                        });
 
-                        // 2. Prevent modern-screenshot from choking text elements with rigid computed pixel widths
-                        clonedElements.forEach((target) => {
-                            if (target.style.width && target.style.width.endsWith('px')) {
-                                const currentW = parseFloat(target.style.width);
-                                // Expand fixed element widths by a 2px subpixel buffer so SVG font rasterizer never forces line wraps
-                                if (currentW > 0 && currentW < width) {
-                                    target.style.width = `${currentW + 2}px`;
+                                if (
+                                    target.style.width &&
+                                    target.style.width.endsWith('px') &&
+                                    (!target.style.flexGrow || target.style.flexGrow === '0') &&
+                                    target.style.overflowX !== 'hidden'
+                                ) {
+                                    const currentW = parseFloat(target.style.width);
+                                    if (currentW > 0 && currentW < width) {
+                                        target.style.width = `${currentW + 2}px`;
+                                    }
                                 }
                             }
                         });
@@ -961,6 +967,7 @@ const Wrapped = () => {
                 });
             } catch (err) {
                 console.warn('modern-screenshot failed, switching to fallback engine:', err);
+                showToast('Primary export renderer hit an issue, switching to fallback engine...', 'warning');
             }
 
             // Attempt 2: Fallback Engine if modern-screenshot failed or returned an empty/blank blob
@@ -993,7 +1000,7 @@ const Wrapped = () => {
             setDownloadProgressMsg('Saving file...');
             const url = URL.createObjectURL(blob);
             const link = document.createElement('a');
-            link.download = `${userProfile?.name || username}-aniwrapped-${generatedYear}-${mode}.png`;
+            link.download = `${userProfile?.name || username}-aniwrapped-${generatedYear}-${focusMode}-${mode}.png`;
             link.href = url;
             link.click();
             URL.revokeObjectURL(url);
@@ -1118,23 +1125,41 @@ const Wrapped = () => {
                         </button>
                     </div>
                     
-                    {/* Force Refresh Checkbox & Progress */}
+                    {/* Force Refresh & Quick Mode Checkboxes & Progress */}
                     <div className="mt-4 flex flex-col items-center justify-center gap-3">
-                        <label className="flex items-center gap-2 text-xs text-gray-500 dark:text-gray-400 cursor-pointer hover:text-gray-700 dark:hover:text-gray-200 transition-colors">
-                            <input 
-                                type="checkbox" 
-                                checked={forceRefresh} 
-                                onChange={(e) => setForceRefresh(e.target.checked)}
-                                className="w-3.5 h-3.5 rounded border-gray-300 text-anilist-blue focus:ring-anilist-blue"
-                            />
-                            Force fresh fetch (Bypass local cache)
-                            <span className="group relative ml-1 inline-flex items-center">
-                                <InfoCircleIcon size={14} className="opacity-60 hover:opacity-100 transition-opacity" />
-                                <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 w-48 p-2 bg-gray-900 text-white text-[10px] rounded shadow-xl opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all z-50 pointer-events-none text-center">
-                                    We cache your raw AniList data locally to speed up generation and save API calls. Check this if your AniList profile has recently changed.
-                                </div>
-                            </span>
-                        </label>
+                        <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2">
+                            <label className="flex items-center gap-2 text-xs text-gray-500 dark:text-gray-400 cursor-pointer hover:text-gray-700 dark:hover:text-gray-200 transition-colors">
+                                <input 
+                                    type="checkbox" 
+                                    checked={forceRefresh} 
+                                    onChange={(e) => setForceRefresh(e.target.checked)}
+                                    className="w-3.5 h-3.5 rounded border-gray-300 text-anilist-blue focus:ring-anilist-blue"
+                                />
+                                Force fresh fetch (Bypass local cache)
+                                <span className="group relative ml-1 inline-flex items-center">
+                                    <InfoCircleIcon size={14} className="opacity-60 hover:opacity-100 transition-opacity" />
+                                    <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 w-48 p-2 bg-gray-900 text-white text-[10px] rounded shadow-xl opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all z-50 pointer-events-none text-center">
+                                        We cache your raw AniList data locally to speed up generation and save API calls. Check this if your AniList profile has recently changed.
+                                    </div>
+                                </span>
+                            </label>
+
+                            <label className="flex items-center gap-2 text-xs text-gray-500 dark:text-gray-400 cursor-pointer hover:text-gray-700 dark:hover:text-gray-200 transition-colors">
+                                <input 
+                                    type="checkbox" 
+                                    checked={quickMode} 
+                                    onChange={(e) => setQuickMode(e.target.checked)}
+                                    className="w-3.5 h-3.5 rounded border-gray-300 text-anilist-blue focus:ring-anilist-blue"
+                                />
+                                Quick Mode (Skip activity logs)
+                                <span className="group relative ml-1 inline-flex items-center">
+                                    <InfoCircleIcon size={14} className="opacity-60 hover:opacity-100 transition-opacity" />
+                                    <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 w-56 p-2 bg-gray-900 text-white text-[10px] rounded shadow-xl opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all z-50 pointer-events-none text-center">
+                                        Skips fetching AniList activity history (typically 2 API requests total). Replaces social log stats with list-based insights.
+                                    </div>
+                                </span>
+                            </label>
+                        </div>
                         
                         {year !== 'all' && year !== new Date().getFullYear() && (
                             <div className="flex flex-col items-center gap-2 w-full max-w-xs">
@@ -1194,6 +1219,47 @@ const Wrapped = () => {
                 {/* Studio Capabilities & Format Strip — Disappears on stats */}
                 {!stats && !loading && (
                     <div className="mt-16 w-full max-w-6xl space-y-14 animate-fade-in-up">
+                        {/* Focus Mode Selector Strip */}
+                        <div className="rounded-2xl border border-gray-200/90 dark:border-gray-800 bg-white/85 dark:bg-[#151f2e]/85 overflow-hidden">
+                            <div className="px-6 py-4 border-b border-gray-200/80 dark:border-gray-800 flex flex-wrap items-center justify-between gap-3">
+                                <div className="flex items-center gap-3">
+                                    <span className="text-xs font-bold tracking-tight text-gray-900 dark:text-white">AniWrapped Mode</span>
+                                    <span className="text-xs text-gray-400 hidden sm:inline">·</span>
+                                    <span className="text-xs text-gray-500 dark:text-gray-400 hidden sm:inline">Choose what cards and stats your poster highlights</span>
+                                </div>
+                                <span className="text-xs font-mono text-anilist-blue">
+                                    {FOCUS_MODES.find(f => f.id === focusMode)?.label}
+                                </span>
+                            </div>
+
+                            <div className="grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-gray-200/80 dark:divide-gray-800">
+                                {FOCUS_MODES.map((fm) => {
+                                    const active = focusMode === fm.id;
+                                    return (
+                                        <button
+                                            key={fm.id}
+                                            type="button"
+                                            onClick={() => setFocusMode(fm.id)}
+                                            className={`p-5 text-left flex flex-col justify-between gap-2 transition-colors duration-150 ${active ? 'bg-blue-50/60 dark:bg-anilist-blue/10' : 'hover:bg-gray-50 dark:hover:bg-black/15'}`}
+                                        >
+                                            <div className="flex items-center justify-between gap-2">
+                                                <span className={`text-sm font-bold ${active ? 'text-anilist-blue' : 'text-gray-900 dark:text-white'}`}>
+                                                    {fm.label}
+                                                </span>
+                                                {active && (
+                                                    <span className="text-anilist-blue flex items-center gap-1 text-xs font-bold">
+                                                        <CheckIcon size={14} />
+                                                        <span>Active</span>
+                                                    </span>
+                                                )}
+                                            </div>
+                                            <p className="text-xs text-gray-500 dark:text-gray-400 leading-relaxed">{fm.desc}</p>
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                        </div>
+
                         {/* Interactive Output Format Selector Strip */}
                         <div className="rounded-2xl border border-gray-200/90 dark:border-gray-800 bg-white/85 dark:bg-[#151f2e]/85 overflow-hidden">
                             <div className="px-6 py-4 border-b border-gray-200/80 dark:border-gray-800 flex flex-wrap items-center justify-between gap-3">
@@ -1289,7 +1355,7 @@ const Wrapped = () => {
                     {/* LEFT COLUMN (Settings on PC, 2nd on Mobile) */}
                     <div className="order-2 lg:order-1 lg:col-span-4 xl:col-span-3 space-y-6 relative z-30">
                         
-                        {/* Mode Switcher */}
+                        {/* Template Switcher */}
                         <div className="bg-white dark:bg-[#151f2e] p-3 rounded-3xl border border-gray-100 dark:border-gray-800 shadow-xl space-y-2">
                             <label className="block text-[10px] font-black text-gray-400 uppercase tracking-widest px-1">Select Template</label>
                             <div className="grid grid-cols-4 gap-1 p-1 bg-gray-50 dark:bg-black/20 rounded-2xl border border-gray-100 dark:border-gray-800">
@@ -1302,6 +1368,23 @@ const Wrapped = () => {
                                     >
                                         <span>T{idx + 1}</span>
                                         <span className={`text-[8px] font-semibold tracking-tighter ${mode === key ? 'text-white/85' : 'text-gray-400'}`}>{tpl.aspect.split(' ')[0]}</span>
+                                    </button>
+                                ))}
+                            </div>
+                        </div>
+
+                        {/* Focus Mode Switcher */}
+                        <div className="bg-white dark:bg-[#151f2e] p-3 rounded-3xl border border-gray-100 dark:border-gray-800 shadow-xl space-y-2">
+                            <label className="block text-[10px] font-black text-gray-400 uppercase tracking-widest px-1">AniWrapped Mode</label>
+                            <div className="grid grid-cols-3 gap-1 p-1 bg-gray-50 dark:bg-black/20 rounded-2xl border border-gray-100 dark:border-gray-800">
+                                {FOCUS_MODES.map((fm) => (
+                                    <button
+                                        key={fm.id}
+                                        onClick={() => setFocusMode(fm.id)}
+                                        title={fm.desc}
+                                        className={`py-2 px-1.5 rounded-xl text-[11px] font-black uppercase transition-all flex items-center justify-center text-center ${focusMode === fm.id ? 'bg-anilist-blue text-white shadow-md' : 'text-gray-500 hover:text-gray-900 dark:hover:text-white'}`}
+                                    >
+                                        <span>{fm.shortLabel}</span>
                                     </button>
                                 ))}
                             </div>
@@ -1405,19 +1488,19 @@ const Wrapped = () => {
                                     <div className="relative w-full h-full z-10 flex-shrink-0">
                                         {mode === 'template_1' && stats && userProfile && mediaList ? (
                                             <div className="w-[1440px] h-[1080px] flex-shrink-0">
-                                                <Template1 stats={stats} user={userProfile} entries={mediaList} year={generatedYear} theme={activeTheme} />
+                                                <Template1 stats={stats} user={userProfile} entries={mediaList} year={generatedYear} theme={activeTheme} focusMode={focusMode} />
                                             </div>
                                         ) : mode === 'template_2' && stats && userProfile && mediaList ? (
                                             <div className="w-[1080px] h-[1920px] flex-shrink-0">
-                                                <Template2 stats={stats} user={userProfile} entries={mediaList} year={generatedYear} theme={activeTheme} />
+                                                <Template2 stats={stats} user={userProfile} entries={mediaList} year={generatedYear} theme={activeTheme} focusMode={focusMode} />
                                             </div>
                                         ) : mode === 'template_3' && stats && userProfile && mediaList ? (
                                             <div className="w-[1920px] h-[1080px] flex-shrink-0">
-                                                <Template3 stats={stats} user={userProfile} entries={mediaList} year={generatedYear} theme={activeTheme} />
+                                                <Template3 stats={stats} user={userProfile} entries={mediaList} year={generatedYear} theme={activeTheme} focusMode={focusMode} />
                                             </div>
                                         ) : mode === 'template_4' && stats && userProfile && mediaList ? (
                                             <div className="w-[1024px] h-[1024px] flex-shrink-0">
-                                                <Template4 stats={stats} user={userProfile} entries={mediaList} year={generatedYear} theme={activeTheme} />
+                                                <Template4 stats={stats} user={userProfile} entries={mediaList} year={generatedYear} theme={activeTheme} focusMode={focusMode} />
                                             </div>
                                         ) : null}
                                     </div>
