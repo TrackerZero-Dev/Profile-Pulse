@@ -1,7 +1,7 @@
 
 // views/Pulse.tsx
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
-import { PulseData, mapRowToPulseData, DB_Pulse, TextStyleConfig } from '../services/supabase';
+import { PulseData, mapRowToPulseData, DB_Pulse, TextStyleConfig, getEffectiveDailyCount } from '../services/supabase';
 import { ANILIST_AUTH_URL, IS_LOGIN_ENABLED } from '../services/auth';
 import { generateBadgeSvg } from '../services/badge';
 import { fetchIconSvg, resolveSlug } from '../services/icons';
@@ -10,6 +10,7 @@ import { dbService, SavedBadge } from '../services/db';
 import { CheckIcon, CopyIcon, BoldIcon, ItalicIcon, UnderlineIcon, StrikethroughIcon, ActivityIcon, TrashIcon, ArrowLeftIcon, CodeBracketIcon, KeyAccessIcon } from '../components/Icons';
 import CustomSelect from '../components/CustomSelect';
 import Dropdown from '../components/Dropdown';
+import TimezoneSelector from '../components/TimezoneSelector';
 import ColorPicker from '../components/ColorPicker';
 import IconInput from '../components/IconInput';
 import Modal from '../components/Modal';
@@ -66,7 +67,7 @@ const STYLE_OPTIONS = [
 
 const METRIC_OPTIONS = [
     {label:'Views', value:'views'},
-    {label:'Visitors', value:'visitors'},
+    {label:'Daily Visitors', value:'visitors'},
     {label:'Cycle (Animate)', value:'cycle'}
 ];
 
@@ -161,7 +162,7 @@ const Pulse = () => {
   
   // Settings Shared
   const [localStyle, setLocalStyle] = useState<'flat' | 'plastic'>('flat');
-  const [localLabel, setLocalLabel] = useState('Profile Views');
+  const [primaryLabel, setPrimaryLabel] = useState('Profile Views');
   const [leftColor, setLeftColor] = useState('SlateGray');
   const [rightColor, setRightColor] = useState('SkyBlue');
   const [leftTextColor, setLeftTextColor] = useState('White');
@@ -178,6 +179,8 @@ const Pulse = () => {
   
   // Dynamic specific
   const [localMetric, setLocalMetric] = useState<'views' | 'visitors' | 'cycle'>('views');
+  const [secondaryLabel, setSecondaryLabel] = useState('Daily Visitors');
+  const [resetTimezone, setResetTimezone] = useState('UTC');
   
   // Static specific
   const [staticMessage, setStaticMessage] = useState('Awesome');
@@ -246,14 +249,15 @@ const Pulse = () => {
 
   const handleSaveBadge = async (isAuto = false) => {
       const config = {
-          localStyle, localLabel, leftColor, rightColor, leftTextColor, rightTextColor, renderLeft, renderRight, minDigits, leftStyle, rightStyle,
-          localAnim, cycleInterval, localMetric, staticMessage, enableStaticAnim, staticLabel2, staticMessage2, 
+          localStyle, primaryLabel, secondaryLabel, localLabel: primaryLabel, dynamicLabel2: secondaryLabel,
+          leftColor, rightColor, leftTextColor, rightTextColor, renderLeft, renderRight, minDigits, leftStyle, rightStyle,
+          localAnim, cycleInterval, localMetric, resetTimezone, staticMessage, enableStaticAnim, staticLabel2, staticMessage2, 
           iconLS, iconLE, iconRS, iconRE, viewMode
       };
       
       const type = viewMode === 'static' ? 'static' : 'dynamic';
       const id = isAuto ? `recent_${type}` : `${type}_${Date.now()}`;
-      const name = isAuto ? `${t('autoSave')} ${type === 'static' ? t('staticPulse') : t('dynamicPulse')}` : (viewMode === 'static' ? `${localLabel} : ${staticMessage}` : `${pulseData?.user_id || 'User'}'s Pulse`);
+      const name = isAuto ? `${t('autoSave')} ${type === 'static' ? t('staticPulse') : t('dynamicPulse')}` : (viewMode === 'static' ? `${primaryLabel} : ${staticMessage}` : `${pulseData?.user_id || 'User'}'s Pulse`);
       
       await dbService.saveBadge({ id, name, config, updatedAt: Date.now(), type });
       if (!isAuto) {
@@ -269,7 +273,7 @@ const Pulse = () => {
           handleSaveBadge(true);
       }, 1000);
       return () => clearTimeout(timer);
-  }, [viewMode, localStyle, localLabel, leftColor, rightColor, leftTextColor, rightTextColor, renderLeft, renderRight, minDigits, leftStyle, rightStyle, localAnim, cycleInterval, localMetric, staticMessage, enableStaticAnim, staticLabel2, staticMessage2, iconLS, iconLE, iconRS, iconRE]);
+  }, [viewMode, localStyle, primaryLabel, secondaryLabel, leftColor, rightColor, leftTextColor, rightTextColor, renderLeft, renderRight, minDigits, leftStyle, rightStyle, localAnim, cycleInterval, localMetric, resetTimezone, staticMessage, enableStaticAnim, staticLabel2, staticMessage2, iconLS, iconLE, iconRS, iconRE]);
 
   const loadBadgeConfig = (saved: SavedBadge) => {
       const c = saved.config;
@@ -277,7 +281,8 @@ const Pulse = () => {
       setViewMode(targetMode);
 
       if (c.localStyle) setLocalStyle(c.localStyle);
-      if (c.localLabel) setLocalLabel(c.localLabel);
+      if (c.primaryLabel !== undefined) setPrimaryLabel(c.primaryLabel);
+      else if (c.localLabel !== undefined) setPrimaryLabel(c.localLabel);
       if (c.leftColor) setLeftColor(c.leftColor);
       if (c.rightColor) setRightColor(c.rightColor);
       if (c.leftTextColor) setLeftTextColor(c.leftTextColor);
@@ -290,6 +295,9 @@ const Pulse = () => {
       if (c.localAnim) setLocalAnim(c.localAnim);
       if (c.cycleInterval) setCycleInterval(c.cycleInterval);
       if (c.localMetric) setLocalMetric(c.localMetric);
+      if (c.secondaryLabel !== undefined) setSecondaryLabel(c.secondaryLabel);
+      else if (c.dynamicLabel2 !== undefined) setSecondaryLabel(c.dynamicLabel2);
+      if (c.resetTimezone) setResetTimezone(c.resetTimezone);
       if (c.staticMessage) setStaticMessage(c.staticMessage);
       if (c.enableStaticAnim !== undefined) setEnableStaticAnim(c.enableStaticAnim);
       if (c.staticLabel2) setStaticLabel2(c.staticLabel2);
@@ -352,10 +360,15 @@ const Pulse = () => {
 
       // ... (Shields.io logic remains similar but abbreviated for this snippet if needed)
 
-      if (params.has('label')) {
-          const d = cleanAndDetect(p('label')!);
-          setLocalLabel(d.cleanText);
+      if (params.has('primary_label') || params.has('label')) {
+          const raw = p('primary_label') || p('label')!;
+          const d = cleanAndDetect(raw);
+          setPrimaryLabel(d.cleanText);
           setLeftStyle(prev => ({ ...prev, isBold: params.has('leftBold') ? p('leftBold') === '1' : d.styles.bold }));
+      }
+      if (params.has('secondary_label')) {
+          const d = cleanAndDetect(p('secondary_label')!);
+          setSecondaryLabel(d.cleanText);
       }
       if (params.has('message')) {
           const d = cleanAndDetect(p('message')!);
@@ -457,10 +470,16 @@ const Pulse = () => {
         const data = await response.json();
         const m = mapRowToPulseData(data as DB_Pulse);
         setPulseData(m);
-        const resolvedKey = data.access_key || (type === 'key' ? id.trim() : '');
+        const localMatch = readSavedPulseTokens().find(t => t.username.toLowerCase() === m.user_id.toLowerCase())?.accessKey || '';
+        const resolvedKey = data.access_key || (type === 'key' ? id.trim() : localMatch);
         if (resolvedKey) persistTokenLocally(m.user_id, resolvedKey);
         const s = m.settings;
-        setLocalStyle(s.style); setLocalLabel(s.label); setLocalMetric(s.displayMetric); setLocalAnim(s.animationType);
+        setLocalStyle(s.style);
+        setPrimaryLabel(s.primaryLabel || s.label || 'Profile Views');
+        setSecondaryLabel(s.secondaryLabel || s.secondLabel || 'Daily Visitors');
+        setLocalMetric(s.displayMetric);
+        setLocalAnim(s.animationType);
+        setResetTimezone(s.resetTimezone || 'UTC');
         setLeftColor(s.leftColor); setRightColor(s.rightColor); setLeftTextColor(s.leftTextColor); setRightTextColor(s.rightTextColor);
         setMinDigits(s.minDigits); setLeftStyle(s.leftStyle); setRightStyle(s.rightStyle);
         setRenderLeft(s.renderLeft); setRenderRight(s.renderRight); setCycleInterval(s.cycleInterval);
@@ -529,14 +548,24 @@ const Pulse = () => {
 
   const saveChanges = async () => {
     if (!pulseData) return;
-    const key = localStorage.getItem('pulse_access_key') || pulseData.access_key;
-    if (!key) return;
+    const key =
+      localStorage.getItem('pulse_access_key') ||
+      pulseData.access_key ||
+      savedTokens.find(t => t.username.toLowerCase() === pulseData.user_id.toLowerCase())?.accessKey;
+    if (!key) {
+      showToast('Access key required to save changes', 'error');
+      return;
+    }
     setSaveStatus('saving');
     
     try {
       const updateData = {
         color: rightColor, right_color: rightColor, left_color: leftColor, left_text_color: leftTextColor, right_text_color: rightTextColor,
-        min_digits: minDigits, style: localStyle, label: localLabel, display_metric: localMetric, animation_type: localAnim, cycle_interval: cycleInterval,
+        min_digits: minDigits, style: localStyle,
+        primary_label: primaryLabel, secondary_label: secondaryLabel,
+        label: primaryLabel, second_label: secondaryLabel,
+        display_metric: localMetric, animation_type: localAnim, cycle_interval: cycleInterval,
+        reset_timezone: resetTimezone,
         left_font_family: leftStyle.fontFamily, left_is_bold: leftStyle.isBold, left_is_italic: leftStyle.isItalic, left_is_underline: leftStyle.isUnderline, left_is_strikethrough: leftStyle.isStrikethrough,
         right_font_family: rightStyle.fontFamily, right_is_bold: rightStyle.isBold, right_is_italic: rightStyle.isItalic, right_is_underline: rightStyle.isUnderline, right_is_strikethrough: rightStyle.isStrikethrough,
         render_left: renderLeft, render_right: renderRight, left_icon_start: iconLS || null, left_icon_end: iconLE || null, right_icon_start: iconRS || null, right_icon_end: iconRE || null,
@@ -555,6 +584,21 @@ const Pulse = () => {
           const errData = await response.json().catch(() => ({}));
           throw new Error(errData.error || `HTTP ${response.status}`);
       }
+
+      setPulseData(prev => prev ? {
+          ...prev,
+          daily_unique_count: getEffectiveDailyCount(prev.daily_unique_count, prev.daily_reset_date, resetTimezone),
+          last_updated: new Date().toISOString(),
+          settings: {
+              ...prev.settings,
+              primaryLabel,
+              secondaryLabel,
+              label: primaryLabel,
+              secondLabel: secondaryLabel,
+              resetTimezone,
+              displayMetric: localMetric
+          }
+      } : prev);
       
       setSaveStatus('saved'); 
       showToast(t('saveSettings') + ' - Success', 'success'); 
@@ -579,7 +623,7 @@ const Pulse = () => {
     const cleanFont = (f: string) => f.split(',')[0].replace(/['"]/g, '').trim();
     if (viewMode === 'static') {
         const p = new URLSearchParams();
-        p.append('label', localLabel); p.append('message', staticMessage); p.append('style', localStyle);
+        p.append('label', primaryLabel); p.append('message', staticMessage); p.append('style', localStyle);
         p.append('leftColor', leftColor.replace('#', '')); p.append('rightColor', rightColor.replace('#', '')); p.append('leftTextColor', leftTextColor.replace('#', '')); p.append('rightTextColor', rightTextColor.replace('#', ''));
         p.append('leftFont', cleanFont(leftStyle.fontFamily)); p.append('rightFont', cleanFont(rightStyle.fontFamily));
         if (minDigits > 0) p.append('minDigits', minDigits.toString());
@@ -620,7 +664,7 @@ const Pulse = () => {
 
   useEffect(() => {
     let isMounted = true;
-    generateBadgeSvg({ label: Math.floor(animCounter / 5) % 2 === 0 ? 'Views' : 'Visitors', count: animCounter % 10, style: 'flat', leftColor: 'SlateGray', rightColor: 'SkyBlue', leftTextColor: 'White', rightTextColor: 'White', minDigits: 0, leftStyle: { fontFamily: 'Verdana', isBold: false, isItalic: false, isUnderline: false, isStrikethrough: false }, rightStyle: { fontFamily: 'Verdana', isBold: true, isItalic: false, isUnderline: false, isStrikethrough: false }, renderLeft: true, renderRight: true, standalone: true }).then(res => {
+    generateBadgeSvg({ label: Math.floor(animCounter / 5) % 2 === 0 ? 'Views' : 'Daily Visitors', count: animCounter % 10, style: 'flat', leftColor: 'SlateGray', rightColor: 'SkyBlue', leftTextColor: 'White', rightTextColor: 'White', minDigits: 0, leftStyle: { fontFamily: 'Verdana', isBold: false, isItalic: false, isUnderline: false, isStrikethrough: false }, rightStyle: { fontFamily: 'Verdana', isBold: true, isItalic: false, isUnderline: false, isStrikethrough: false }, renderLeft: true, renderRight: true, standalone: true }).then(res => {
         if (isMounted) setDynBadge(res.replace('<?xml version="1.0" encoding="UTF-8"?>', ''));
     });
     return () => { isMounted = false; };
@@ -636,11 +680,15 @@ const Pulse = () => {
 
   const isCycle = isDynamic ? (localMetric === 'cycle') : enableStaticAnim;
   
-  const previewLabel = isCycle ? (isStatic ? localLabel : 'Views') : localLabel;
-  const previewCount = isStatic ? staticMessage : (localMetric === 'views' ? (pulseData?.view_count || 123) : (pulseData?.unique_count || 45));
+  const previewLabel = primaryLabel;
+  const previewCount = isStatic
+    ? staticMessage
+    : (localMetric === 'visitors'
+        ? (pulseData ? pulseData.daily_unique_count : 45)
+        : (pulseData ? pulseData.view_count : 123));
   
-  const previewLabel2 = isStatic ? staticLabel2 : 'Visitors';
-  const previewCount2 = isStatic ? staticMessage2 : (pulseData?.unique_count || 45);
+  const previewLabel2 = isStatic ? staticLabel2 : secondaryLabel;
+  const previewCount2 = isStatic ? staticMessage2 : (pulseData ? pulseData.daily_unique_count : 45);
 
   const [previewSvg, setPreviewSvg] = useState('');
 
@@ -806,7 +854,7 @@ const Pulse = () => {
         <div className="sticky top-[73px] z-40 bg-white/90 dark:bg-anilist-dark/90 backdrop-blur-xl border-y border-gray-200 dark:border-anilist-highlight py-4 px-6 shadow-xl">
             <div className="max-w-6xl mx-auto">
                 <div className="p-4 bg-grid-pattern rounded-2xl flex items-center min-h-[100px] border border-gray-100 dark:border-gray-800 shadow-inner overflow-x-auto overflow-y-hidden">
-                    <div key={`${previewLabel}-${previewCount}-${isCycle}-${localAnim}-${cycleInterval}-${iconLS}-${iconLE}-${iconRS}-${iconRE}-${leftTextColor}-${rightTextColor}`} className="mx-auto flex-shrink-0 drop-shadow-2xl py-2" dangerouslySetInnerHTML={{ __html: previewSvg }} />
+                    <div key={`${previewLabel}-${previewCount}-${previewLabel2}-${previewCount2}-${isCycle}-${localAnim}-${cycleInterval}-${iconLS}-${iconLE}-${iconRS}-${iconRE}-${leftTextColor}-${rightTextColor}`} className="mx-auto flex-shrink-0 drop-shadow-2xl py-2" dangerouslySetInnerHTML={{ __html: previewSvg }} />
                 </div>
             </div>
         </div>
@@ -829,9 +877,34 @@ const Pulse = () => {
 
                     {/* Global Configuration */}
                     <div className="bg-white dark:bg-anilist-gray p-6 rounded-3xl border border-gray-200 dark:border-anilist-highlight shadow-xl space-y-8">
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                            <Dropdown label={t('globalStyle')} options={STYLE_OPTIONS} value={localStyle} onChange={v => setLocalStyle(v as any)} />
-                            {isDynamic && <Dropdown label={t('displayMetric')} options={METRIC_OPTIONS} value={localMetric} onChange={v => setLocalMetric(v as any)} />}
+                        <div className="space-y-4">
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                <Dropdown label={t('globalStyle')} options={STYLE_OPTIONS} value={localStyle} onChange={v => setLocalStyle(v as any)} />
+                                {isDynamic && <Dropdown label={t('displayMetric')} options={METRIC_OPTIONS} value={localMetric} onChange={v => setLocalMetric(v as any)} />}
+                            </div>
+                            {isDynamic && (
+                                <div className="space-y-3">
+                                    <TimezoneSelector
+                                        label={t('resetTimezone')}
+                                        value={resetTimezone}
+                                        onChange={setResetTimezone}
+                                        onDetect={(tz) => showToast(`Reset timezone set to ${tz}`, 'info')}
+                                    />
+                                    {pulseData && (
+                                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-mono tabular-nums text-gray-500 dark:text-gray-400">
+                                            <span>Views: <strong className="text-gray-800 dark:text-gray-200">{pulseData.view_count.toLocaleString()}</strong></span>
+                                            <span aria-hidden="true">·</span>
+                                            <span>Daily Visitors: <strong className="text-anilist-blue">{pulseData.daily_unique_count.toLocaleString()}</strong></span>
+                                            {pulseData.last_updated && (
+                                                <>
+                                                    <span aria-hidden="true">·</span>
+                                                    <span>Updated {new Date(pulseData.last_updated).toLocaleDateString()}</span>
+                                                </>
+                                            )}
+                                        </div>
+                                    )}
+                                </div>
+                            )}
                         </div>
 
                         <div className="space-y-6">
@@ -847,8 +920,10 @@ const Pulse = () => {
                                 
                                 <div className={`grid grid-cols-1 md:grid-cols-2 gap-6 ${!renderLeft && 'opacity-30 pointer-events-none'}`}>
                                     <div className="space-y-4">
-                                        <label className="block text-[10px] font-black uppercase text-gray-400 mb-1">{t('leftLabel')}</label>
-                                        <input value={isDynamic && isCycle ? 'Views' : localLabel} onChange={e => setLocalLabel(e.target.value)} disabled={isDynamic && isCycle} className="w-full bg-gray-50 dark:bg-anilist-dark border border-gray-300 dark:border-gray-700 p-2.5 rounded-xl text-sm outline-none focus:border-anilist-blue" />
+                                        <label className="block text-[10px] font-black uppercase text-gray-400 mb-1">
+                                            {isDynamic && isCycle ? `${t('primaryLabel')} (Total Views)` : t('primaryLabel')}
+                                        </label>
+                                        <input value={primaryLabel} onChange={e => setPrimaryLabel(e.target.value)} maxLength={80} placeholder="Profile Views" className="w-full bg-gray-50 dark:bg-anilist-dark border border-gray-300 dark:border-gray-700 p-2.5 rounded-xl text-sm outline-none focus:border-anilist-blue" />
                                         
                                         <div className="grid grid-cols-2 gap-3">
                                           <ColorPicker label={t('background')} color={leftColor} onChange={setLeftColor} />
@@ -881,12 +956,14 @@ const Pulse = () => {
                                 
                                 <div className={`grid grid-cols-1 md:grid-cols-2 gap-6 ${!renderRight && 'opacity-30 pointer-events-none'}`}>
                                     <div className="space-y-4">
-                                        <label className="block text-[10px] font-black uppercase text-gray-400 mb-1">{t('rightMessage')}</label>
+                                        <label className="block text-[10px] font-black uppercase text-gray-400 mb-1">
+                                            {isDynamic && isCycle ? `${t('rightMessage')} (Total Views)` : t('rightMessage')}
+                                        </label>
                                         {isStatic ? (
                                             <input value={staticMessage} onChange={e => setStaticMessage(e.target.value)} className="w-full bg-gray-50 dark:bg-anilist-dark border border-gray-300 dark:border-gray-700 p-2.5 rounded-xl text-sm outline-none focus:border-anilist-blue" />
                                         ) : (
                                             <div className="w-full bg-gray-100 dark:bg-anilist-dark/50 p-2.5 rounded-xl text-xs font-mono text-gray-500 border border-gray-200 dark:border-gray-800">
-                                                {localMetric === 'visitors' || (isCycle && Math.floor(animCounter / cycleInterval) % 2 !== 0) ? '{Unique Count}' : '{Total Views}'}
+                                                {localMetric === 'visitors' ? '{Daily Visitors}' : '{Total Views}'}
                                             </div>
                                         )}
                                         
@@ -928,7 +1005,7 @@ const Pulse = () => {
                                 <div className="border-2 border-dashed border-anilist-blue/30 p-5 rounded-2xl space-y-6 bg-anilist-blue/5 animate-fade-in">
                                     <div className="flex items-center justify-between border-b border-anilist-blue/20 pb-2">
                                         <span className="text-[10px] font-black uppercase text-anilist-blue">
-                                            {isStatic ? `${t('state2')} (Alternating)` : `${t('state2')} (Visitors)`}
+                                            {isStatic ? `${t('state2')} (Alternating)` : `${t('state2')} (Daily Visitors)`}
                                         </span>
                                     </div>
                                     
@@ -944,8 +1021,24 @@ const Pulse = () => {
                                             </div>
                                         </div>
                                     ) : (
-                                        <div className="text-xs text-gray-500">
-                                            In Cycle mode, the Hit Counter alternates between <span className="text-anilist-blue font-bold">Views</span> and <span className="text-anilist-blue font-bold">Visitors</span>.
+                                        <div className="space-y-4">
+                                            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                                                <div className="space-y-2">
+                                                    <label className="block text-[10px] font-black uppercase text-gray-400">
+                                                        {t('secondaryLabel')} (Daily Visitors)
+                                                    </label>
+                                                    <input value={secondaryLabel} onChange={e => setSecondaryLabel(e.target.value)} maxLength={80} placeholder="Daily Visitors" className="w-full bg-gray-50 dark:bg-anilist-dark border border-gray-300 dark:border-gray-700 p-2.5 rounded-xl text-sm outline-none focus:border-anilist-blue" />
+                                                </div>
+                                                <div className="space-y-2">
+                                                    <label className="block text-[10px] font-black uppercase text-gray-400">Right Value (Daily Visitors)</label>
+                                                    <div className="w-full bg-gray-100 dark:bg-anilist-dark/50 p-2.5 rounded-xl text-xs font-mono text-gray-500 border border-gray-200 dark:border-gray-800">
+                                                        {'{Daily Visitors}'}
+                                                    </div>
+                                                </div>
+                                            </div>
+                                            <p className="text-xs text-gray-500">
+                                                Alternates between <span className="text-anilist-blue font-bold">{primaryLabel || 'Profile Views'}</span> (Total Views) and <span className="text-anilist-blue font-bold">{secondaryLabel || 'Daily Visitors'}</span> (Daily Visitors).
+                                            </p>
                                         </div>
                                     )}
 
@@ -1040,7 +1133,7 @@ const Pulse = () => {
                                                     <p className="text-[10px] font-black text-gray-500 uppercase">{t('autoSave')}</p>
                                                     <p className="text-[9px] text-gray-400">{(new Date(recentStatic.updatedAt)).toLocaleTimeString()}</p>
                                                 </div>
-                                                <BadgePreview config={recentStatic.config} isStatic={true} previewLabel={recentStatic.config.localLabel} previewCount={recentStatic.config.staticMessage} previewLabel2={recentStatic.config.staticLabel2} previewCount2={recentStatic.config.staticMessage2} />
+                                                <BadgePreview config={recentStatic.config} isStatic={true} previewLabel={recentStatic.config.primaryLabel ?? recentStatic.config.localLabel ?? 'Profile Views'} previewCount={recentStatic.config.staticMessage} previewLabel2={recentStatic.config.staticLabel2} previewCount2={recentStatic.config.staticMessage2} />
                                             </div>
                                         </div>
                                     )}
@@ -1055,7 +1148,7 @@ const Pulse = () => {
                                                         <p className="text-xs font-bold text-gray-700 dark:text-gray-200 truncate pr-8">{(new Date(draft.updatedAt)).toLocaleString()}</p>
                                                         <button onClick={(e) => deleteBadgeDraft(draft.id, e)} className="absolute top-2 right-2 p-1.5 text-gray-300 hover:text-red-500 opacity-0 group-hover:opacity-100 transition-opacity"><TrashIcon size={12}/></button>
                                                     </div>
-                                                    <BadgePreview config={draft.config} isStatic={true} previewLabel={draft.config.localLabel} previewCount={draft.config.staticMessage} previewLabel2={draft.config.staticLabel2} previewCount2={draft.config.staticMessage2} />
+                                                    <BadgePreview config={draft.config} isStatic={true} previewLabel={draft.config.primaryLabel ?? draft.config.localLabel ?? 'Profile Views'} previewCount={draft.config.staticMessage} previewLabel2={draft.config.staticLabel2} previewCount2={draft.config.staticMessage2} />
                                                 </div>
                                             ))}
                                         </div>
@@ -1085,7 +1178,7 @@ const Pulse = () => {
                                                     <p className="text-[10px] font-black text-gray-500 uppercase">{t('autoSave')}</p>
                                                     <p className="text-[9px] text-gray-400">{(new Date(recentDynamic.updatedAt)).toLocaleTimeString()}</p>
                                                 </div>
-                                                <BadgePreview config={recentDynamic.config} isStatic={false} previewLabel="Views" previewCount="123" previewLabel2="Visitors" previewCount2="45" />
+                                                <BadgePreview config={recentDynamic.config} isStatic={false} previewLabel={recentDynamic.config.primaryLabel ?? recentDynamic.config.localLabel ?? 'Profile Views'} previewCount="123" previewLabel2={recentDynamic.config.secondaryLabel ?? recentDynamic.config.dynamicLabel2 ?? 'Daily Visitors'} previewCount2="45" />
                                             </div>
                                         </div>
                                     )}
@@ -1100,7 +1193,7 @@ const Pulse = () => {
                                                         <p className="text-xs font-bold text-gray-700 dark:text-gray-200 truncate pr-8">{(new Date(draft.updatedAt)).toLocaleString()}</p>
                                                         <button onClick={(e) => deleteBadgeDraft(draft.id, e)} className="absolute top-2 right-2 p-1.5 text-gray-300 hover:text-red-500 opacity-0 group-hover:opacity-100 transition-opacity"><TrashIcon size={12}/></button>
                                                     </div>
-                                                    <BadgePreview config={draft.config} isStatic={false} previewLabel="Views" previewCount="123" previewLabel2="Visitors" previewCount2="45" />
+                                                    <BadgePreview config={draft.config} isStatic={false} previewLabel={draft.config.primaryLabel ?? draft.config.localLabel ?? 'Profile Views'} previewCount="123" previewLabel2={draft.config.secondaryLabel ?? draft.config.dynamicLabel2 ?? 'Daily Visitors'} previewCount2="45" />
                                                 </div>
                                             ))}
                                         </div>

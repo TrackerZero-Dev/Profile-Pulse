@@ -613,15 +613,25 @@ export const processStats = (
                     entryTime = Math.max(1, totalChaps) * 5;
                 } else {
                     const totalEps = (entry.progress || entry.media.episodes || 0) + repeatCount * (entry.media.episodes || entry.progress || 0);
-                    entryTime = totalEps * (entry.media.duration || 24);
+                    let fallbackDuration = 24;
+                    const fmt = (entry.media.format || '').toUpperCase();
+                    if (fmt === 'MOVIE') fallbackDuration = 110;
+                    else if (fmt === 'OVA' || fmt === 'SPECIAL') fallbackDuration = 25;
+                    else if (fmt === 'MUSIC') fallbackDuration = 4;
+                    else if (fmt === 'TV_SHORT') fallbackDuration = 8;
+                    const duration = entry.media.duration || fallbackDuration;
+                    entryTime = totalEps * duration;
                 }
+
+                const genreCount = entry.media.genres.length;
+                const timePerGenre = genreCount > 0 ? entryTime / genreCount : entryTime;
 
                 entry.media.genres.forEach(g => {
                     if (!genreMap[g]) {
                         genreMap[g] = { count: 0, timeWatched: 0, userTotalScore: 0, userScoreCount: 0, anilistTotalScore: 0, anilistScoreCount: 0 };
                     }
                     genreMap[g].count += 1;
-                    genreMap[g].timeWatched += entryTime;
+                    genreMap[g].timeWatched += timePerGenre;
 
                     if (entry.score > 0) {
                         const userScore100 = toScore100(entry.score, scoreFormat);

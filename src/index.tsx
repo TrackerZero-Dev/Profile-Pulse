@@ -49,7 +49,7 @@ const ScrollRestoration = () => {
 
 const AppContent = () => {
   const location = useLocation();
-  const path = location.pathname;
+  const path = location.pathname.replace(/\/+$/, '') || '/';
   
   let activePage = 'home';
   if (path === '/pulse') activePage = 'pulse';

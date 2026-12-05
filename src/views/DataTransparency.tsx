@@ -58,7 +58,7 @@ const DataTransparency = () => {
             We use a secure database called Supabase to store data that needs to be shared or persisted across devices.
           </p>
           <ul className="list-disc pl-5 mt-4 space-y-2">
-            <li><strong>Profile Pulse Badges:</strong> If you create a profile badge, we store its configuration (colors, labels, view counts) so it can be displayed on your AniList profile.</li>
+            <li><strong>Profile Pulse Badges:</strong> If you create a profile badge, we store its configuration (colors, labels, reset timezone, total views, and daily unique visitor count) so it can be displayed on your AniList profile.</li>
             <li><strong>Community Diet (Opt-In):</strong> If you choose to contribute to the AniWrapped Community Diet, we send <em>only</em> your aggregated genre watch times (e.g., Action: 5000 mins) to our database.</li>
             <li><strong>Anonymity:</strong> When you contribute to the Community Diet, your data is completely anonymized. We do not store your username, user ID, or the specific anime you watched. Your numbers are simply added to a giant, anonymous global bucket.</li>
           </ul>

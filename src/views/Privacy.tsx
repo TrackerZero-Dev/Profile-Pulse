@@ -26,11 +26,11 @@ const Privacy = () => {
             {t('dynamicPulse')}
           </h2>
           <p>
-            Our hit counter uses your IP address to differentiate between "Total Views" and "Unique Visitors". 
+            Our hit counter uses your IP address to differentiate between "Total Views" and "Daily Visitors" (which resets daily in the badge owner's selected timezone).
           </p>
           <ul className="list-disc pl-5 mt-4 space-y-2">
             <li><strong>IP Hashing</strong>: We never store your raw IP address. Instead, we use a secure cryptographic salt to create a one-way hash.</li>
-            <li><strong>Automatic Deletion</strong>: All visitor hash records are automatically cleared daily at midnight (UTC) via a full table truncation. We only keep the aggregate count.</li>
+            <li><strong>Automatic Deletion</strong>: Visitor hash records expire as each day rolls over (and stale hashes are purged within 36 hours). We only keep the aggregate total view count and today's daily unique visitor count.</li>
             <li><strong>No Tracking</strong>: We do not use cookies for tracking or sell your data to third parties.</li>
           </ul>
         </section>

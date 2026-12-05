@@ -153,21 +153,35 @@ export const dbService = {
   },
 
   async importData(jsonString: string): Promise<void> {
-    const data = JSON.parse(jsonString);
+    let data: any;
+    try {
+        data = JSON.parse(jsonString);
+    } catch {
+        throw new Error('Invalid JSON format');
+    }
+    if (!data || typeof data !== 'object') {
+        throw new Error('Invalid backup structure');
+    }
+
     const db = await openDB();
     const transaction = db.transaction([STORES.SETTINGS, STORES.BADGES], 'readwrite');
     
-    if (data.settings) {
+    if (data.settings && typeof data.settings === 'object') {
+        const allowedSettings = new Set(['theme', 'app_zoom', 'app_lang']);
         const sStore = transaction.objectStore(STORES.SETTINGS);
         for (const [key, value] of Object.entries(data.settings)) {
-            sStore.put(value, key);
+            if (allowedSettings.has(key)) {
+                sStore.put(value, key);
+            }
         }
     }
 
-    if (data.badges) {
+    if (Array.isArray(data.badges)) {
         const bStore = transaction.objectStore(STORES.BADGES);
         for (const badge of data.badges) {
-            bStore.put(badge);
+            if (badge && typeof badge === 'object' && typeof badge.id === 'string') {
+                bStore.put(badge);
+            }
         }
     }
 

@@ -11,7 +11,7 @@ Comprehensive, 100% accurate documentation of all fetched records, calculation p
 | **[`aniwrapped-metrics.md`](./aniwrapped-metrics.md)** | **Every calculated and derived metric** in AniWrapped (Focus Modes, Watch Time, Days Active, Standard Deviation, Degeneracy Score & Tiers, Persona Titles, Composite Ranking, Hottest Take, First & Last, Social Metrics, Radar Geometry, and Score Distributions). |
 | **[`anilist-api-fetching.md`](./anilist-api-fetching.md)** | **AniList GraphQL queries and fetching strategies** (Fast Full vs Chunked pagination, property stripping, rate-limit retries, and strict cache-first `sessionStorage` / IndexedDB caching). |
 | **[`community-diet.md`](./community-diet.md)** | **Community Media Diet aggregation & comparison** (Baseline AniList genre weights, Supabase anonymous aggregation via RPC, and SVG radar polygon math). |
-| **[`pulse-hit-counter.md`](./pulse-hit-counter.md)** | **The Pulse hit counter & badge engine** (Salted SHA-256 IP hashing, 24-hour visitor auto-purge, OpenType font layout, and dynamic SVG generation). |
+| **[`pulse-hit-counter.md`](./pulse-hit-counter.md)** | **The Pulse hit counter & badge engine** (Salted SHA-256 IP hashing, daily-resetting unique visitors per IANA timezone, atomic RPC counting, OpenType font layout, and dynamic SVG generation). |
 | **[`template-specifications.md`](./template-specifications.md)** | **All 4 AniWrapped export templates** (Dimensions, aspect ratios, Focus Mode adaptations, responsive scaling, and high-fidelity PNG export pipeline). |
 
 ---

@@ -1,6 +1,6 @@
 # Supabase Schema & Policies
 
-This file documents the database schema and Row Level Security (RLS) policies used in this project. It serves as a reference to avoid misconceptions about the database structure.
+This file documents the database schema, RPC functions, and Row Level Security (RLS) policies used in this project. It serves as a reference matching `supabase/schema.sql` and `supabase/migrations/20261204_daily_unique_visitors.sql`.
 
 ## Table: `pulses`
 
@@ -10,21 +10,24 @@ The `pulses` table stores the configuration and analytics data for each user's p
 
 | Column Name | Type | Constraints | Description |
 | :--- | :--- | :--- | :--- |
-| `username` | `text` | **Primary Key** | The unique Anilist username (or custom name) for the badge. |
-| `access_key` | `uuid` / `text` | Unique, Not Null | A randomly generated UUID used to authenticate updates to the badge. |
-| `view_count` | `integer` | Default: `0` | The total number of times the badge has been viewed. |
-| `unique_count` | `integer` | Default: `0` | The number of unique visitors (tracked via IP hashing). |
-| `owner_anilist_id` | `integer` | Nullable | The Anilist ID of the user who created the badge (if logged in). |
-| `created_at` | `timestamp` | Default: `now()` | When the badge was created. |
-| `last_updated` | `timestamp` | Default: `now()` | When the badge was last updated. |
+| `username` | `text` | **Primary Key** | The unique AniList username (or custom name) for the badge. |
+| `access_key` | `text` | Unique, Not Null | A randomly generated UUID used to authenticate updates to the badge. |
+| `view_count` | `bigint` | Default: `0` | The cumulative total number of times the badge has been viewed. |
+| `daily_unique_count` | `bigint` | Default: `0` | Unique visitors counted for the current day in `reset_timezone` (resets daily). |
+| `daily_reset_date` | `date` | Default: UTC today | The local calendar date (`YYYY-MM-DD`) of the current `daily_unique_count` window. |
+| `reset_timezone` | `text` | Default: `'UTC'` | The badge owner's chosen IANA timezone (e.g. `'UTC'`, `'Asia/Tokyo'`). |
+| `owner_anilist_id` | `bigint` | Nullable, Indexed | The AniList ID of the user who created the badge (if logged in). |
+| `created_at` | `timestamptz` | Default: `now()` | When the badge was created. |
+| `last_updated` | `timestamptz` | Default: `now()` | Automatically updated via trigger whenever the row is modified. |
 
 #### Configuration Fields (Settings)
 
 | Column Name | Type | Description |
 | :--- | :--- | :--- |
 | `style` | `text` | Badge style (`flat` or `plastic`). |
-| `label` | `text` | The text displayed on the left side of the badge. |
-| `display_metric` | `text` | What to display on the right (`views`, `visitors`, or `cycle`). |
+| `primary_label` | `text` | The text displayed on the left side of the badge (State 1 in Cycle mode). Legacy alias: `label`. |
+| `secondary_label` | `text` | The left label displayed for State 2 (`Daily Visitors`) in Cycle mode. Legacy alias: `second_label`. |
+| `display_metric` | `text` | What to display on the right (`views`, `visitors` [Daily Visitors], or `cycle`). |
 | `animation_type` | `text` | The animation style (`typing`, `terminal`, `fade`, `slide`, `zoom`). |
 | `min_digits` | `integer` | Minimum number of digits to display (pads with zeros). |
 | `cycle_interval` | `integer` | Time in seconds between cycles (if `display_metric` is `cycle`). |
@@ -50,11 +53,26 @@ The `pulses` table stores the configuration and analytics data for each user's p
 | `right_icon_start`| `text` | Slug for the icon at the start of the right side. |
 | `right_icon_end` | `text` | Slug for the icon at the end of the right side. |
 
-### Important Notes & Misconceptions
+### Table: `pulse_visitors`
 
-1. **No `id` Column:** The `pulses` table does **not** have a standard auto-incrementing `id` column. The primary key is `username`.
-2. **Authentication:** Updates to a badge are authenticated using the `access_key` column, not by checking an `id`. The `access_key` is passed via the `x-pulse-access-key` header in `PATCH` requests.
-3. **Tracking:** Unique visitors are tracked by hashing the visitor's IP address with a salt and storing it in a separate table (or handling it via Edge Functions depending on the implementation).
+Stores ephemeral salted SHA-256 IP hashes scoped by `(username, ip_hash, visit_date)` to enforce once-per-day unique visitor counting without storing raw IP addresses.
+
+| Column Name | Type | Constraints | Description |
+| :--- | :--- | :--- | :--- |
+| `id` | `uuid` | **Primary Key** | Row UUID. |
+| `username` | `text` | FK → `pulses(username)` ON DELETE CASCADE | Target badge username. |
+| `ip_hash` | `text` | Not Null | Non-reversible SHA-256 hash of `ip + username`. |
+| `visit_date` | `date` | Not Null | Local calendar date (`YYYY-MM-DD`) in the badge's `reset_timezone`. |
+| `visited_at` | `timestamptz` | Default: `now()` | Timestamp of the visit (used to purge stale rows older than 36 hours). |
+
+### RPC Function: `record_pulse_hit`
+
+- **Signature**: `record_pulse_hit(p_username TEXT, p_ip_hash TEXT, p_local_date DATE)`
+- **Security**: `SECURITY DEFINER`, executable only by `service_role`.
+- **Behavior**: Locks the badge row, resets `daily_unique_count` to `0` if `daily_reset_date < p_local_date`, deduplicates `(username, ip_hash, p_local_date)`, atomically increments `view_count` (and `daily_unique_count` if new today), refreshes `last_updated`, and purges expired hashes.
+- **No External Cron Required**: External midnight cron jobs (e.g. `TRUNCATE TABLE public.pulse_visitors`) must be disabled. Pruning is handled automatically inside `record_pulse_hit` on every hit without interfering with individual badge timezones.
+
+---
 
 ## Table: `community_diet`
 
@@ -65,42 +83,17 @@ The `community_diet` table stores aggregated, anonymized genre watch time data f
 | Column Name | Type | Constraints | Description |
 | :--- | :--- | :--- | :--- |
 | `year` | `text` | **Primary Key** | The year of the data (e.g., `'2023'`, `'2024'`, or `'all'`). |
-| `genre_data` | `jsonb` | Default: `'{}` | A JSON object storing the total minutes watched per genre (e.g., `{"Action": 5000, "Comedy": 2000}`). |
+| `genre_data` | `jsonb` | Default: `'{}'` | A JSON object storing the total minutes watched per genre (e.g., `{"Action": 5000, "Comedy": 2000}`). |
 | `total_contributors` | `integer` | Default: `0` | The number of users who have contributed to this year's data. |
-| `updated_at` | `timestamp` | Default: `now()` | When the data was last updated. |
+| `updated_at` | `timestamptz` | Default: `now()` | When the data was last updated. |
 
 ### RPC Function: `contribute_to_community_diet`
 
-Since multiple users might contribute to the community diet simultaneously, we use a Postgres RPC (Remote Procedure Call) function to safely increment the `genre_data` JSONB object and `total_contributors` count.
-
-*   **Function Name:** `contribute_to_community_diet`
-*   **Arguments:** `p_year` (text), `p_genre_data` (jsonb)
-*   **Security:** `SECURITY DEFINER` (runs with the privileges of the user who created it, allowing it to bypass RLS for the specific update logic).
-
-### Row Level Security (RLS) Policies
-
-1. **Enable Read Access for Everyone:**
-   - The community diet data needs to be publicly readable so the frontend can fetch the global averages.
-   - `CREATE POLICY "Allow public read access to community_diet" ON community_diet FOR SELECT USING (true);`
-
-2. **No Direct Insert/Update Access:**
-   - To prevent malicious users from overwriting the entire `genre_data` object or manipulating the `total_contributors` count, direct `INSERT` and `UPDATE` access is **disabled** via RLS.
-   - Instead, users must call the `contribute_to_community_diet` RPC function, which safely merges their contribution into the existing data.
+Since multiple users might contribute to the community diet simultaneously, a Postgres RPC (`SECURITY DEFINER`) safely increments the `genre_data` JSONB object and `total_contributors` count with row-level locking (`FOR UPDATE`).
 
 ---
 
-### Row Level Security (RLS) Policies (Pulses)
+## Row Level Security (RLS) Policies
 
-*Note: The application currently uses the Supabase Service Role Key (or Anon Key with disabled RLS) in the Edge API routes (`/api/pulse.tsx`) to bypass RLS for server-side operations. If RLS is enabled in the future, the following policies should be applied:*
-
-1. **Enable Read Access for Everyone:**
-   - Badges need to be publicly viewable.
-   - `CREATE POLICY "Allow public read access" ON pulses FOR SELECT USING (true);`
-
-2. **Enable Insert Access for Everyone:**
-   - Anyone can create a new badge.
-   - `CREATE POLICY "Allow public insert access" ON pulses FOR INSERT WITH CHECK (true);`
-
-3. **Enable Update Access via Access Key:**
-   - Updates should only be allowed if the user knows the `access_key`.
-   - *Since RLS cannot easily check headers directly, updates are handled securely via the `/api/pulse` Edge Function which verifies the `access_key` before performing the update using the Service Role Key.*
+1. **`pulses` & `pulse_visitors`**: RLS is enabled with **no public `SELECT`/`INSERT`/`UPDATE` policies**. All reads and mutations go exclusively through `/api/pulse` using `SUPABASE_SERVICE_ROLE_KEY`, preventing `access_key` or visitor hash exposure via the public browser anon key.
+2. **`community_diet`**: Public `SELECT` is enabled (`Allow public read access to community_diet`), while mutations are restricted to the `contribute_to_community_diet` RPC.
