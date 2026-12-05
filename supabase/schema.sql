@@ -116,6 +116,11 @@ BEGIN
     FOR UPDATE;
 
     IF NOT FOUND THEN
+        view_count := 0;
+        daily_unique_count := 0;
+        daily_reset_date := p_local_date;
+        is_new_unique := false;
+        RETURN NEXT;
         RETURN;
     END IF;
 

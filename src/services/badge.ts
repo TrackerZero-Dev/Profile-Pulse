@@ -405,5 +405,6 @@ export const generateBadgeSvg = async (config: BadgeConfig): Promise<string> => 
     </svg>
   `;
 
-  return standalone ? `<?xml version="1.0" encoding="UTF-8"?>${svg}` : svg;
+  const finalSvg = standalone ? `<?xml version="1.0" encoding="UTF-8"?>${svg.trim()}` : svg.trim();
+  return finalSvg;
 };
