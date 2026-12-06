@@ -2,6 +2,7 @@
 import { MediaListEntry, Activity, AnilistUser } from './anilist';
 
 export type WrappedFocusMode = 'balanced' | 'anime' | 'manga';
+export type WrappedContentMode = 'all' | 'sfw' | 'nsfw';
 
 export interface QuickFocusInsights {
     completionRate: number;
@@ -43,7 +44,7 @@ export interface MediaFocusStats {
     quickInsights: QuickFocusInsights;
 }
 
-export interface WrappedStats {
+export interface WrappedStatsCore {
     totalAnime: number;
     totalEpisodes: number;
     totalMinutes: number;
@@ -95,11 +96,16 @@ export interface WrappedStats {
         totalLikes: number;
         biggestFan: { name: string; count: number } | null;
     };
+    contentMode?: WrappedContentMode;
     modeStats: {
         balanced: MediaFocusStats;
         anime: MediaFocusStats;
         manga: MediaFocusStats;
     };
+}
+
+export interface WrappedStats extends WrappedStatsCore {
+    contentStats?: Record<WrappedContentMode, WrappedStatsCore>;
 }
 
 const DEGENERACY_WEIGHTS: Record<string, number> = {
@@ -139,6 +145,24 @@ const toScore100 = (score: number, scoreFormat: string): number => {
         if (score === 3) return 100;
     }
     return score;
+};
+
+const getFallbackAnimeDuration = (format?: string): number => {
+    const fmt = (format || '').toUpperCase();
+    if (fmt === 'MOVIE') return 110;
+    if (fmt === 'OVA' || fmt === 'SPECIAL') return 25;
+    if (fmt === 'MUSIC') return 4;
+    if (fmt === 'TV_SHORT') return 8;
+    return 24;
+};
+
+const getAnimeEpisodeDuration = (
+    duration: number | undefined | null,
+    format: string | undefined,
+    useFormatFallback: boolean
+): number => {
+    if (duration && duration > 0) return duration;
+    return useFormatFallback ? getFallbackAnimeDuration(format) : 0;
 };
 
 const convertAnilistStdDev = (rawAnilistStdDev: number, scoreFormat: string): number => {
@@ -286,49 +310,66 @@ export const processStats = (
         }
     }
     const dedupedEntries = Array.from(dedupMap.values());
-    const listedAnimeIds = new Set<number>();
-    const listedMangaIds = new Set<number>();
-    dedupedEntries.forEach(e => {
-        if (e.media.type === 'ANIME') listedAnimeIds.add(e.media.id);
-        else if (e.media.type === 'MANGA') listedMangaIds.add(e.media.id);
-    });
 
-    let filtered = dedupedEntries;
-    let filteredActivities = quickMode ? [] : activities;
-    const completedActivityMediaIds = new Set<number>();
+    const isAdultEntry = (entry: MediaListEntry): boolean =>
+        Boolean(entry?.media?.isAdult) || Boolean(entry?.media?.genres?.includes('Hentai'));
 
-    if (year !== 'all') {
-        if (!quickMode) {
-            filteredActivities = activities.filter(a => {
-                const activityYear = new Date(a.createdAt * 1000).getFullYear();
-                return activityYear === year;
+    const computeStatsCore = (contentMode: WrappedContentMode): WrappedStatsCore => {
+        const scopedEntries = contentMode === 'all'
+            ? dedupedEntries
+            : dedupedEntries.filter(e => (contentMode === 'nsfw' ? isAdultEntry(e) : !isAdultEntry(e)));
+
+        const listedAnimeIds = new Set<number>();
+        const listedMangaIds = new Set<number>();
+        const scopedMediaIds = new Set<number>();
+        const mediaById = new Map<number, MediaListEntry['media']>();
+        scopedEntries.forEach(e => {
+            scopedMediaIds.add(e.media.id);
+            mediaById.set(e.media.id, e.media);
+            if (e.media.type === 'ANIME') listedAnimeIds.add(e.media.id);
+            else if (e.media.type === 'MANGA') listedMangaIds.add(e.media.id);
+        });
+
+        let filtered = scopedEntries;
+        let filteredActivities = quickMode
+            ? []
+            : (contentMode === 'all'
+                ? activities
+                : activities.filter(a => (a.type !== 'ANIME_LIST' && a.type !== 'MANGA_LIST') || (a.media?.id !== undefined && scopedMediaIds.has(a.media.id))));
+        const completedActivityMediaIds = new Set<number>();
+
+        if (year !== 'all') {
+            if (!quickMode) {
+                filteredActivities = filteredActivities.filter(a => {
+                    const activityYear = new Date(a.createdAt * 1000).getFullYear();
+                    return activityYear === year;
+                });
+            }
+
+            const activeMediaIds = new Set<number>();
+            filteredActivities.forEach(a => {
+                const status = (a.status || '').toLowerCase();
+                if (a.media?.id !== undefined && !status.includes('plans to')) {
+                    activeMediaIds.add(a.media.id);
+                    if (status === 'completed') {
+                        completedActivityMediaIds.add(a.media.id);
+                    }
+                }
+            });
+
+            filtered = scopedEntries.filter(e => {
+                const completedInYear = e.completedAt?.year === year;
+                const startedInYear = e.startedAt?.year === year;
+                if (completedInYear || startedInYear) return true;
+                if (quickMode) {
+                    // Include incomplete/paused/dropped entries updated in the target year (even if started earlier),
+                    // while keeping entries completed in other years excluded.
+                    const updatedInYear = e.updatedAt ? new Date(e.updatedAt * 1000).getFullYear() === year : false;
+                    return !e.completedAt?.year && updatedInYear && (e.progress || 0) > 0;
+                }
+                return activeMediaIds.has(e.media.id);
             });
         }
-
-        const activeMediaIds = new Set<number>();
-        filteredActivities.forEach(a => {
-            const status = (a.status || '').toLowerCase();
-            if (a.media?.id !== undefined && !status.includes('plans to')) {
-                activeMediaIds.add(a.media.id);
-                if (status === 'completed') {
-                    completedActivityMediaIds.add(a.media.id);
-                }
-            }
-        });
-
-        filtered = dedupedEntries.filter(e => {
-            const completedInYear = e.completedAt?.year === year;
-            const startedInYear = e.startedAt?.year === year;
-            if (completedInYear || startedInYear) return true;
-            if (quickMode) {
-                // Include incomplete/paused/dropped entries updated in the target year (even if started earlier),
-                // while keeping entries completed in other years excluded.
-                const updatedInYear = e.updatedAt ? new Date(e.updatedAt * 1000).getFullYear() === year : false;
-                return !e.completedAt?.year && updatedInYear && (e.progress || 0) > 0;
-            }
-            return activeMediaIds.has(e.media.id);
-        });
-    }
 
     // Exclude unwatched PLANNING entries from active statistics (matching AniList profile counts)
     const isWatchedEntry = (e: MediaListEntry) =>
@@ -339,25 +380,25 @@ export const processStats = (
     const mangaEntries = watchedFiltered.filter(e => e.media.type === 'MANGA');
 
     const GLOBAL_GENRE_DISTRIBUTION: Record<string, number> = communityDistribution || {
-        'Action': 16.96,
-        'Comedy': 14.10,
-        'Adventure': 12.83,
-        'Fantasy': 12.29,
-        'Drama': 11.20,
-        'Supernatural': 7.59,
-        'Romance': 4.97,
-        'Slice of Life': 4.27,
+        'Action': 17.18,
+        'Comedy': 14.28,
+        'Adventure': 12.96,
+        'Fantasy': 12.43,
+        'Drama': 11.29,
+        'Supernatural': 7.57,
+        'Romance': 4.98,
+        'Slice of Life': 4.26,
         'Sci-Fi': 3.58,
         'Mystery': 2.66,
         'Psychological': 2.17,
-        'Ecchi': 1.71,
+        'Ecchi': 1.75,
         'Sports': 1.59,
         'Thriller': 1.08,
-        'Hentai': 0.85,
         'Horror': 0.74,
         'Mecha': 0.67,
-        'Music': 0.51,
-        'Mahou Shoujo': 0.23
+        'Music': 0.5,
+        'Mahou Shoujo': 0.23,
+        'Hentai': 0.09
     };
 
     // Activity timestamp maps per media type
@@ -429,7 +470,8 @@ export const processStats = (
     const pickFirstLast = (
         targetEntries: MediaListEntry[],
         earliestActMs: Map<number, number>,
-        latestActMs: Map<number, number>
+        latestActMs: Map<number, number>,
+        lastTargetEntries: MediaListEntry[] = targetEntries
     ) => {
         const getFirstMetrics = (entry: MediaListEntry) => {
             const startedMs = fuzzyDateToMs(entry.startedAt, 'start');
@@ -446,10 +488,20 @@ export const processStats = (
             const completedMs = fuzzyDateToMs(entry.completedAt, 'end');
             const startedMs = fuzzyDateToMs(entry.startedAt, 'end');
             const actMs = latestActMs.get(entry.media.id) ?? null;
+            const updatedMs = (entry.updatedAt || 0) * 1000;
+            if (quickMode) {
+                const updatedInScopeMs = (updatedMs > 0 && (year === 'all' || new Date(updatedMs).getFullYear() === year))
+                    ? updatedMs
+                    : null;
+                const primaryMs = completedMs !== null
+                    ? completedMs
+                    : (updatedInScopeMs ?? startedMs ?? 0);
+                return { hasRealDate: primaryMs > 0, primaryMs, tieMs: updatedMs };
+            }
             const candidates = [completedMs, startedMs, actMs].filter((v): v is number => v !== null);
             const hasRealDate = candidates.length > 0;
-            const primaryMs = hasRealDate ? Math.max(...candidates) : (entry.updatedAt || 0) * 1000;
-            const tieMs = actMs ?? (entry.updatedAt || 0) * 1000;
+            const primaryMs = hasRealDate ? Math.max(...candidates) : updatedMs;
+            const tieMs = actMs ?? updatedMs;
             return { hasRealDate, primaryMs, tieMs };
         };
 
@@ -463,8 +515,8 @@ export const processStats = (
             })[0]
             : null;
 
-        const lastEntry = targetEntries.length > 0
-            ? [...targetEntries].sort((a, b) => {
+        const lastEntry = lastTargetEntries.length > 0
+            ? [...lastTargetEntries].sort((a, b) => {
                 const ma = getLastMetrics(a);
                 const mb = getLastMetrics(b);
                 if (ma.hasRealDate !== mb.hasRealDate) return mb.hasRealDate ? 1 : -1;
@@ -613,20 +665,17 @@ export const processStats = (
                     entryTime = Math.max(1, totalChaps) * 5;
                 } else {
                     const totalEps = (entry.progress || entry.media.episodes || 0) + repeatCount * (entry.media.episodes || entry.progress || 0);
-                    let fallbackDuration = 24;
-                    const fmt = (entry.media.format || '').toUpperCase();
-                    if (fmt === 'MOVIE') fallbackDuration = 110;
-                    else if (fmt === 'OVA' || fmt === 'SPECIAL') fallbackDuration = 25;
-                    else if (fmt === 'MUSIC') fallbackDuration = 4;
-                    else if (fmt === 'TV_SHORT') fallbackDuration = 8;
-                    const duration = entry.media.duration || fallbackDuration;
+                    const duration = getAnimeEpisodeDuration(entry.media.duration, entry.media.format, true);
                     entryTime = totalEps * duration;
                 }
 
-                const genreCount = entry.media.genres.length;
+                const eligibleGenres = contentMode === 'sfw'
+                    ? entry.media.genres.filter(g => g !== 'Hentai')
+                    : entry.media.genres;
+                const genreCount = eligibleGenres.length;
                 const timePerGenre = genreCount > 0 ? entryTime / genreCount : entryTime;
 
-                entry.media.genres.forEach(g => {
+                eligibleGenres.forEach(g => {
                     if (!genreMap[g]) {
                         genreMap[g] = { count: 0, timeWatched: 0, userTotalScore: 0, userScoreCount: 0, anilistTotalScore: 0, anilistScoreCount: 0 };
                     }
@@ -725,7 +774,7 @@ export const processStats = (
         const scoreRangeLabel = minScore !== null && maxScore !== null
             ? (minScore === maxScore ? `${minScore}` : `${minScore} - ${maxScore}`)
             : 'N/A';
-        const TOTAL_ANILIST_GENRES = 19;
+        const TOTAL_ANILIST_GENRES = contentMode === 'sfw' ? 18 : 19;
 
         const quickInsights: QuickFocusInsights = {
             completionRate: totalEntries > 0 ? Math.min(100, Math.round((completed / totalEntries) * 100)) : 0,
@@ -766,9 +815,25 @@ export const processStats = (
     const mangaGroup = collectGroupStats(mangaEntries);
     const balancedGroup = collectGroupStats(watchedFiltered);
 
-    const animeFirstLast = pickFirstLast(animeEntries, earliestAnimeActMs, latestAnimeActMs);
-    const mangaFirstLast = pickFirstLast(mangaEntries, earliestMangaActMs, latestMangaActMs);
-    const balancedFirstLast = pickFirstLast(watchedFiltered, earliestCombinedActMs, latestCombinedActMs);
+    // In Quick Mode, Last Anime/Manga logic excludes PLANNING entries only and requires progress > 0
+    const quickLastPool = quickMode
+        ? scopedEntries.filter(e => {
+            if (e.status === 'PLANNING') return false;
+            if ((e.progress || 0) <= 0 && (e.progressVolumes || 0) <= 0) return false;
+            if (year === 'all') return true;
+            const completedInYear = e.completedAt?.year === year;
+            const startedInYear = e.startedAt?.year === year;
+            if (completedInYear || startedInYear) return true;
+            const updatedInYear = e.updatedAt ? new Date(e.updatedAt * 1000).getFullYear() === year : false;
+            return (!e.completedAt?.year || e.status === 'REPEATING') && updatedInYear;
+        })
+        : undefined;
+    const quickLastAnime = quickLastPool?.filter(e => e.media.type === 'ANIME');
+    const quickLastManga = quickLastPool?.filter(e => e.media.type === 'MANGA');
+
+    const animeFirstLast = pickFirstLast(animeEntries, earliestAnimeActMs, latestAnimeActMs, quickLastAnime);
+    const mangaFirstLast = pickFirstLast(mangaEntries, earliestMangaActMs, latestMangaActMs, quickLastManga);
+    const balancedFirstLast = pickFirstLast(watchedFiltered, earliestCombinedActMs, latestCombinedActMs, quickLastPool);
 
     // Process Activities for social stats + yearly eps/chapters
     let totalAnime = animeEntries.length;
@@ -814,7 +879,9 @@ export const processStats = (
     filteredActivities.forEach(activity => {
         const date = new Date(activity.createdAt * 1000);
         const dateString = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
-        activeDaysSet.add(dateString);
+        if (contentMode === 'all' || activity.type === 'ANIME_LIST' || activity.type === 'MANGA_LIST') {
+            activeDaysSet.add(dateString);
+        }
 
         if (activity.likeCount) {
             totalLikes += activity.likeCount;
@@ -864,11 +931,18 @@ export const processStats = (
                     eps = parseRangeOrSingle(activity.progress);
                 }
 
+                const listedMedia = mediaId !== undefined ? mediaById.get(mediaId) : undefined;
+                const epDuration = getAnimeEpisodeDuration(
+                    activity.media?.duration ?? listedMedia?.duration,
+                    activity.media?.format ?? listedMedia?.format,
+                    year !== 'all'
+                );
+
                 if (year !== 'all' && eps > 0) {
                     totalEpisodes += eps;
-                    totalMinutes += eps * (activity.media?.duration || 24);
+                    totalMinutes += eps * epDuration;
                 }
-                duration = eps * (activity.media?.duration || 24);
+                duration = eps * epDuration;
             } else if (activity.type === 'MANGA_LIST') {
                 let chapters = 0;
                 const isListed = mediaId !== undefined && listedMangaIds.has(mediaId);
@@ -929,8 +1003,9 @@ export const processStats = (
         animeEntries.forEach(entry => {
             const repeatCount = entry.repeat || 0;
             const watchedEps = (entry.progress || 0) + repeatCount * (entry.media.episodes || entry.progress || 0);
+            const epDuration = getAnimeEpisodeDuration(entry.media.duration, entry.media.format, year !== 'all');
             totalEpisodes += watchedEps;
-            totalMinutes += watchedEps * (entry.media.duration || 24);
+            totalMinutes += watchedEps * epDuration;
         });
     }
     if (year === 'all' || (totalChapters === 0 && mangaEntries.length > 0)) {
@@ -961,8 +1036,8 @@ export const processStats = (
     let mangaDropped = mangaGroup.dropped;
     let mangaPaused = mangaGroup.paused;
 
-    // For All Time mode, synchronize top-level anime & manga counts with AniList's official User.statistics
-    if (year === 'all' && userStatistics) {
+    // For All Time combined mode, synchronize top-level anime & manga counts with AniList's official User.statistics
+    if (year === 'all' && userStatistics && contentMode === 'all') {
         if (userStatistics.anime) {
             totalAnime = userStatistics.anime.count;
             totalEpisodes = userStatistics.anime.episodesWatched;
@@ -1193,10 +1268,25 @@ export const processStats = (
             totalLikes,
             biggestFan
         },
+        contentMode,
         modeStats: {
             balanced: balancedFocusStats,
             anime: animeFocusStats,
             manga: mangaFocusStats
         }
+    };
+    };
+
+    const allStats = computeStatsCore('all');
+    const sfwStats = computeStatsCore('sfw');
+    const nsfwStats = computeStatsCore('nsfw');
+
+    return {
+        ...allStats,
+        contentStats: {
+            all: allStats,
+            sfw: sfwStats,
+            nsfw: nsfwStats,
+        },
     };
 };

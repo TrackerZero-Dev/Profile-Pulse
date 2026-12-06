@@ -39,7 +39,7 @@ Comprehensive, 100% accurate documentation of all fetched records, calculation p
         ▼                                  ▼                                  ▼
  Core Statistics                     Content Insights                   Social Insights
  • Balanced / Anime / Manga          • Top Masterpieces                 • Days Active (UTC)
- • Hours Watched & Chapters          • Hottest Take (User vs AL)        • Most Active Day
+ • All Content / SFW / NSFW          • Hottest Take (User vs AL)        • Most Active Day
  • Mean Score & Std Dev              • Media Diet Radar                 • Statuses & Messages
  • Completed / Dropped / Paused      • First & Last Entries             • Biggest Fan (Weighted)
  • Degeneracy Score & Persona        • Longest & Oldest Completed

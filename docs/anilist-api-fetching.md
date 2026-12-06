@@ -97,7 +97,7 @@ query ($userName: String) {
         startedAt { year month day }
         completedAt { year month day }
         media {
-          id type title { romaji english }
+          id type isAdult title { romaji english }
           coverImage { large medium } bannerImage format episodes duration chapters volumes genres
           startDate { year } tags { name rank } averageScore studios { nodes { name isAnimationStudio } }
         }
@@ -112,7 +112,7 @@ query ($userName: String) {
         startedAt { year month day }
         completedAt { year month day }
         media {
-          id type title { romaji english }
+          id type isAdult title { romaji english }
           coverImage { large medium } bannerImage format episodes duration chapters volumes genres
           startDate { year } tags { name rank } averageScore studios { nodes { name isAnimationStudio } }
         }
@@ -133,7 +133,7 @@ query ($userId: Int, $page: Int, $createdAt_greater: Int, $createdAt_lesser: Int
         id type createdAt status progress likeCount
         likes { name }
         replies { user { name } }
-        media { id duration episodes chapters }
+        media { id format duration episodes chapters }
       }
       ... on TextActivity {
         id type createdAt likeCount
@@ -196,12 +196,12 @@ Depending on profile size and network conditions, Profile Pulse employs a **dyna
    - Cache TTL: **10 minutes** (`1000 * 60 * 10 ms`)
    - Bypassed whenever `Force fresh fetch` (`forceRefresh = true`) is enabled.
 2. **IndexedDB Raw Cache (`idb-keyval`)**:
-   - Cache key format: `wrapped_raw_<userId>` (schema `cacheVersion: 3`), storing stripped `list`, `activities`, and `cachedYears`.
+   - Cache key format: `wrapped_raw_<userId>` (schema `cacheVersion: 4`), storing stripped `list`, `activities`, and `cachedYears`.
    - **Strict Cache-First Behavior (No Background Fetching)**: When `Force fresh fetch` is **disabled** (`forceRefresh === false`) and valid cached data already covers the selected year (or `'all'`), AniWrapped computes stats directly from IndexedDB and returns immediately **without** performing any background `MediaListCollection` or `Activity` API requests.
    - **Incremental Year Coverage**: If `list` is already cached from another year and `Force fresh fetch` is disabled, switching to an uncached year reuses the cached media list and fetches only the missing year's `activities`.
    - **Force Fresh Fetch**: Enabling `Force fresh fetch` bypasses both `sessionStorage` and IndexedDB caches to pull a complete updated profile, media list, and activity log from AniList.
-   - **Quick Mode (Skip Activity Logs)**: Enabling `Quick Mode` skips `ACTIVITIES_QUERY` entirely—requiring only `USER_QUERY` and `LIST_QUERY` (usually 2 requests total). When `Force fresh fetch` is off and a valid v3 `list` is cached, any year runs directly from the cached list without marking activity coverage (`cachedYears`) as complete for Full Mode.
+   - **Quick Mode (Skip Activity Logs)**: Enabling `Quick Mode` skips `ACTIVITIES_QUERY` entirely—requiring only `USER_QUERY` and `LIST_QUERY` (usually 2 requests total). When `Force fresh fetch` is off and a valid v4 `list` is cached, any year runs directly from the cached list without marking activity coverage (`cachedYears`) as complete for Full Mode.
 3. **Memory Stripping Before Storage**:
-   Raw GraphQL nodes contain extensive internal metadata. Before storing in IndexedDB/sessionStorage, entries and activities are mapped to an optimized schema containing only necessary fields (`id`, `type`, `titles`, `status`, `progress`, `progressVolumes`, `repeat`, `scores`, `dates`, `genres`, `tags`, `studios`, `format`, and activity `id`/`createdAt`/`likes`/`replies`), reducing payload memory footprint by over **70%** while preserving deduplication keys.
+   Raw GraphQL nodes contain extensive internal metadata. Before storing in IndexedDB/sessionStorage, entries and activities are mapped to an optimized schema containing only necessary fields (`id`, `type`, `isAdult`, `titles`, `status`, `progress`, `progressVolumes`, `repeat`, `scores`, `dates`, `genres`, `tags`, `studios`, `format`, and activity `id`/`createdAt`/`likes`/`replies`), reducing payload memory footprint by over **70%** while preserving deduplication keys.
 4. **Web Worker Offloading (`wrappedWorker.ts`)**:
    All statistical sorting, per-mode aggregation, degeneracy weighting, and calendar calculations are executed on a background web worker thread, keeping the React UI thread completely free of frame drops during generation.

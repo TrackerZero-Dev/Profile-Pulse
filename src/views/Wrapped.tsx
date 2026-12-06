@@ -2,7 +2,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { useApp } from '../context/AppContext';
 import { fetchUserMediaList, fetchAnilistUser, searchAnilistUsers, fetchUserActivities, AnilistSearchResult, MediaListEntry, AnilistUser } from '../services/anilist';
-import { WrappedStats, WrappedFocusMode } from '../services/wrappedStats';
+import { WrappedStats, WrappedFocusMode, WrappedContentMode } from '../services/wrappedStats';
 import { domToBlob } from 'modern-screenshot';
 import { toBlob as htmlToImageToBlob } from 'html-to-image';
 import { getEmbeddedFontCSS, preloadEmbeddedFonts } from '../utils/fontEmbedder';
@@ -124,19 +124,27 @@ interface ThemeConfig {
 }
 
 const DEFAULT_THEMES: Record<string, ThemeConfig> = {
-    dynamic: { label: 'Dynamic', bg: '#0b1622', text: '#e5e7eb', accent: '#3db4f2', cardBg: '#151f2e', barBg: '#0b1622', barFill: '#3db4f2', border: '#151f2e' },
-    dark: { label: 'Dark', bg: '#0b1622', text: '#e5e7eb', accent: '#3db4f2', cardBg: '#151f2e', barBg: '#0b1622', barFill: '#3db4f2', border: '#151f2e' },
-    light: { label: 'Light', bg: '#f5f7fa', text: '#5c728a', accent: '#3db4f2', cardBg: '#ffffff', barBg: '#edf1f5', barFill: '#3db4f2', border: '#edf1f5' },
-    midnight: { label: 'Midnight', bg: '#000000', text: '#d1d5db', accent: '#c084fc', cardBg: '#111111', barBg: '#222222', barFill: '#a855f7', border: '#222222' },
-    sunset: { label: 'Sunset', bg: '#2c0e0e', text: '#ffd7d7', accent: '#fb923c', cardBg: '#4a1c1c', barBg: '#5e2a2a', barFill: '#f97316', border: '#5e2a2a' },
-    forest: { label: 'Forest', bg: '#051f12', text: '#dcfce7', accent: '#4ade80', cardBg: '#0a331e', barBg: '#051f12', barFill: '#22c55e', border: '#0a331e' },
-    ocean: { label: 'Ocean', bg: '#082f49', text: '#e0f2fe', accent: '#22d3ee', cardBg: '#0c4a6e', barBg: '#082f49', barFill: '#06b6d4', border: '#0c4a6e' },
-    candy: { label: 'Candy', bg: '#fdf2f8', text: '#831843', accent: '#ec4899', cardBg: '#fce7f3', barBg: '#ffffff', barFill: '#ec4899', border: '#fbcfe8' },
-    cyber: { label: 'Cyber', bg: '#09090b', text: '#e4e4e7', accent: '#facc15', cardBg: '#18181b', barBg: '#000000', barFill: '#facc15', border: '#ca8a04' },
+    dynamic: { label: 'Dynamic', bg: '#0b1622', text: '#e5e7eb', accent: '#3db4f2', cardBg: '#151f2e', barBg: '#0b1622', barFill: '#3db4f2', border: '#243447' },
+    dark: { label: 'Dark', bg: '#0b1622', text: '#e5e7eb', accent: '#3db4f2', cardBg: '#151f2e', barBg: '#0b1622', barFill: '#3db4f2', border: '#243447' },
+    light: { label: 'Light', bg: '#f5f7fa', text: '#1e293b', accent: '#0369a1', cardBg: '#ffffff', barBg: '#e2e8f0', barFill: '#0284c7', border: '#cbd5e1' },
+    midnight: { label: 'Midnight', bg: '#000000', text: '#e5e7eb', accent: '#c084fc', cardBg: '#111111', barBg: '#222222', barFill: '#a855f7', border: '#262626' },
+    sunset: { label: 'Sunset', bg: '#2c0e0e', text: '#ffe4e4', accent: '#fb923c', cardBg: '#4a1c1c', barBg: '#5e2a2a', barFill: '#f97316', border: '#6b2c2c' },
+    forest: { label: 'Forest', bg: '#051f12', text: '#dcfce7', accent: '#4ade80', cardBg: '#0a331e', barBg: '#051f12', barFill: '#22c55e', border: '#144d30' },
+    ocean: { label: 'Ocean', bg: '#082f49', text: '#e0f2fe', accent: '#22d3ee', cardBg: '#0c4a6e', barBg: '#082f49', barFill: '#06b6d4', border: '#155e75' },
+    candy: { label: 'Candy', bg: '#fdf2f8', text: '#701238', accent: '#be185d', cardBg: '#fce7f3', barBg: '#ffffff', barFill: '#be185d', border: '#f9a8d4' },
+    cyber: { label: 'Cyber', bg: '#09090b', text: '#f4f4f5', accent: '#facc15', cardBg: '#18181b', barBg: '#000000', barFill: '#facc15', border: '#a16207' },
     royal: { label: 'Royal', bg: '#1e1b4b', text: '#eef2ff', accent: '#fcd34d', cardBg: '#312e81', barBg: '#1e1b4b', barFill: '#fbbf24', border: '#4338ca' },
-    monochrome: { label: 'Mono', bg: '#171717', text: '#d4d4d4', accent: '#ffffff', cardBg: '#262626', barBg: '#404040', barFill: '#ffffff', border: '#404040' },
-    retro: { label: 'Retro', bg: '#f5ebe0', text: '#6d597a', accent: '#d5bdaf', cardBg: '#e3d5ca', barBg: '#d6ccc2', barFill: '#b5838d', border: '#d5bdaf' },
-    lavender: { label: 'Lavender', bg: '#f3e8ff', text: '#581c87', accent: '#9333ea', cardBg: '#ffffff', barBg: '#f3e8ff', barFill: '#c084fc', border: '#e9d5ff' }
+    monochrome: { label: 'Mono', bg: '#171717', text: '#e5e5e5', accent: '#ffffff', cardBg: '#262626', barBg: '#404040', barFill: '#ffffff', border: '#404040' },
+    retro: { label: 'Retro', bg: '#f4e9d8', text: '#2d2420', accent: '#a83822', cardBg: '#fdf8f0', barBg: '#e6d5bc', barFill: '#a83822', border: '#d6c1a3' },
+    lavender: { label: 'Lavender', bg: '#f3e8ff', text: '#3b0764', accent: '#7e22ce', cardBg: '#ffffff', barBg: '#ede9fe', barFill: '#7e22ce', border: '#d8b4fe' },
+    matcha: { label: 'Matcha', bg: '#eef3ea', text: '#1b2e1f', accent: '#2f6f44', cardBg: '#fafcf8', barBg: '#dce6d5', barFill: '#2f6f44', border: '#c5d6ba' },
+    sakura_noir: { label: 'Sakura Noir', bg: '#130d14', text: '#f8eef6', accent: '#f472b6', cardBg: '#1f1621', barBg: '#2d2030', barFill: '#f472b6', border: '#3d2a42' },
+    nord: { label: 'Nordic Frost', bg: '#181e28', text: '#eceff4', accent: '#88c0d0', cardBg: '#232b38', barBg: '#2e3848', barFill: '#88c0d0', border: '#384457' },
+    espresso: { label: 'Espresso', bg: '#18110d', text: '#f5ebe0', accent: '#f59e0b', cardBg: '#261b15', barBg: '#36261e', barFill: '#f59e0b', border: '#4a3529' },
+    manga_ink: { label: 'Manga Ink', bg: '#f2f2ef', text: '#111111', accent: '#c81e1e', cardBg: '#ffffff', barBg: '#e4e4df', barFill: '#c81e1e', border: '#d4d4ce' },
+    jade: { label: 'Jade Velvet', bg: '#081c1e', text: '#e6f6f5', accent: '#2dd4bf', cardBg: '#0f2b2e', barBg: '#163b3f', barFill: '#2dd4bf', border: '#1e4e54' },
+    crimson: { label: 'Crimson Velvet', bg: '#16090d', text: '#fceef2', accent: '#fb7185', cardBg: '#251016', barBg: '#361821', barFill: '#fb7185', border: '#4a212e' },
+    cobalt_paper: { label: 'Cobalt Paper', bg: '#eef2f9', text: '#0f172a', accent: '#1d4ed8', cardBg: '#ffffff', barBg: '#dde5f3', barFill: '#1d4ed8', border: '#c7d4eb' }
 };
 
 // --- CONSTANTS ---
@@ -153,6 +161,12 @@ const FOCUS_MODES: { id: WrappedFocusMode; label: string; shortLabel: string; de
     { id: 'balanced', label: 'Balanced', shortLabel: 'Balanced', desc: 'Combines anime & manga highlights, genres, and totals' },
     { id: 'anime', label: 'Anime-Focused', shortLabel: 'Anime', desc: 'Dedicated anime watch time, studios, episodes & rankings' },
     { id: 'manga', label: 'Manga-Focused', shortLabel: 'Manga', desc: 'Chapters, volumes, reading pace, manga rankings & diet' },
+];
+
+const CONTENT_MODES: { id: WrappedContentMode; label: string; shortLabel: string; desc: string }[] = [
+    { id: 'all', label: 'All Content', shortLabel: 'All', desc: 'Includes both SFW and NSFW (18+) titles together' },
+    { id: 'sfw', label: 'SFW Only', shortLabel: 'SFW', desc: 'Excludes 18+ adult entries from stats, posters & charts' },
+    { id: 'nsfw', label: 'NSFW Only', shortLabel: 'NSFW', desc: 'Showcases only 18+ adult anime & manga entries' },
 ];
 
 const TemplateWireframe: React.FC<{ mode: WrappedTemplateMode; active: boolean }> = ({ mode, active }) => {
@@ -216,6 +230,7 @@ const Wrapped = () => {
     // Layout & Focus Mode State
     const [mode, setMode] = useState<WrappedTemplateMode>('template_1');
     const [focusMode, setFocusMode] = useState<WrappedFocusMode>('balanced');
+    const [contentMode, setContentMode] = useState<WrappedContentMode>('all');
     const [themeKey, setThemeKey] = useState<string>('dynamic');
     const [customTheme, setCustomTheme] = useState<ThemeConfig>(DEFAULT_THEMES.dark);
     const [dynamicThemeConfig, setDynamicThemeConfig] = useState<ThemeConfig>(DEFAULT_THEMES.dynamic);
@@ -568,16 +583,17 @@ const Wrapped = () => {
                         lastActivityTimestamp = activities[0].createdAt;
                     }
                     
-                    // Check if cache uses the latest schema (includes averageScore, repeat, and full activity metadata)
+                    // Check if cache uses the latest schema (includes averageScore, isAdult, repeat, and full activity metadata)
                     const hasAverageScore = list.some(e => e.media && 'averageScore' in e.media);
-                    const isLatestCacheVersion = cachedData.cacheVersion === 3;
+                    const hasIsAdult = list.some(e => e.media && 'isAdult' in e.media);
+                    const isLatestCacheVersion = cachedData.cacheVersion === 4;
                     const canServeFromCache = quickMode
                         ? list.length > 0
                         : (cachedYears.includes(currentYear) || cachedYears.includes('all'));
 
                     // Strictly use local cache without background fetching when forceRefresh is off
                     if (canServeFromCache) {
-                        if ((!hasAverageScore || !isLatestCacheVersion) && list.length > 0) {
+                        if ((!hasAverageScore || !hasIsAdult || !isLatestCacheVersion) && list.length > 0) {
                             console.log("Old cache format detected. Refreshing schema for accurate AniList stats.");
                             list = [];
                             activities = [];
@@ -607,9 +623,14 @@ const Wrapped = () => {
             let isNewData = false;
             
             if (list.length === 0 || forceRefresh) {
-                setProgressMsg('Fetching media list (this might take a moment)...');
-                list = await fetchUserMediaList(userProfileData.id, userProfileData.name, 'auto', (page) => {
-                    setProgressMsg(`Fetching media list (Page ${page})...`);
+                setProgressMsg('Fetching media list...');
+                list = await fetchUserMediaList(userProfileData.id, userProfileData.name, 'auto', (info) => {
+                    if (typeof info === 'number') {
+                        setProgressMsg(`Fetching media list (Page ${info})...`);
+                        return;
+                    }
+                    const pageMatch = info.match(/Page\s+\d+/i);
+                    setProgressMsg(pageMatch ? `Fetching media list (${pageMatch[0]})...` : 'Fetching media list...');
                 }, controller.signal);
                 
                 if (!list || list.length === 0) {
@@ -673,6 +694,7 @@ const Wrapped = () => {
                         coverImage: e.media.coverImage,
                         bannerImage: e.media.bannerImage,
                         format: e.media.format,
+                        isAdult: e.media.isAdult,
                         episodes: e.media.episodes,
                         duration: e.media.duration,
                         chapters: e.media.chapters,
@@ -697,6 +719,7 @@ const Wrapped = () => {
                     messenger: a.messenger,
                     media: a.media ? {
                         id: a.media.id,
+                        format: a.media.format,
                         duration: a.media.duration,
                         episodes: a.media.episodes,
                         chapters: a.media.chapters
@@ -704,7 +727,7 @@ const Wrapped = () => {
                 }));
 
                 // Cache the optimized raw data
-                await set(cacheKey, { cacheVersion: 3, list: optimizedList, activities: optimizedActivities, cachedYears, timestamp: Date.now() });
+                await set(cacheKey, { cacheVersion: 4, list: optimizedList, activities: optimizedActivities, cachedYears, timestamp: Date.now() });
                 if (controller.signal.aborted) return;
                 list = optimizedList;
                 activities = optimizedActivities;
@@ -1000,7 +1023,7 @@ const Wrapped = () => {
             setDownloadProgressMsg('Saving file...');
             const url = URL.createObjectURL(blob);
             const link = document.createElement('a');
-            link.download = `${userProfile?.name || username}-aniwrapped-${generatedYear}-${focusMode}-${mode}.png`;
+            link.download = `${userProfile?.name || username}-aniwrapped-${generatedYear}-${focusMode}-${contentMode}-${mode}.png`;
             link.href = url;
             link.click();
             URL.revokeObjectURL(url);
@@ -1022,6 +1045,7 @@ const Wrapped = () => {
         }
     };
 
+    const displayedStats = stats ? (stats.contentStats?.[contentMode] || stats) : null;
     const activeTheme = themeKey === 'custom' ? customTheme : (themeKey === 'dynamic' ? dynamicThemeConfig : DEFAULT_THEMES[themeKey]);
     const totalHeight = TEMPLATE_DIMENSIONS[mode].height;
     const currentWidth = TEMPLATE_DIMENSIONS[mode].width;
@@ -1228,7 +1252,7 @@ const Wrapped = () => {
                                     <span className="text-xs text-gray-500 dark:text-gray-400 hidden sm:inline">Choose what cards and stats your poster highlights</span>
                                 </div>
                                 <span className="text-xs font-mono text-anilist-blue">
-                                    {FOCUS_MODES.find(f => f.id === focusMode)?.label}
+                                    {FOCUS_MODES.find(f => f.id === focusMode)?.label} · {CONTENT_MODES.find(c => c.id === contentMode)?.label}
                                 </span>
                             </div>
 
@@ -1257,6 +1281,42 @@ const Wrapped = () => {
                                         </button>
                                     );
                                 })}
+                            </div>
+
+                            {/* Secondary Content Filter Strip */}
+                            <div className="border-t border-gray-200/80 dark:border-gray-800 bg-gray-50/60 dark:bg-black/15">
+                                <div className="px-6 py-2.5 border-b border-gray-200/60 dark:border-gray-800/80 flex items-center justify-between gap-2">
+                                    <span className="text-[11px] font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">Content Rating</span>
+                                    <span className="text-[11px] font-mono text-anilist-blue">
+                                        {CONTENT_MODES.find(c => c.id === contentMode)?.label}
+                                    </span>
+                                </div>
+                                <div className="grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-gray-200/80 dark:divide-gray-800">
+                                    {CONTENT_MODES.map((cm) => {
+                                        const active = contentMode === cm.id;
+                                        return (
+                                            <button
+                                                key={cm.id}
+                                                type="button"
+                                                onClick={() => setContentMode(cm.id)}
+                                                className={`px-5 py-3.5 text-left flex flex-col justify-between gap-1.5 transition-colors duration-150 ${active ? 'bg-blue-50/70 dark:bg-anilist-blue/10' : 'hover:bg-white/70 dark:hover:bg-black/20'}`}
+                                            >
+                                                <div className="flex items-center justify-between gap-2">
+                                                    <span className={`text-xs font-bold ${active ? 'text-anilist-blue' : 'text-gray-900 dark:text-white'}`}>
+                                                        {cm.label}
+                                                    </span>
+                                                    {active && (
+                                                        <span className="text-anilist-blue flex items-center gap-1 text-[11px] font-bold">
+                                                            <CheckIcon size={13} />
+                                                            <span>Active</span>
+                                                        </span>
+                                                    )}
+                                                </div>
+                                                <p className="text-[11px] text-gray-500 dark:text-gray-400 leading-relaxed">{cm.desc}</p>
+                                            </button>
+                                        );
+                                    })}
+                                </div>
                             </div>
                         </div>
 
@@ -1374,8 +1434,13 @@ const Wrapped = () => {
                         </div>
 
                         {/* Focus Mode Switcher */}
-                        <div className="bg-white dark:bg-[#151f2e] p-3 rounded-3xl border border-gray-100 dark:border-gray-800 shadow-xl space-y-2">
-                            <label className="block text-[10px] font-black text-gray-400 uppercase tracking-widest px-1">AniWrapped Mode</label>
+                        <div className="bg-white dark:bg-[#151f2e] p-3 rounded-3xl border border-gray-100 dark:border-gray-800 shadow-xl space-y-2.5">
+                            <div className="flex items-center justify-between px-1">
+                                <label className="block text-[10px] font-black text-gray-400 uppercase tracking-widest">AniWrapped Mode</label>
+                                <span className="text-[10px] font-bold text-anilist-blue uppercase tracking-wider">
+                                    {FOCUS_MODES.find(f => f.id === focusMode)?.shortLabel} · {CONTENT_MODES.find(c => c.id === contentMode)?.shortLabel}
+                                </span>
+                            </div>
                             <div className="grid grid-cols-3 gap-1 p-1 bg-gray-50 dark:bg-black/20 rounded-2xl border border-gray-100 dark:border-gray-800">
                                 {FOCUS_MODES.map((fm) => (
                                     <button
@@ -1387,6 +1452,21 @@ const Wrapped = () => {
                                         <span>{fm.shortLabel}</span>
                                     </button>
                                 ))}
+                            </div>
+                            <div className="pt-0.5 space-y-1.5">
+                                <label className="block text-[9px] font-black text-gray-400 uppercase tracking-widest px-1">Content Filter</label>
+                                <div className="grid grid-cols-3 gap-1 p-1 bg-gray-50 dark:bg-black/20 rounded-2xl border border-gray-100 dark:border-gray-800">
+                                    {CONTENT_MODES.map((cm) => (
+                                        <button
+                                            key={cm.id}
+                                            onClick={() => setContentMode(cm.id)}
+                                            title={cm.desc}
+                                            className={`py-1.5 px-1.5 rounded-xl text-[11px] font-black uppercase transition-all flex items-center justify-center text-center ${contentMode === cm.id ? 'bg-anilist-blue text-white shadow-md' : 'text-gray-500 hover:text-gray-900 dark:hover:text-white'}`}
+                                        >
+                                            <span>{cm.shortLabel}</span>
+                                        </button>
+                                    ))}
+                                </div>
                             </div>
                         </div>
 
@@ -1486,21 +1566,21 @@ const Wrapped = () => {
                                 >
                                     {/* Inner Content Wrapper */}
                                     <div className="relative w-full h-full z-10 flex-shrink-0">
-                                        {mode === 'template_1' && stats && userProfile && mediaList ? (
+                                        {mode === 'template_1' && displayedStats && userProfile && mediaList ? (
                                             <div className="w-[1440px] h-[1080px] flex-shrink-0">
-                                                <Template1 stats={stats} user={userProfile} entries={mediaList} year={generatedYear} theme={activeTheme} focusMode={focusMode} />
+                                                <Template1 stats={displayedStats} user={userProfile} entries={mediaList} year={generatedYear} theme={activeTheme} focusMode={focusMode} />
                                             </div>
-                                        ) : mode === 'template_2' && stats && userProfile && mediaList ? (
+                                        ) : mode === 'template_2' && displayedStats && userProfile && mediaList ? (
                                             <div className="w-[1080px] h-[1920px] flex-shrink-0">
-                                                <Template2 stats={stats} user={userProfile} entries={mediaList} year={generatedYear} theme={activeTheme} focusMode={focusMode} />
+                                                <Template2 stats={displayedStats} user={userProfile} entries={mediaList} year={generatedYear} theme={activeTheme} focusMode={focusMode} />
                                             </div>
-                                        ) : mode === 'template_3' && stats && userProfile && mediaList ? (
+                                        ) : mode === 'template_3' && displayedStats && userProfile && mediaList ? (
                                             <div className="w-[1920px] h-[1080px] flex-shrink-0">
-                                                <Template3 stats={stats} user={userProfile} entries={mediaList} year={generatedYear} theme={activeTheme} focusMode={focusMode} />
+                                                <Template3 stats={displayedStats} user={userProfile} entries={mediaList} year={generatedYear} theme={activeTheme} focusMode={focusMode} />
                                             </div>
-                                        ) : mode === 'template_4' && stats && userProfile && mediaList ? (
+                                        ) : mode === 'template_4' && displayedStats && userProfile && mediaList ? (
                                             <div className="w-[1024px] h-[1024px] flex-shrink-0">
-                                                <Template4 stats={stats} user={userProfile} entries={mediaList} year={generatedYear} theme={activeTheme} focusMode={focusMode} />
+                                                <Template4 stats={displayedStats} user={userProfile} entries={mediaList} year={generatedYear} theme={activeTheme} focusMode={focusMode} />
                                             </div>
                                         ) : null}
                                     </div>

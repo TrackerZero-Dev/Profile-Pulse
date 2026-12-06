@@ -50,27 +50,30 @@ const Template2025: React.FC<Template2025Props> = ({ stats, user, year, theme, f
     const hasMixedTopEntries = isBalancedMode && topEntries.some(e => e.media.type === 'ANIME') && topEntries.some(e => e.media.type === 'MANGA');
 
     // Genre radar data (Media Diet)
-    const ALL_GENRES = [
-        { name: 'Action', abbr: 'ACT', communityPercentage: stats.communityDistribution?.['Action'] || 16.96 },
-        { name: 'Adventure', abbr: 'ADV', communityPercentage: stats.communityDistribution?.['Adventure'] || 12.83 },
-        { name: 'Comedy', abbr: 'COM', communityPercentage: stats.communityDistribution?.['Comedy'] || 14.10 },
-        { name: 'Drama', abbr: 'DRA', communityPercentage: stats.communityDistribution?.['Drama'] || 11.20 },
-        { name: 'Ecchi', abbr: 'ECH', communityPercentage: stats.communityDistribution?.['Ecchi'] || 1.71 },
-        { name: 'Fantasy', abbr: 'FAN', communityPercentage: stats.communityDistribution?.['Fantasy'] || 12.29 },
-        { name: 'Hentai', abbr: 'HEN', communityPercentage: stats.communityDistribution?.['Hentai'] || 0.85 },
-        { name: 'Horror', abbr: 'HOR', communityPercentage: stats.communityDistribution?.['Horror'] || 0.74 },
-        { name: 'Mahou Shoujo', abbr: 'MAH', communityPercentage: stats.communityDistribution?.['Mahou Shoujo'] || 0.23 },
-        { name: 'Mecha', abbr: 'MEC', communityPercentage: stats.communityDistribution?.['Mecha'] || 0.67 },
-        { name: 'Music', abbr: 'MUS', communityPercentage: stats.communityDistribution?.['Music'] || 0.51 },
-        { name: 'Mystery', abbr: 'MYS', communityPercentage: stats.communityDistribution?.['Mystery'] || 2.66 },
-        { name: 'Psychological', abbr: 'PSY', communityPercentage: stats.communityDistribution?.['Psychological'] || 2.17 },
-        { name: 'Romance', abbr: 'ROM', communityPercentage: stats.communityDistribution?.['Romance'] || 4.97 },
-        { name: 'Sci-Fi', abbr: 'SCI', communityPercentage: stats.communityDistribution?.['Sci-Fi'] || 3.58 },
-        { name: 'Slice of Life', abbr: 'SOL', communityPercentage: stats.communityDistribution?.['Slice of Life'] || 4.27 },
-        { name: 'Sports', abbr: 'SPT', communityPercentage: stats.communityDistribution?.['Sports'] || 1.59 },
-        { name: 'Supernatural', abbr: 'SPN', communityPercentage: stats.communityDistribution?.['Supernatural'] || 7.59 },
-        { name: 'Thriller', abbr: 'THR', communityPercentage: stats.communityDistribution?.['Thriller'] || 1.08 }
+    const BASE_ALL_GENRES = [
+        { name: 'Action', abbr: 'ACT', communityPercentage: stats.communityDistribution?.['Action'] ?? 17.18 },
+        { name: 'Adventure', abbr: 'ADV', communityPercentage: stats.communityDistribution?.['Adventure'] ?? 12.96 },
+        { name: 'Comedy', abbr: 'COM', communityPercentage: stats.communityDistribution?.['Comedy'] ?? 14.28 },
+        { name: 'Drama', abbr: 'DRA', communityPercentage: stats.communityDistribution?.['Drama'] ?? 11.29 },
+        { name: 'Ecchi', abbr: 'ECH', communityPercentage: stats.communityDistribution?.['Ecchi'] ?? 1.75 },
+        { name: 'Fantasy', abbr: 'FAN', communityPercentage: stats.communityDistribution?.['Fantasy'] ?? 12.43 },
+        { name: 'Hentai', abbr: 'HEN', communityPercentage: stats.communityDistribution?.['Hentai'] ?? 0.09 },
+        { name: 'Horror', abbr: 'HOR', communityPercentage: stats.communityDistribution?.['Horror'] ?? 0.74 },
+        { name: 'Mahou Shoujo', abbr: 'MAH', communityPercentage: stats.communityDistribution?.['Mahou Shoujo'] ?? 0.23 },
+        { name: 'Mecha', abbr: 'MEC', communityPercentage: stats.communityDistribution?.['Mecha'] ?? 0.67 },
+        { name: 'Music', abbr: 'MUS', communityPercentage: stats.communityDistribution?.['Music'] ?? 0.5 },
+        { name: 'Mystery', abbr: 'MYS', communityPercentage: stats.communityDistribution?.['Mystery'] ?? 2.66 },
+        { name: 'Psychological', abbr: 'PSY', communityPercentage: stats.communityDistribution?.['Psychological'] ?? 2.17 },
+        { name: 'Romance', abbr: 'ROM', communityPercentage: stats.communityDistribution?.['Romance'] ?? 4.98 },
+        { name: 'Sci-Fi', abbr: 'SCI', communityPercentage: stats.communityDistribution?.['Sci-Fi'] ?? 3.58 },
+        { name: 'Slice of Life', abbr: 'SOL', communityPercentage: stats.communityDistribution?.['Slice of Life'] ?? 4.26 },
+        { name: 'Sports', abbr: 'SPT', communityPercentage: stats.communityDistribution?.['Sports'] ?? 1.59 },
+        { name: 'Supernatural', abbr: 'SPN', communityPercentage: stats.communityDistribution?.['Supernatural'] ?? 7.57 },
+        { name: 'Thriller', abbr: 'THR', communityPercentage: stats.communityDistribution?.['Thriller'] ?? 1.08 }
     ];
+    const ALL_GENRES = stats.contentMode === 'sfw'
+        ? BASE_ALL_GENRES.filter(g => g.name !== 'Hentai')
+        : BASE_ALL_GENRES;
 
     const radarGenres = ALL_GENRES.map(base => {
         const found = activeGenres.find((g: any) => g.name === base.name);
@@ -213,7 +216,7 @@ const Template2025: React.FC<Template2025Props> = ({ stats, user, year, theme, f
                             { label: 'Sociability:', value: (stats.socialStats?.statusPosts || 0) + (stats.socialStats?.messagesReceived || 0) > 50 ? 'Social Butterfly' : (stats.socialStats?.statusPosts || 0) + (stats.socialStats?.messagesReceived || 0) > 10 ? 'Active' : 'Lurker' },
                             { label: 'Degeneracy:', value: activeDegeneracy?.title || 'Neutral' },
                         ]).map((item, i) => (
-                            <div key={i} className="backdrop-blur-sm rounded-full px-6 py-2 flex justify-between items-center border shadow-lg shrink-0 gap-4" style={{ backgroundColor: theme?.cardBg || '#152238', borderColor: `${theme?.text || 'white'}10` }}>
+                            <div key={i} className="backdrop-blur-sm rounded-full px-6 py-2 flex justify-between items-center border shadow-lg shrink-0 gap-4" style={{ backgroundColor: theme?.cardBg || '#152238', borderColor: theme?.border || `${theme?.text || 'white'}10` }}>
                                 <span className="text-sm font-bold opacity-80 whitespace-nowrap" style={{ color: theme?.text || 'white' }}>{item.label}</span>
                                 <span className="text-lg font-black whitespace-nowrap" style={{ color: theme?.accent || '#e25656' }}>{item.value}</span>
                             </div>
@@ -221,7 +224,7 @@ const Template2025: React.FC<Template2025Props> = ({ stats, user, year, theme, f
                     </div>
 
                     {/* Top Tags */}
-                    <div className="backdrop-blur-sm rounded-2xl p-4 border shadow-lg flex flex-col shrink-0 overflow-hidden relative" style={{ backgroundColor: theme?.cardBg || '#152238', borderColor: `${theme?.text || 'white'}10` }}>
+                    <div className="backdrop-blur-sm rounded-2xl p-4 border shadow-lg flex flex-col shrink-0 overflow-hidden relative" style={{ backgroundColor: theme?.cardBg || '#152238', borderColor: theme?.border || `${theme?.text || 'white'}10` }}>
                         <h3 className="text-sm font-bold mb-3 z-10 whitespace-nowrap" style={{ color: theme?.text || 'white' }}>Top Tags</h3>
                         <div className="flex flex-wrap gap-2">
                             {activeTags.length > 0 ? activeTags.slice(0, 10).map((g) => (
@@ -237,7 +240,7 @@ const Template2025: React.FC<Template2025Props> = ({ stats, user, year, theme, f
 
                     {/* Bottom Left: Top Studios (Anime / Balanced) OR Top Genres (Manga-Focused) */}
                     {isMangaMode ? (
-                        <div className="backdrop-blur-sm rounded-2xl p-4 border shadow-lg flex flex-col shrink-0 overflow-hidden relative" style={{ backgroundColor: theme?.cardBg || '#152238', borderColor: `${theme?.text || 'white'}10` }}>
+                        <div className="backdrop-blur-sm rounded-2xl p-4 border shadow-lg flex flex-col shrink-0 overflow-hidden relative" style={{ backgroundColor: theme?.cardBg || '#152238', borderColor: theme?.border || `${theme?.text || 'white'}10` }}>
                             <h3 className="text-sm font-bold mb-3 z-10 whitespace-nowrap" style={{ color: theme?.text || 'white' }}>Top Genres</h3>
                             <div className="flex flex-col gap-2">
                                 {activeGenres.length > 0 ? activeGenres.slice(0, 5).map((g) => {
@@ -260,7 +263,7 @@ const Template2025: React.FC<Template2025Props> = ({ stats, user, year, theme, f
                             </div>
                         </div>
                     ) : (
-                        <div className="backdrop-blur-sm rounded-2xl p-4 border shadow-lg flex flex-col shrink-0 overflow-hidden relative" style={{ backgroundColor: theme?.cardBg || '#152238', borderColor: `${theme?.text || 'white'}10` }}>
+                        <div className="backdrop-blur-sm rounded-2xl p-4 border shadow-lg flex flex-col shrink-0 overflow-hidden relative" style={{ backgroundColor: theme?.cardBg || '#152238', borderColor: theme?.border || `${theme?.text || 'white'}10` }}>
                             <h3 className="text-sm font-bold mb-3 z-10 whitespace-nowrap" style={{ color: theme?.text || 'white' }}>Top Studios</h3>
                             <div className="flex flex-col gap-2">
                                 {activeStudios.length > 0 ? activeStudios.slice(0, 5).map((s) => {
@@ -290,7 +293,7 @@ const Template2025: React.FC<Template2025Props> = ({ stats, user, year, theme, f
                     {/* Top 1-5 */}
                     <div>
                         <h3 className="text-sm font-bold mb-3 whitespace-nowrap" style={{ color: theme?.text || 'white' }}>{topSectionTitle}</h3>
-                        <div className="backdrop-blur-sm rounded-2xl p-4 border shadow-lg flex items-end gap-3 h-56" style={{ backgroundColor: theme?.cardBg || '#152238', borderColor: `${theme?.text || 'white'}10` }}>
+                        <div className="backdrop-blur-sm rounded-2xl p-4 border shadow-lg flex items-end gap-3 h-56" style={{ backgroundColor: theme?.cardBg || '#152238', borderColor: theme?.border || `${theme?.text || 'white'}10` }}>
                             {topEntries.length > 0 ? topEntries.slice(0, 5).map((entry, i) => (
                                 <div key={entry.media.id} className="relative flex-1 flex flex-col items-center h-full min-h-0">
                                     {i === 0 && <span className="absolute -top-3 -left-3 w-8 h-8 bg-yellow-400 text-black rounded-full flex items-center justify-center font-black text-lg shadow-lg z-10 border-2" style={{ borderColor: theme?.bg || '#0b121e' }}>1</span>}
@@ -312,7 +315,7 @@ const Template2025: React.FC<Template2025Props> = ({ stats, user, year, theme, f
 
                     {/* Fun Facts Row: Longest & Oldest */}
                     <div className="grid grid-cols-2 gap-4 h-32">
-                        <div className="backdrop-blur-sm rounded-2xl p-4 border shadow-lg flex items-center gap-4" style={{ backgroundColor: theme?.cardBg || '#152238', borderColor: `${theme?.text || 'white'}10` }}>
+                        <div className="backdrop-blur-sm rounded-2xl p-4 border shadow-lg flex items-center gap-4" style={{ backgroundColor: theme?.cardBg || '#152238', borderColor: theme?.border || `${theme?.text || 'white'}10` }}>
                             {longestEntry ? (
                                 <>
                                     <ResilientImage src={longestEntry.media.coverImage.large} className="h-full w-16 object-cover rounded-lg shrink-0" />
@@ -331,7 +334,7 @@ const Template2025: React.FC<Template2025Props> = ({ stats, user, year, theme, f
                             )}
                         </div>
                         
-                        <div className="backdrop-blur-sm rounded-2xl p-4 border shadow-lg flex items-center gap-4" style={{ backgroundColor: theme?.cardBg || '#152238', borderColor: `${theme?.text || 'white'}10` }}>
+                        <div className="backdrop-blur-sm rounded-2xl p-4 border shadow-lg flex items-center gap-4" style={{ backgroundColor: theme?.cardBg || '#152238', borderColor: theme?.border || `${theme?.text || 'white'}10` }}>
                             {oldestEntry ? (
                                 <>
                                     <ResilientImage src={oldestEntry.media.coverImage.large} className="h-full w-16 object-cover rounded-lg shrink-0" />
@@ -350,7 +353,7 @@ const Template2025: React.FC<Template2025Props> = ({ stats, user, year, theme, f
                     {/* Middle Row: Dynamic Stats/Equivalency, Hottest Take, First Last */}
                     <div className="grid grid-cols-3 gap-4 h-48">
                         {isBalancedMode && mangaStats.totalManga > 0 && stats.totalAnime > 0 ? (
-                            <div className="backdrop-blur-sm rounded-2xl p-4 border shadow-lg flex flex-col" style={{ backgroundColor: theme?.cardBg || '#152238', borderColor: `${theme?.text || 'white'}10` }}>
+                            <div className="backdrop-blur-sm rounded-2xl p-4 border shadow-lg flex flex-col" style={{ backgroundColor: theme?.cardBg || '#152238', borderColor: theme?.border || `${theme?.text || 'white'}10` }}>
                                 <h3 className="text-xs font-bold mb-2 whitespace-nowrap" style={{ color: theme?.text || 'white' }}>Manga Stats</h3>
                                 <div className="flex-1 flex flex-col justify-center items-center">
                                     <span className="text-4xl font-black whitespace-nowrap" style={{ color: theme?.accent || '#e25656' }}>{mangaStats.chaptersRead}</span>
@@ -384,7 +387,7 @@ const Template2025: React.FC<Template2025Props> = ({ stats, user, year, theme, f
                                 </div>
                             </div>
                         ) : (
-                            <div className="backdrop-blur-sm rounded-2xl p-4 border shadow-lg flex flex-col justify-center items-center text-center" style={{ backgroundColor: theme?.cardBg || '#152238', borderColor: `${theme?.text || 'white'}10` }}>
+                            <div className="backdrop-blur-sm rounded-2xl p-4 border shadow-lg flex flex-col justify-center items-center text-center" style={{ backgroundColor: theme?.cardBg || '#152238', borderColor: theme?.border || `${theme?.text || 'white'}10` }}>
                                 <h3 className="text-xs font-bold mb-2 w-full text-left whitespace-nowrap" style={{ color: theme?.text || 'white' }}>
                                     {isMangaMode ? 'Reading Equivalency' : 'Time Equivalency'}
                                 </h3>
@@ -395,7 +398,7 @@ const Template2025: React.FC<Template2025Props> = ({ stats, user, year, theme, f
                         )}
 
                         {/* Hottest Take */}
-                        <div className="backdrop-blur-sm rounded-2xl p-4 border shadow-lg flex flex-col" style={{ backgroundColor: theme?.cardBg || '#152238', borderColor: `${theme?.text || 'white'}10` }}>
+                        <div className="backdrop-blur-sm rounded-2xl p-4 border shadow-lg flex flex-col" style={{ backgroundColor: theme?.cardBg || '#152238', borderColor: theme?.border || `${theme?.text || 'white'}10` }}>
                             <h3 className="text-xs font-bold mb-3 whitespace-nowrap" style={{ color: theme?.text || 'white' }}>Hottest Take</h3>
                             {hottestTake ? (
                                 <div className="flex items-center gap-3 flex-1">
@@ -429,7 +432,7 @@ const Template2025: React.FC<Template2025Props> = ({ stats, user, year, theme, f
                         <div className="flex flex-col gap-2 min-h-0">
                             <h3 className="text-xs font-bold shrink-0 whitespace-nowrap" style={{ color: theme?.text || 'white' }}>First & Last</h3>
                             <div className="flex gap-2 flex-1 min-h-0">
-                                <div className="flex-1 backdrop-blur-sm rounded-xl border overflow-hidden relative min-h-0" style={{ backgroundColor: theme?.cardBg || '#152238', borderColor: `${theme?.text || 'white'}10` }}>
+                                <div className="flex-1 backdrop-blur-sm rounded-xl border overflow-hidden relative min-h-0" style={{ backgroundColor: theme?.cardBg || '#152238', borderColor: theme?.border || `${theme?.text || 'white'}10` }}>
                                     <span className="absolute top-1 left-0 w-full text-center text-[10px] font-bold z-10 bg-black/50 py-0.5" style={{ color: 'white' }}>First</span>
                                     {firstEntry && <ResilientImage src={firstEntry.media.coverImage.large} className="w-full h-full object-cover" />}
                                     {firstEntry && isBalancedMode && stats.totalAnime > 0 && mangaStats.totalManga > 0 && (
@@ -438,7 +441,7 @@ const Template2025: React.FC<Template2025Props> = ({ stats, user, year, theme, f
                                         </span>
                                     )}
                                 </div>
-                                <div className="flex-1 backdrop-blur-sm rounded-xl border overflow-hidden relative min-h-0" style={{ backgroundColor: theme?.cardBg || '#152238', borderColor: `${theme?.text || 'white'}10` }}>
+                                <div className="flex-1 backdrop-blur-sm rounded-xl border overflow-hidden relative min-h-0" style={{ backgroundColor: theme?.cardBg || '#152238', borderColor: theme?.border || `${theme?.text || 'white'}10` }}>
                                     <span className="absolute top-1 left-0 w-full text-center text-[10px] font-bold z-10 bg-black/50 py-0.5" style={{ color: 'white' }}>Last</span>
                                     {lastEntry && <ResilientImage src={lastEntry.media.coverImage.large} className="w-full h-full object-cover" />}
                                     {lastEntry && isBalancedMode && stats.totalAnime > 0 && mangaStats.totalManga > 0 && (
@@ -454,7 +457,7 @@ const Template2025: React.FC<Template2025Props> = ({ stats, user, year, theme, f
                     {/* Bottom Row: Monthly Activity & Score Distribution */}
                     <div className="flex gap-4 flex-1">
                         {/* Monthly Activity */}
-                        <div className="backdrop-blur-sm rounded-2xl p-4 border shadow-lg flex-1 flex flex-col relative" style={{ backgroundColor: theme?.cardBg || '#152238', borderColor: `${theme?.text || 'white'}10` }}>
+                        <div className="backdrop-blur-sm rounded-2xl p-4 border shadow-lg flex-1 flex flex-col relative" style={{ backgroundColor: theme?.cardBg || '#152238', borderColor: theme?.border || `${theme?.text || 'white'}10` }}>
                             <h3 className="text-xs font-bold mb-2 whitespace-nowrap" style={{ color: theme?.text || 'white' }}>Monthly Activity</h3>
                             <div className="flex-1 relative flex items-end pt-2 pb-2 px-4 ml-6">
                                 <div className="absolute left-[-24px] top-2 bottom-2 flex flex-col justify-between text-[8px] font-bold opacity-60 text-right" style={{ color: theme?.text || 'white' }}>
@@ -517,7 +520,7 @@ const Template2025: React.FC<Template2025Props> = ({ stats, user, year, theme, f
                         </div>
 
                         {/* Score Distribution */}
-                        <div className="backdrop-blur-sm rounded-2xl p-4 border shadow-lg flex-1 flex flex-col relative" style={{ backgroundColor: theme?.cardBg || '#152238', borderColor: `${theme?.text || 'white'}10` }}>
+                        <div className="backdrop-blur-sm rounded-2xl p-4 border shadow-lg flex-1 flex flex-col relative" style={{ backgroundColor: theme?.cardBg || '#152238', borderColor: theme?.border || `${theme?.text || 'white'}10` }}>
                             <div className="flex justify-between items-center mb-2">
                                 <div className="flex flex-col gap-1">
                                     <h3 className="text-xs font-bold whitespace-nowrap" style={{ color: theme?.text || 'white' }}>Score Distribution</h3>
@@ -578,7 +581,7 @@ const Template2025: React.FC<Template2025Props> = ({ stats, user, year, theme, f
                 <div className="col-span-3 flex flex-col gap-6">
                     {/* Primary Media Stats Card */}
                     {showMangaPanelOnRight ? (
-                        <div className="backdrop-blur-sm rounded-2xl p-4 border shadow-lg flex flex-col" style={{ backgroundColor: theme?.cardBg || '#152238', borderColor: `${theme?.text || 'white'}10` }}>
+                        <div className="backdrop-blur-sm rounded-2xl p-4 border shadow-lg flex flex-col" style={{ backgroundColor: theme?.cardBg || '#152238', borderColor: theme?.border || `${theme?.text || 'white'}10` }}>
                             <h3 className="text-xs font-bold mb-2 whitespace-nowrap" style={{ color: theme?.text || 'white' }}>Manga Stats</h3>
                             <div className="flex-1 flex flex-col justify-center items-center">
                                 <span className="text-4xl font-black whitespace-nowrap" style={{ color: theme?.accent || '#e25656' }}>{mangaStats.chaptersRead.toLocaleString()}</span>
@@ -612,7 +615,7 @@ const Template2025: React.FC<Template2025Props> = ({ stats, user, year, theme, f
                             </div>
                         </div>
                     ) : (
-                        <div className="backdrop-blur-sm rounded-2xl p-4 border shadow-lg flex flex-col" style={{ backgroundColor: theme?.cardBg || '#152238', borderColor: `${theme?.text || 'white'}10` }}>
+                        <div className="backdrop-blur-sm rounded-2xl p-4 border shadow-lg flex flex-col" style={{ backgroundColor: theme?.cardBg || '#152238', borderColor: theme?.border || `${theme?.text || 'white'}10` }}>
                             <h3 className="text-xs font-bold mb-2 whitespace-nowrap" style={{ color: theme?.text || 'white' }}>Anime Stats</h3>
                             <div className="flex-1 flex flex-col justify-center items-center">
                                 <span className="text-4xl font-black whitespace-nowrap" style={{ color: theme?.accent || '#e25656' }}>{(stats.totalMinutes / 1440).toFixed(1)}</span>
@@ -649,17 +652,17 @@ const Template2025: React.FC<Template2025Props> = ({ stats, user, year, theme, f
 
                     {/* Unique Stats */}
                     <div className="flex gap-2 justify-between">
-                        <div className="backdrop-blur-sm rounded-2xl p-3 border flex flex-col items-center flex-1 min-w-0" style={{ backgroundColor: theme?.cardBg || '#152238', borderColor: `${theme?.text || 'white'}10` }}>
+                        <div className="backdrop-blur-sm rounded-2xl p-3 border flex flex-col items-center flex-1 min-w-0" style={{ backgroundColor: theme?.cardBg || '#152238', borderColor: theme?.border || `${theme?.text || 'white'}10` }}>
                             <span className="text-[10px] uppercase opacity-60 whitespace-nowrap" style={{ color: theme?.text || 'white' }}>Top Format</span>
                             <span className="text-xl font-black truncate w-full text-center whitespace-nowrap" style={{ color: theme?.text || 'white' }}>{formatMediaFormat(activeFormats?.[0]?.name)}</span>
                             <span className="text-[8px] uppercase opacity-60 whitespace-nowrap" style={{ color: theme?.text || 'white' }}>{showMangaPanelOnRight ? 'Most Read' : 'Most Watched'}</span>
                         </div>
-                        <div className="backdrop-blur-sm rounded-2xl p-3 border flex flex-col items-center flex-1 min-w-0" style={{ backgroundColor: theme?.cardBg || '#152238', borderColor: `${theme?.text || 'white'}10` }}>
+                        <div className="backdrop-blur-sm rounded-2xl p-3 border flex flex-col items-center flex-1 min-w-0" style={{ backgroundColor: theme?.cardBg || '#152238', borderColor: theme?.border || `${theme?.text || 'white'}10` }}>
                             <span className="text-[10px] uppercase opacity-60 whitespace-nowrap" style={{ color: theme?.text || 'white' }}>Avg Length</span>
                             <span className="text-xl font-black truncate w-full text-center whitespace-nowrap" style={{ color: theme?.text || 'white' }}>{avgLengthValue}</span>
                             <span className="text-[8px] uppercase opacity-60 whitespace-nowrap" style={{ color: theme?.text || 'white' }}>{avgLengthUnit}</span>
                         </div>
-                        <div className="backdrop-blur-sm rounded-2xl p-3 border flex flex-col items-center flex-1 min-w-0" style={{ backgroundColor: theme?.cardBg || '#152238', borderColor: `${theme?.text || 'white'}10` }}>
+                        <div className="backdrop-blur-sm rounded-2xl p-3 border flex flex-col items-center flex-1 min-w-0" style={{ backgroundColor: theme?.cardBg || '#152238', borderColor: theme?.border || `${theme?.text || 'white'}10` }}>
                             <span className="text-[10px] uppercase opacity-60 whitespace-nowrap" style={{ color: theme?.text || 'white' }}>Std Dev</span>
                             <span className="text-xl font-black truncate w-full text-center whitespace-nowrap" style={{ color: theme?.accent || '#e25656' }}>
                                 {activeAvgScore > 0 || activeStdDev > 0
@@ -675,7 +678,7 @@ const Template2025: React.FC<Template2025Props> = ({ stats, user, year, theme, f
                     {/* Top 6-10 */}
                     <div>
                         <h3 className="text-sm font-bold mb-3 whitespace-nowrap" style={{ color: theme?.text || 'white' }}>{topContSectionTitle}</h3>
-                        <div className="backdrop-blur-sm rounded-2xl p-4 border shadow-lg flex items-end gap-3 h-32" style={{ backgroundColor: theme?.cardBg || '#152238', borderColor: `${theme?.text || 'white'}10` }}>
+                        <div className="backdrop-blur-sm rounded-2xl p-4 border shadow-lg flex items-end gap-3 h-32" style={{ backgroundColor: theme?.cardBg || '#152238', borderColor: theme?.border || `${theme?.text || 'white'}10` }}>
                             {topEntries.length > 5 ? topEntries.slice(5, 10).map((entry, i) => (
                                 <div key={entry.media.id} className="relative flex-1 flex flex-col items-center h-full min-h-0">
                                     <span className="text-sm font-black mb-1 leading-none shrink-0" style={{ color: theme?.accent || '#e25656' }}>{i + 6}</span>
@@ -695,7 +698,7 @@ const Template2025: React.FC<Template2025Props> = ({ stats, user, year, theme, f
                     </div>
 
                     {/* Media Diet Radar */}
-                    <div className="backdrop-blur-sm rounded-2xl p-4 border shadow-lg flex flex-col items-center justify-center relative flex-1" style={{ backgroundColor: theme?.cardBg || '#152238', borderColor: `${theme?.text || 'white'}10` }}>
+                    <div className="backdrop-blur-sm rounded-2xl p-4 border shadow-lg flex flex-col items-center justify-center relative flex-1" style={{ backgroundColor: theme?.cardBg || '#152238', borderColor: theme?.border || `${theme?.text || 'white'}10` }}>
                         <div className="absolute top-4 left-4 right-4 flex justify-between items-center">
                             <div className="flex flex-col gap-1">
                                 <h3 className="text-sm font-bold whitespace-nowrap" style={{ color: theme?.text || 'white' }}>Media Diet</h3>

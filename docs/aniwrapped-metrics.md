@@ -41,6 +41,16 @@ In addition to top-level compatibility fields, `processStats` computes three pre
 | **`anime`** | **Anime-Focused** | Isolates `ANIME` entries exclusively across rankings, genre diet, tags, studios, score distributions, hottest take, first/last watched, longest/oldest anime, and time equivalency milestones. |
 | **`manga`** | **Manga-Focused** | Isolates `MANGA` entries exclusively across rankings, genre diet (weighted at $5\text{ min/chapter}$), tags, formats, score distributions, hottest take, first/last read, longest/oldest manga, and reading equivalency milestones. |
 
+### 1.5 Secondary Content Filter (`contentStats`)
+
+`processStats` also computes three live-switchable `WrappedContentMode` variants (`WrappedStats.contentStats`) inside the same Web Worker pass:
+
+| Content Key | UI Label | Included Media & Behavior |
+| :--- | :--- | :--- |
+| **`all`** *(Default)* | **All Content** (`All`) | Combines both SFW and NSFW (`isAdult === true` or `Hentai`) entries together, preserving full All-Time synchronization with AniList `User.statistics`. |
+| **`sfw`** | **SFW Only** (`SFW`) | Excludes 18+ adult titles (`media.isAdult === true` or `Hentai` genre) and adult list activities across all KPIs, charts, rankings, milestones, and active-day counts; also omits `Hentai` from the Media Diet radar chart (`18` axes) and uses `18` as the Genre Variety denominator. |
+| **`nsfw`** | **NSFW Only** (`NSFW`) | Isolates 18+ adult anime & manga entries and matching list activities exclusively across all stats, posters, rankings, and active-day counts *(note: AniList's unauthenticated `MediaListCollection` API omits private entries from returned lists even when included in aggregate `User.statistics`)*. |
+
 ---
 
 ## 2. Core Volume & Time Metrics
@@ -53,7 +63,8 @@ In addition to top-level compatibility fields, `processStats` computes three pre
 - **Episodes Watched per Media**:
   `WatchedEps = (entry.progress || 0) + entry.repeat * (entry.media.episodes || entry.progress || 0)`
 - **Total Minutes**:
-  `TotalMinutes = sum(WatchedEps * (entry.media.duration || 24))`
+  - **All Time (`year === 'all'`)**: `TotalMinutes = sum(WatchedEps * (entry.media.duration || 0))` *(matches AniList `User.statistics.anime.minutesWatched`, treating undefined/missing durations as `0`)*.
+  - **Specific Year (`year !== 'all'`)**: Uses `entry.media.duration` when available, or falls back by entry format when undefined (`MOVIE`: `110`, `OVA`/`SPECIAL`: `25`, `TV_SHORT`: `8`, `MUSIC`: `4`, default `TV`/`ONA`: `24`) across both Full Mode activities and Quick Mode list calculations.
 - **Hours Watched** (displayed in Templates 2, 3, and 4):
   `HoursWatched = round(TotalMinutes / 60)`
 - **Days Watched Equivalency** (Template 1):
@@ -250,6 +261,7 @@ Identifies the first and last title engaged within the selected year, active mod
    - Earliest / Latest watch or read activity timestamp (`createdAt * 1000` from `ANIME_LIST` / `MANGA_LIST` where status indicates watching, reading, or progress)
 2. **First Entry**: Smallest timestamp amongst candidates (fallback: `updatedAt`).
 3. **Last Entry**: Largest timestamp amongst candidates (fallback: `updatedAt`).
+   - In **Quick Mode**, **Last Entry** strictly excludes `PLANNING` entries only (`status !== 'PLANNING'`), requires non-zero progress (`progress > 0` or `progressVolumes > 0`), and uses `completedAt` when present or falls back to `updatedAt` (scoped to the target year, then `startedAt`) when `completedAt` is absent.
 
 ---
 
@@ -285,7 +297,7 @@ When **Quick Mode** is enabled (`ACTIVITIES_QUERY` skipped), activity-dependent 
 - **In Progress & Rewatches/Rereads/Repeats**: Count of `CURRENT` entries and sum of `repeat` values.
 - **Peak Month**: Calendar month with the highest completion count (`January`–`December`).
 - **Rated Titles & Top Rated (90+)**: Percentage of scoped entries with a non-zero score (`score > 0`) and count of entries scoring `>= 90` on a normalized 100-point scale.
-- **Score Range & Genre Variety**: Native `minScore - maxScore` spread across rated entries (`N/A` if unrated) and percentage of all 19 AniList genres explored across scoped entries.
+- **Score Range & Genre Variety**: Native `minScore - maxScore` spread across rated entries (`N/A` if unrated) and percentage of AniList genres explored across scoped entries (`19` total genres by default, or `18` genres in **SFW Only** mode excluding `Hentai`).
 - **Titles Logged (Templates 2–4)**: Total non-unwatched-planning entries in the active mode (`totalTitles`).
 
 ---
@@ -295,7 +307,7 @@ When **Quick Mode** is enabled (`ACTIVITIES_QUERY` skipped), activity-dependent 
 Evaluates watch/read investment by genre and maps the data to a multi-axis polygon for the active focus mode:
 
 - **Genre Weighting**:
-  - **Anime**: Sum of `(episodes * duration)` minutes for all anime entries tagged with that genre.
+  - **Anime**: Sum of `(episodes * duration)` minutes for all anime entries tagged with that genre. Uses format-based duration fallbacks (`MOVIE`: `110`, `OVA`/`SPECIAL`: `25`, `TV_SHORT`: `8`, `MUSIC`: `4`, default: `24`) in **both** All Time and Specific Year scopes when `duration` is undefined.
   - **Manga**: Sum of `max(1, chapters) * 5` estimated minutes for all manga entries tagged with that genre.
 - **Genre Percentage**: Relative percentage of the active mode's total weighted genre time.
 - **Dynamic Max Percentage Normalization**:

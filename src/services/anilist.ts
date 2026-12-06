@@ -133,6 +133,7 @@ export interface MediaListEntry {
     };
     bannerImage: string | null;
     format: string;
+    isAdult?: boolean;
     episodes: number;
     duration: number;
     chapters: number;
@@ -269,7 +270,7 @@ query ($userName: String) {
         startedAt { year month day }
         completedAt { year month day }
         media {
-          id type title { romaji english }
+          id type isAdult title { romaji english }
           coverImage { large medium } bannerImage format episodes duration chapters volumes genres
           startDate { year } tags { name rank } averageScore studios { nodes { name isAnimationStudio } }
         }
@@ -289,7 +290,7 @@ query ($userName: String) {
         startedAt { year month day }
         completedAt { year month day }
         media {
-          id type title { romaji english }
+          id type isAdult title { romaji english }
           coverImage { large medium } bannerImage format episodes duration chapters volumes genres
           startDate { year } tags { name rank } averageScore studios { nodes { name isAnimationStudio } }
         }
@@ -325,6 +326,7 @@ query ($userId: Int, $page: Int, $perPage: Int) {
       media {
         id
         type
+        isAdult
         title {
           romaji
           english
@@ -559,6 +561,7 @@ export interface Activity {
   messenger?: { name: string };
   media?: {
     id: number;
+    format?: string;
     duration?: number;
     episodes?: number;
     chapters?: number;
@@ -583,6 +586,7 @@ query ($userId: Int, $page: Int, $createdAt_greater: Int, $createdAt_lesser: Int
         replies { user { name } }
         media {
           id
+          format
           duration
           episodes
           chapters
